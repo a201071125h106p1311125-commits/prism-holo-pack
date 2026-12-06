@@ -37,9 +37,9 @@ Firebase Realtime Database
 - 公開網址：`https://prism-holo-pack.netlify.app/prototype/index.html`
 - Netlify 後台：`https://app.netlify.com/projects/prism-holo-pack`
 - 已連結 GitHub repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
-- 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `33d0f6fe015b914250c959c74b931367dd0d612e`。
-- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本更新為 v247。
-- Firebase 匿名登入與 Realtime Database 已接入前端；`prototype/firebase-config.public.js` 只保存 Firebase 網頁應用程式公開識別值，不包含服務帳號私密金鑰。真正匿名登入、雲端寫入與還原需等部署後在瀏覽器端驗證。
+- 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `52a260dd4c816f810c50eb97739733738ec12d93`。
+- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`firebase-config.public.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本為 v247。
+- Firebase 匿名登入與 Realtime Database 已接入前端；`prototype/firebase-config.public.js` 只保存 Firebase 網頁應用程式公開識別值，不包含服務帳號私密金鑰。未登入讀取根節點與 `saves` 節點皆回 401 Permission denied，表示 Rules 已生效。VM 網路對 `identitytoolkit.googleapis.com` 出現 tunnel 連線失敗，因此匿名 token、雲端寫入與還原仍需在一般瀏覽器網路環境做最後端到端確認。
 
 ## Netlify 部署步驟紀錄
 
@@ -65,7 +65,7 @@ Firebase Realtime Database
 ```json
 {
   "updatedAt": 1733510400000,
-  "appVersion": "prototype-246",
+  "appVersion": "prototype-247",
   "saveCode": "現有 encodeSave() 產生的 Base64 存檔碼"
 }
 ```
@@ -74,7 +74,7 @@ Firebase Realtime Database
 
 ## 已接入的遊戲端保護層
 
-v246 已加入 `prototype/cloud-save.js` guarded adapter：
+v247 已加入 `prototype/cloud-save.js` guarded adapter：
 
 - 未設定 `window.FIREBASE_CONFIG` 時保持停用，本機 localStorage 與存檔碼匯入匯出仍是 fallback；
 - 設定 Firebase 後才動態載入 Firebase App、Auth、Realtime Database compat SDK；
@@ -83,7 +83,7 @@ v246 已加入 `prototype/cloud-save.js` guarded adapter：
 - 系統選單已補「上傳雲端存檔」「從雲端還原」；
 - 還原前會顯示雲端存檔時間並要求確認，避免誤覆蓋本機存檔。
 
-仍需在 Firebase Console 完成的外部設定：建立專案、開啟匿名登入、發布 Realtime Database rules、註冊 Web app，並把 web config 提供給前端設定 `window.FIREBASE_CONFIG`。真正匿名登入、雲端寫入與還原要等 Firebase 專案設定完成後，才能在瀏覽器端驗證。
+Firebase Console 端目前已確認匿名登入啟用、Rules 拒絕未登入存取；Web app config 已寫入公開前端檔。剩下未完成的是在可連上 `identitytoolkit.googleapis.com` 的一般瀏覽器網路中，確認匿名登入取得 UID、雲端寫入同一 `saves/<uid>` 節點、讀回相同 payload，以及其他 UID 無法存取該節點。VM 本身的 Identity Toolkit 連線失敗不代表玩家瀏覽器也會失敗。
 
 Firebase Web app 的 `apiKey` 是前端公開識別值，不是後端服務帳號私密金鑰；存取權限必須靠 Realtime Database rules 與匿名 UID 隔離。無論用 Netlify 建置環境變數產生前端 config，還是提交一個已確認可公開的前端 config 檔，都不能把 service account private key、後端 token 或資料庫管理金鑰放進 repo 或靜態網站。
 
