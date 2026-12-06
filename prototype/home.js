@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-249';
+const APP_VERSION = 'prototype-250';
 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
@@ -1000,6 +1000,7 @@ if (typeof location !== 'undefined' && new URLSearchParams(location.search).get(
 
 let state = loadState();
 let activeModal = null;
+let pendingSelectCreate = false;
 settleOfflineProgress();
 if (typeof window !== 'undefined' && window.cloudSave?.init) {
   window.cloudSave.init().catch(() => {});
@@ -1100,6 +1101,8 @@ function loadState() {
   return s;
 }
 
+function heroByIdLocal(owner, uid) { return (owner.roster || []).find(h => h.uid === Number(uid)); }
+
 function normalizeState(s) {
   s.enemy = null;
   s.equipment = s.equipment || [];
@@ -1170,6 +1173,7 @@ function normalizeState(s) {
   s.admin = Boolean(s.admin);
   s.prepareLeft = typeof s.prepareLeft === 'number' ? s.prepareLeft : 0;
   s.roster.forEach(h => { h.exp = h.exp || 0; h.advanceStage = h.advanceStage || 0; refreshJobBase(h); });
+  if (!heroByIdLocal(s, s.selectedHero)) s.selectedHero = s.roster[0]?.uid || null;
   const worldCap = Math.max(0, s.roster.find(h => h.isPlayer)?.advanceStage || 0);
   let worldJoined = 0;
   s.roster.forEach(h => {
@@ -1305,7 +1309,8 @@ function openImportSave() {
   openModal(`<h2>匯入存檔</h2><p class="muted">貼上先前匯出的存檔碼，匯入前請注意會覆蓋目前存檔。</p><textarea id="saveImport" style="width:100%;height:120px;box-sizing:border-box"></textarea><div class="unit-actions"><button data-action="confirm-import">匯入存檔</button><button data-close>關閉</button></div>`);
 }
 
-function openIntroName() {
+function openIntroName(fromSelect = false) {
+  pendingSelectCreate = Boolean(fromSelect);
   openModal(`<h2>✦ 歡迎來到星界傳說</h2><p class="muted">先為你的旅人取名；開場只有你自己，完成初次遠征與家園指引後，再透過召喚台認識同伴。</p><label class="intro-name-row">旅人名字<input id="playerNameInput" maxlength="12" autocomplete="off" placeholder="星界旅人" /></label><div class="unit-actions"><button data-action="confirm-name">踏上旅程</button></div>`);
   window.setTimeout(() => document.getElementById('playerNameInput')?.focus?.(), 0);
 }
@@ -1347,6 +1352,8 @@ function openLanguageModal() {
 function confirmIntroName() {
   const input = document.getElementById('playerNameInput');
   const name = (input?.value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 12) || '星界旅人';
+  const fromSelect = pendingSelectCreate;
+  pendingSelectCreate = false;
   state.playerName = name;
   state.introDone = true;
   state.page = 'home';
@@ -1356,8 +1363,14 @@ function confirmIntroName() {
   if (hero) { hero.name = name; state.selectedHero = hero.uid; }
   addLog(`${name} 墜入星界：先依引導任務依序完成第一筆生產、第一次守城與符文鑲嵌；前三項完成後即可自由探索。`);
   closeModal();
-  closeTitleMenu();
-  afterChange();
+  saveState();
+  render();
+  if (fromSelect) {
+    renderSelectStatus();
+  } else {
+    closeTitleMenu();
+    afterChange();
+  }
 }
 
 function confirmImportSave() {
@@ -3560,9 +3573,80 @@ function closeTitleMenu() {
   stopTitleScene();
 }
 
+function selectedCharacter() {
+  return heroById(state.selectedHero) || protagonistHero() || state.roster[0] || null;
+}
+
+function renderSelectStatus() {
+  const el = document.getElementById('selectStatus');
+  if (!el) return;
+  const hero = selectedCharacter();
+  if (!hero) {
+    el.innerHTML = '<p class="select-empty">尚無角色；點左側「建立角色」創見習旅人。</p>';
+    return;
+  }
+  const stats = heroStats(hero);
+  const rarityName = RARITIES[hero.rarity]?.name || hero.rarity;
+  const jobName = hero.jobBase?.name || hero.name;
+  const active = state.selectedHero === hero.uid;
+  const list = state.roster.map(h => {
+    const hStats = heroStats(h);
+    const selected = h.uid === state.selectedHero;
+    return `<button type="button" class="select-character-item ${selected ? 'selected' : ''}" data-action="select-character" data-id="${h.uid}">${h.isPlayer ? '🧭' : h.icon} ${h.name}<span class="muted">Lv.${h.level}｜${hStats.hp} HP｜${hStats.atk} ATK｜${hStats.def} DEF</span></button>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="select-hero-card">
+      <strong>${active ? '◆ ' : ''}${hero.icon} ${hero.name}</strong>
+      <span class="muted">${jobName}｜${rarityName}｜Lv.${hero.level}</span>
+      <span class="muted">HP ${stats.hp}｜ATK ${stats.atk}｜DEF ${stats.def}｜EXP ${hero.exp || 0}</span>
+    </div>
+    <div class="select-roster-list">${list}</div>`;
+}
+
+function createSelectCharacter() {
+  if (protagonistHero()) {
+    addLog('主角已建立；其他同伴可在召喚台取得。');
+    renderSelectStatus();
+    return;
+  }
+  openIntroName(true);
+}
+
+function deleteSelectCharacter() {
+  const hero = selectedCharacter();
+  if (!hero) {
+    addLog('目前沒有可刪除的角色。');
+    renderSelectStatus();
+    return;
+  }
+  if (hero.isPlayer) {
+    addLog('主角是目前單一存檔的核心；若要重新開始，請在系統選單選擇重開存檔。');
+    render();
+    renderSelectStatus();
+    return;
+  }
+  if (!confirm(`確定刪除同伴「${hero.name}」嗎？此動作會寫入目前本機存檔。`)) return;
+  const uid = hero.uid;
+  Object.values(state.buildings).forEach(b => { if (b.worker === uid) b.worker = null; });
+  state.equipment.forEach(e => { if (e.boundHero === uid) e.boundHero = null; });
+  state.roster = state.roster.filter(h => h.uid !== uid);
+  if (state.selectedHero === uid) state.selectedHero = state.roster[0]?.uid || null;
+  addLog(`已刪除同伴 ${hero.name}。`);
+  saveState();
+  render();
+  renderSelectStatus();
+}
+
+function selectCharacter(uid) {
+  state.selectedHero = Number(uid);
+  saveState();
+  renderSelectStatus();
+}
+
 function openSelectScreen() {
   const screen = document.getElementById('selectScreen');
   if (screen) screen.classList.remove('hidden');
+  renderSelectStatus();
 }
 
 function closeSelectScreen() {
@@ -5270,14 +5354,9 @@ document.addEventListener('click', (ev) => {
     closeSelectScreen();
     return;
   }
-  if (action === 'select-create') {
-    addLog('角色建立流程會在後續玩家創角階段接上。');
-    return;
-  }
-  if (action === 'select-delete') {
-    addLog('角色刪除流程會在後續玩家創角階段接上。');
-    return;
-  }
+  if (action === 'select-create') return createSelectCharacter();
+  if (action === 'select-delete') return deleteSelectCharacter();
+  if (action === 'select-character') return selectCharacter(id);
   if (action === 'menu-new') {
     if (state.roster.length && !confirm('開始新的旅程會清除目前本機存檔，確定嗎？')) return;
     resetState();
