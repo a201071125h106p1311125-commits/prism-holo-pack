@@ -1242,7 +1242,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 .select-screen.hidden { display: none; }
 .select-stage { --motion-scale: 3; }
 .select-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
-.select-motion { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.select-motion { position: absolute; inset: 0; z-index: 1; pointer-events: none; display: none; }
 .select-hits { position: absolute; inset: 0; z-index: 2; }
 .select-status { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .select-detail { position: absolute; pointer-events: auto; left: 70.2%; top: 25.4%; width: 27.4%; height: 53.6%; box-sizing: border-box; padding: 14px 16px; color: #241a0e; background: linear-gradient(180deg, rgba(255, 251, 238, 0.96), rgba(246, 235, 207, 0.95)); border: 2px solid #8c7440; border-radius: 14px; box-shadow: 0 10px 28px rgba(24, 32, 24, 0.28); overflow: hidden; }
@@ -1265,14 +1265,14 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 .select-slot-meta, .select-slot-job { font-size: 11px; opacity: 0.78; }
 .select-slot-badge { font-size: 10px; color: #7a5b18; }
 .select-hit { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 10px; }
-.select-hit:nth-child(1) { top: 80.7%; left: 67.0%; width: 10.9%; height: 4.5%; }
-.select-hit:nth-child(2) { top: 86.2%; left: 67.0%; width: 10.9%; height: 4.5%; }
-.select-hit:nth-child(3) { top: 91.75%; left: 67.0%; width: 10.9%; height: 4.55%; }
-.select-hit:nth-child(4) { top: 83.5%; left: 81.0%; width: 16.35%; height: 9.63%; }
-.select-top-hit { top: 2.4%; height: 8.6%; }
-#selectSystem { left: 80.4%; width: 5.0%; }
-#selectHelp { left: 86.5%; width: 5.2%; }
-#selectQuit { left: 92.8%; width: 5.2%; }
+.select-hit:nth-child(1) { top: 81.2%; left: 67.4%; width: 11.2%; height: 5.5%; }
+.select-hit:nth-child(2) { top: 87.4%; left: 67.4%; width: 11.2%; height: 5.5%; }
+.select-hit:nth-child(3) { top: 93.5%; left: 67.4%; width: 11.2%; height: 5.5%; }
+.select-hit:nth-child(4) { top: 85.4%; left: 79.8%; width: 16.9%; height: 10.2%; }
+.select-top-hit { top: 3.1%; height: 8.1%; }
+#selectSystem { left: 83.3%; width: 4.6%; }
+#selectHelp { left: 88.9%; width: 4.6%; }
+#selectQuit { left: 94.5%; width: 4.6%; }
 .select-cloud { position: absolute; border-radius: 999px; background: rgba(255, 255, 255, 0.24); filter: blur(8px); animation: select-cloud-drift 26s ease-in-out infinite alternate; }
 .select-cloud-1 { left: 20%; top: 9%; width: 14%; height: 4%; }
 .select-cloud-2 { left: 52%; top: 6%; width: 12%; height: 3.6%; animation-delay: -8s; }

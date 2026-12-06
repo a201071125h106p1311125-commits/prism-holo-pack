@@ -49,7 +49,9 @@
 
   <div id="selectScreen" class="select-screen hidden" role="dialog" aria-label="選擇角色">
     <div class="title-stage select-stage">
-      <img id="selectBg" class="select-bg" src="../assets/select-bg.jpg" alt="角色選擇廣場主題">
+      <video id="selectBg" class="select-bg" autoplay muted loop playsinline preload="auto" poster="../assets/select-bg.jpg" aria-hidden="true">
+        <source src="../assets/select-bg.mp4" type="video/mp4">
+      </video>
       <div class="select-motion" aria-hidden="true">
         <span class="select-cloud select-cloud-1"></span>
         <span class="select-cloud select-cloud-2"></span>
@@ -207,8 +209,8 @@
     </div>
   </div>
 
-  <script src="firebase-config.public.js?v=253"></script>
-  <script src="cloud-save.js?v=253"></script>
-  <script src="home.js?v=253"></script>
+  <script src="firebase-config.public.js?v=254"></script>
+  <script src="cloud-save.js?v=254"></script>
+  <script src="home.js?v=254"></script>
 </body>
 </html>

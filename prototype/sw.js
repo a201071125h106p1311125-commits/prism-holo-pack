@@ -1,4 +1,4 @@
-const CACHE = 'prism-home-pwa-v253';
+const CACHE = 'prism-home-pwa-v254';
 const CORE = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const CORE = [
   './manifest.webmanifest',
   '../assets/title-bg.png',
   '../assets/select-bg.jpg',
+  '../assets/select-bg.mp4',
   '../assets/sprites/knight-sprite-sheet.png',
   '../assets/sprites/rogue-sprite-sheet.png',
   '../assets/icons/icon-192.png',
