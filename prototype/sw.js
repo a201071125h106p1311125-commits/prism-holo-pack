@@ -1,9 +1,10 @@
-const CACHE = 'prism-home-pwa-v246';
+const CACHE = 'prism-home-pwa-v247';
 const CORE = [
   './',
   './index.html',
   './home.css',
   './home.js',
+  './firebase-config.public.js',
   './cloud-save.js',
   './manifest.webmanifest',
   '../assets/title-bg.png',

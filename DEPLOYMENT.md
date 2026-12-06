@@ -38,8 +38,8 @@ Firebase Realtime Database
 - Netlify 後台：`https://app.netlify.com/projects/prism-holo-pack`
 - 已連結 GitHub repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
 - 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `33d0f6fe015b914250c959c74b931367dd0d612e`。
-- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本為 v246。
-- Firebase 尚未設定，因此雲端存檔仍是停用狀態；目前保存進度依靠本機 localStorage 與存檔碼匯入匯出 fallback。
+- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本更新為 v247。
+- Firebase 匿名登入與 Realtime Database 已接入前端；`prototype/firebase-config.public.js` 只保存 Firebase 網頁應用程式公開識別值，不包含服務帳號私密金鑰。真正匿名登入、雲端寫入與還原需等部署後在瀏覽器端驗證。
 
 ## Netlify 部署步驟紀錄
 
