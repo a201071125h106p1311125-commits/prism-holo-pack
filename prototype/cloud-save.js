@@ -22,6 +22,7 @@
     auth: null
   };
   let initPromise = null;
+  let initToken = 0;
 
   function config() {
     return global.FIREBASE_CONFIG && typeof global.FIREBASE_CONFIG === 'object' ? global.FIREBASE_CONFIG : null;
@@ -60,6 +61,8 @@
   }
 
   async function doInit() {
+    const token = ++initToken;
+    const stale = () => initToken !== token;
     state.initialized = true;
     state.status = 'pending';
     state.error = null;
@@ -74,6 +77,7 @@
       if (typeof global.firebase === 'undefined') {
         for (const src of FIREBASE_SCRIPTS) await loadScript(src);
       }
+      if (stale()) return status();
       if (!global.firebase?.initializeApp) {
         throw new Error('Firebase SDK 無法載入');
       }
@@ -82,10 +86,12 @@
       state.auth = global.firebase.auth();
       state.db = global.firebase.database();
       await state.auth.signInAnonymously();
+      if (stale()) return status();
       state.uid = state.auth.currentUser?.uid || null;
       state.status = state.uid ? 'signed-in' : 'signed-out';
       state.error = null;
     } catch (error) {
+      if (stale()) return status();
       state.status = 'error';
       state.error = error?.message || String(error);
     }
