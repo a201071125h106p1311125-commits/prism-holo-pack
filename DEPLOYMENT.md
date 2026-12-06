@@ -32,7 +32,16 @@ Firebase Realtime Database
 - `.gitignore`：排除 `node_modules/`、產生後的 `www/`、本機 Firebase config、環境變數、本機參考素材壓縮目錄與未接入的測試 sprite。
 - `scripts/copy-web.mjs`：只把原型程式實際參照的素材複製進 `www/`，未接入的測試圖與本地參考畫面不會進 Netlify 或 Android 靜態包。
 
-## Netlify 固定網址步驟
+## Netlify 固定網址狀態
+
+- 公開網址：`https://prism-holo-pack.netlify.app/prototype/index.html`
+- Netlify 後台：`https://app.netlify.com/projects/prism-holo-pack`
+- 已連結 GitHub repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
+- 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `33d0f6fe015b914250c959c74b931367dd0d612e`。
+- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本為 v246。
+- Firebase 尚未設定，因此雲端存檔仍是停用狀態；目前保存進度依靠本機 localStorage 與存檔碼匯入匯出 fallback。
+
+## Netlify 部署步驟紀錄
 
 1. GitHub 公開 repo 已建立並推送完成。
 2. 在 Netlify 選擇 **Import an existing project**，連線該 GitHub repo；雲端 VM 目前沒有 Netlify CLI 或 Netlify 授權 token，所以這一步需要你在 Netlify 網頁用 GitHub 登入授權。
