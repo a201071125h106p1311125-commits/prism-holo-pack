@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-250';
+const APP_VERSION = 'prototype-251';
 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
@@ -3577,30 +3577,60 @@ function selectedCharacter() {
   return heroById(state.selectedHero) || protagonistHero() || state.roster[0] || null;
 }
 
+function orderedSelectRoster() {
+  const player = protagonistHero();
+  const companions = state.roster.filter(h => h !== player);
+  return [player, ...companions].filter(Boolean);
+}
+
 function renderSelectStatus() {
-  const el = document.getElementById('selectStatus');
-  if (!el) return;
+  const root = document.getElementById('selectStatus');
+  const detail = document.getElementById('selectDetail');
+  const slots = document.getElementById('selectSlots');
+  if (!root || !detail || !slots) return;
+
+  const roster = orderedSelectRoster();
   const hero = selectedCharacter();
   if (!hero) {
-    el.innerHTML = '<p class="select-empty">尚無角色；點左側「建立角色」創見習旅人。</p>';
+    detail.innerHTML = '<div class="select-detail-empty">尚無角色；點右側「建立角色」創見習旅人。</div>';
+    slots.innerHTML = Array.from({ length: 4 }, () => '<button type="button" class="select-slot empty" disabled>空位</button>').join('');
     return;
   }
+
   const stats = heroStats(hero);
   const rarityName = RARITIES[hero.rarity]?.name || hero.rarity;
-  const jobName = hero.jobBase?.name || hero.name;
-  const active = state.selectedHero === hero.uid;
-  const list = state.roster.map(h => {
+  const jobName = hero.jobBase?.name || hero.job.name || hero.job;
+  detail.innerHTML = `
+    <div class="select-detail-title">✦ 角色資料</div>
+    <div class="select-detail-main">
+      <span class="select-detail-icon">${hero.icon}</span>
+      <div>
+        <strong>${hero.name}</strong>
+        <span>${jobName}｜${rarityName}｜Lv.${hero.level}</span>
+      </div>
+    </div>
+    <dl class="select-detail-stats">
+      <dt>HP</dt><dd>${stats.hp}</dd>
+      <dt>ATK</dt><dd>${stats.atk}</dd>
+      <dt>DEF</dt><dd>${stats.def}</dd>
+      <dt>EXP</dt><dd>${hero.exp || 0}</dd>
+    </dl>
+    <p class="select-detail-note">目前版本為單一存檔：第一格是主角，其餘為已加入同伴；同伴可從召喚台取得。</p>`;
+
+  slots.innerHTML = Array.from({ length: 4 }, (_, index) => {
+    const h = roster[index];
+    if (!h) return '<button type="button" class="select-slot empty" disabled><span>空位</span></button>';
     const hStats = heroStats(h);
     const selected = h.uid === state.selectedHero;
-    return `<button type="button" class="select-character-item ${selected ? 'selected' : ''}" data-action="select-character" data-id="${h.uid}">${h.isPlayer ? '🧭' : h.icon} ${h.name}<span class="muted">Lv.${h.level}｜${hStats.hp} HP｜${hStats.atk} ATK｜${hStats.def} DEF</span></button>`;
+    const label = h.isPlayer ? '主角' : '同伴';
+    return `<button type="button" class="select-slot ${selected ? 'selected' : ''}" data-action="select-character" data-id="${h.uid}">
+      <span class="select-slot-icon">${h.isPlayer ? '🧭' : h.icon}</span>
+      <span class="select-slot-name">${h.name}</span>
+      <span class="select-slot-meta">Lv.${h.level}｜${hStats.hp} HP</span>
+      <span class="select-slot-job">${h.jobBase?.name || h.job.name || h.job}</span>
+      <small class="select-slot-badge">${label}</small>
+    </button>`;
   }).join('');
-  el.innerHTML = `
-    <div class="select-hero-card">
-      <strong>${active ? '◆ ' : ''}${hero.icon} ${hero.name}</strong>
-      <span class="muted">${jobName}｜${rarityName}｜Lv.${hero.level}</span>
-      <span class="muted">HP ${stats.hp}｜ATK ${stats.atk}｜DEF ${stats.def}｜EXP ${hero.exp || 0}</span>
-    </div>
-    <div class="select-roster-list">${list}</div>`;
 }
 
 function createSelectCharacter() {

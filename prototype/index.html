@@ -61,7 +61,10 @@
         <span class="select-flower flower-left"></span>
         <span class="select-flower flower-right"></span>
       </div>
-      <div id="selectStatus" class="select-status" aria-live="polite"></div>
+      <div id="selectStatus" class="select-status" aria-live="polite">
+        <div id="selectDetail" class="select-detail"></div>
+        <div id="selectSlots" class="select-roster"></div>
+      </div>
       <div class="select-hits">
         <button type="button" class="select-hit" data-action="select-create" id="selectCreate" aria-label="建立角色"></button>
         <button type="button" class="select-hit" data-action="select-delete" id="selectDelete" aria-label="刪除角色"></button>
@@ -204,8 +207,8 @@
     </div>
   </div>
 
-  <script src="firebase-config.public.js?v=250"></script>
-  <script src="cloud-save.js?v=250"></script>
-  <script src="home.js?v=250"></script>
+  <script src="firebase-config.public.js?v=251"></script>
+  <script src="cloud-save.js?v=251"></script>
+  <script src="home.js?v=251"></script>
 </body>
 </html>

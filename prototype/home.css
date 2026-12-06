@@ -1244,14 +1244,26 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 .select-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
 .select-motion { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .select-hits { position: absolute; inset: 0; z-index: 2; }
-.select-status { position: absolute; z-index: 3; left: 7%; top: 14%; width: 27%; padding: 12px; color: #fff; background: rgba(10, 20, 18, 0.72); border: 1px solid rgba(255, 220, 130, 0.25); border-radius: 12px; backdrop-filter: blur(4px); }
-.select-status strong { display: block; margin-bottom: 4px; }
-.select-status .muted { display: block; font-size: 12px; opacity: 0.82; }
-.select-empty { margin: 0; font-size: 13px; }
-.select-hero-card { display: flex; flex-direction: column; gap: 4px; }
-.select-roster-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 180px; overflow: auto; }
-.select-character-item { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: #fff; cursor: pointer; }
-.select-character-item.selected { border-color: #f6d36b; background: rgba(246, 211, 107, 0.16); }
+.select-status { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.select-detail { position: absolute; pointer-events: auto; left: 70.2%; top: 25.4%; width: 27.4%; height: 53.6%; box-sizing: border-box; padding: 14px 16px; color: #241a0e; background: linear-gradient(180deg, rgba(255, 251, 238, 0.96), rgba(246, 235, 207, 0.95)); border: 2px solid #8c7440; border-radius: 14px; box-shadow: 0 10px 28px rgba(24, 32, 24, 0.28); overflow: hidden; }
+.select-detail-title { font-weight: 800; letter-spacing: 0.08em; color: #31507a; margin-bottom: 10px; }
+.select-detail-main { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.select-detail-icon { font-size: 34px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(120, 95, 45, 0.25); }
+.select-detail-main strong { display: block; font-size: 16px; }
+.select-detail-main span { display: block; font-size: 12px; opacity: 0.78; }
+.select-detail-stats { display: grid; grid-template-columns: 52px 1fr; gap: 6px 10px; margin: 0 0 12px; }
+.select-detail-stats dt { font-weight: 700; }
+.select-detail-stats dd { margin: 0; }
+.select-detail-note { font-size: 12px; line-height: 1.55; opacity: 0.78; margin: 0; }
+.select-roster { position: absolute; pointer-events: auto; left: 1.15%; top: 76.4%; width: 63.5%; height: 17.4%; box-sizing: border-box; padding: 4.4% 1.4% 1.2%; background: rgba(250, 243, 222, 0.96); border: 2px solid #8c7440; border-radius: 12px; box-shadow: 0 10px 24px rgba(24, 32, 24, 0.22); display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2%; }
+.select-roster::before { content: "角色列表"; position: absolute; left: 2%; top: 4%; font-size: 12px; font-weight: 800; color: #31507a; }
+.select-slot { position: relative; box-sizing: border-box; border: 2px solid rgba(120, 95, 45, 0.55); border-radius: 10px; background: rgba(255, 250, 235, 0.94); color: #241a0e; padding: 5px 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; overflow: hidden; }
+.select-slot.selected { border-color: #d9a928; background: rgba(255, 241, 196, 0.97); box-shadow: 0 0 0 2px rgba(217, 169, 40, 0.25); }
+.select-slot.empty { background: rgba(238, 232, 214, 0.72); color: rgba(60, 45, 25, 0.5); cursor: default; }
+.select-slot-icon { font-size: 22px; }
+.select-slot-name { font-size: 13px; font-weight: 800; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.select-slot-meta, .select-slot-job { font-size: 11px; opacity: 0.78; }
+.select-slot-badge { font-size: 10px; color: #7a5b18; }
 .select-hit { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 10px; }
 .select-hit:nth-child(1) { top: 80.7%; left: 67.0%; width: 10.9%; height: 4.5%; }
 .select-hit:nth-child(2) { top: 86.2%; left: 67.0%; width: 10.9%; height: 4.5%; }

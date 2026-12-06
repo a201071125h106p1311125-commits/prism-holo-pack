@@ -38,7 +38,7 @@ Firebase Realtime Database
 - Netlify 後台：`https://app.netlify.com/projects/prism-holo-pack`
 - 已連結 GitHub repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
 - 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `d12b27148784e00353a90fdf39b0dfac780be05a`。
-- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`firebase-config.public.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本更新為 v250。
+- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`firebase-config.public.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本更新為 v251。
 - Firebase 匿名登入與 Realtime Database 已接入前端；`prototype/firebase-config.public.js` 只保存 Firebase 網頁應用程式公開識別值，不包含服務帳號私密金鑰。未登入讀取根節點與 `saves` 節點皆回 401 Permission denied，表示 Rules 已生效。VM 網路對 `identitytoolkit.googleapis.com` 出現 tunnel 連線失敗，因此匿名 token、雲端寫入與還原仍需在一般瀏覽器網路環境做最後端到端確認。
 
 ## Netlify 部署步驟紀錄
@@ -65,7 +65,7 @@ Firebase Realtime Database
 ```json
 {
   "updatedAt": 1733510400000,
-  "appVersion": "prototype-250",
+  "appVersion": "prototype-251",
   "saveCode": "現有 encodeSave() 產生的 Base64 存檔碼"
 }
 ```
@@ -74,7 +74,7 @@ Firebase Realtime Database
 
 ## 已接入的遊戲端保護層
 
-v247 已加入 `prototype/cloud-save.js` guarded adapter；v248–v249 修正初始化被快取成停用、重試時舊請求覆寫新狀態的問題，並在系統選單即時顯示連線中、已登入、已同步或錯誤狀態，上傳與還原結果會直接出現在雲端存檔面板。v250 把選角頁的主角建立、同伴刪除、選中角色與即時 HP／ATK／DEF／等級顯示接到既有 `state.roster` 存檔；未新增戰鬥公式、掉落機率或存檔 schema。
+v247 已加入 `prototype/cloud-save.js` guarded adapter；v248–v249 修正初始化被快取成停用、重試時舊請求覆寫新狀態的問題，並在系統選單即時顯示連線中、已登入、已同步或錯誤狀態，上傳與還原結果會直接出現在雲端存檔面板。v250 把選角頁的主角建立、同伴刪除、選中角色與即時 HP／ATK／DEF／等級顯示接到既有 `state.roster` 存檔；v251 進一步把四格改成主角＋同伴的動態卡片與動態資料面板，覆蓋背景圖內建的假角色資料；未新增戰鬥公式、掉落機率或存檔 schema。
 
 `prototype/cloud-save.js` 目前行為：
 
