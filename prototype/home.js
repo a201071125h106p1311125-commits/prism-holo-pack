@@ -1,0 +1,5621 @@
+﻿const SAVE_KEY = 'prism-home-save-v1';
+const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
+const APP_VERSION = 'prototype-246';
+
+const RESOURCE_LABELS = {
+  food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
+  dust: '魔力粉塵', essence: '結晶', coin: '金幣', ore: '強化礦石',
+  shard: '卡片碎片', scrap: '裝備碎片'
+};
+const RESOURCE_ICONS = {
+  food: '🌾', wood: '🌲', stone: '⛰️', iron: '⛏️', leather: '👜',
+  dust: '✨', essence: '💎', coin: '💰', ore: '🔩',
+  shard: '🃏', scrap: '♻️'
+};
+const ATTACK_TYPE_LABELS = {
+  physical: '物理', pierce: '穿刺', fire: '火焰', holy: '神聖', poison: '毒素',
+  ice: '冰霜', wind: '風', lightning: '雷電', water: '水流', dark: '暗影'
+};
+function weaknessLabelText(weakness) {
+  if (!Array.isArray(weakness)) return '';
+  return weakness.map(w => ATTACK_TYPE_LABELS[w] || w).join('／');
+}
+function exploitsWeakness(attacker, target) {
+  return Array.isArray(target?.weakness) && target.weakness.includes(attacker?.attackType);
+}
+function attackTypeLabel(type) {
+  return ATTACK_TYPE_LABELS[type] || type || '物理';
+}
+
+function finalGuardianText(hero) {
+  const draft = Boolean(hero.jobBase?.draft || hero.draft);
+  if (draft || (hero.type !== 'final' && hero.jobBase?.type !== 'final')) return '';
+  return hero.assignment === 'defense'
+    ? '守城強化：生命 +15%、防禦 +25%，稀有數值生效'
+    : '大世界或休息：守城強化與稀有數值加成暫停，以一般同伴狀態運作';
+}
+
+const RARITIES = {
+  common: { name: '普通', mult: 1.0, weight: 55, minStage: 0 },
+  rare: { name: '稀有', mult: 1.25, weight: 25, minStage: 1 },
+  holo: { name: '菁英', mult: 1.5, weight: 10, minStage: 2 },
+  ultra: { name: '傳說', mult: 1.8, weight: 6, minStage: 3 },
+  secret: { name: '史詩', mult: 2.2, weight: 2, minStage: 0 },
+  eventEpic: { name: '活動神話', mult: 1.9, weight: 0, pool: 'event' },
+  mythic: { name: '神話', mult: 2.5, weight: 0, pool: 'locked' }
+};
+
+const COMBAT_TRAITS = {
+  traveler: { dodge: 2, crit: 1, critDmg: 150, hit: 100 },
+  farmer: { dodge: 3, crit: 2, critDmg: 150, hit: 100 },
+  lumberjack: { dodge: 3, crit: 3, critDmg: 150, hit: 100 },
+  miner: { dodge: 2, crit: 2, critDmg: 150, hit: 100 },
+  smith: { dodge: 5, crit: 5, critDmg: 150, hit: 100 },
+  herbalist: { dodge: 5, crit: 3, critDmg: 150, hit: 100 },
+  advherbalist: { dodge: 6, crit: 4, critDmg: 150, hit: 100 },
+  seniorherbalist: { dodge: 7, crit: 5, critDmg: 155, hit: 100 },
+  masterherbalist: { dodge: 8, crit: 6, critDmg: 155, hit: 100 },
+  blacksmith: { dodge: 3, crit: 3, critDmg: 150, hit: 100 },
+  advblacksmith: { dodge: 4, crit: 4, critDmg: 150, hit: 100 },
+  seniorblacksmith: { dodge: 5, crit: 5, critDmg: 155, hit: 100 },
+  legendblacksmith: { dodge: 6, crit: 6, critDmg: 155, hit: 100 },
+  knight: { dodge: 5, crit: 5, critDmg: 150, hit: 100 },
+  archer: { dodge: 10, crit: 12, critDmg: 150, hit: 100 },
+  mage: { dodge: 4, crit: 8, critDmg: 150, hit: 100 },
+  priest: { dodge: 6, crit: 4, critDmg: 150, hit: 100 },
+  rogue: { dodge: 12, crit: 18, critDmg: 160, hit: 100 },
+  summoner: { dodge: 4, crit: 8, critDmg: 150, hit: 100 },
+  shadowblade: { dodge: 12, crit: 18, critDmg: 160, hit: 100 },
+  berserker: { dodge: 5, crit: 10, critDmg: 160, hit: 100 },
+  beastrider: { dodge: 8, crit: 10, critDmg: 150, hit: 100 },
+  angelknight: { dodge: 5, crit: 5, critDmg: 150, hit: 100 },
+  radiantgiver: { dodge: 6, crit: 4, critDmg: 150, hit: 100 },
+  earthwalker: { dodge: 3, crit: 6, critDmg: 150, hit: 100 },
+  waltzgunner: { dodge: 12, crit: 15, critDmg: 160, hit: 100 },
+  doomgiver: { dodge: 6, crit: 9, critDmg: 150, hit: 100 },
+  silveredge: { dodge: 11, crit: 14, critDmg: 155, hit: 100 },
+  malek: { dodge: 6, crit: 5, critDmg: 150, hit: 100 },
+  midnightnecromancer: { dodge: 5, crit: 8, critDmg: 150, hit: 100 },
+  abyssqueen: { dodge: 7, crit: 9, critDmg: 155, hit: 100 },
+  mimiprincess: { dodge: 10, crit: 12, critDmg: 155, hit: 100 },
+  seniorfarmer: { dodge: 3, crit: 3, critDmg: 150, hit: 100 },
+  seniorminer: { dodge: 3, crit: 3, critDmg: 150, hit: 100 },
+  seniorlumber: { dodge: 4, crit: 4, critDmg: 150, hit: 100 },
+  elitefarmer: { dodge: 4, crit: 4, critDmg: 150, hit: 100 },
+  eliteminer: { dodge: 4, crit: 4, critDmg: 150, hit: 100 },
+  elitelumber: { dodge: 5, crit: 5, critDmg: 150, hit: 100 },
+  masterfarmer: { dodge: 5, crit: 5, critDmg: 155, hit: 100 },
+  masterminer: { dodge: 5, crit: 5, critDmg: 155, hit: 100 },
+  masterlumber: { dodge: 6, crit: 6, critDmg: 155, hit: 100 },
+  chaosannihilation: { dodge: 5, crit: 8, critDmg: 160, hit: 100 },
+  eclipseempress: { dodge: 7, crit: 7, critDmg: 155, hit: 100 }
+};
+
+const SKILL_COOLDOWNS = { knight: 4, archer: 2, mage: 3, priest: 4, rogue: 2, smith: 3, summoner: 3, shadowblade: 2, berserker: 4, beastrider: 3, angelknight: 4, radiantgiver: 4, earthwalker: 4, waltzgunner: 2, doomgiver: 3, silveredge: 2, malek: 4, midnightnecromancer: 3, abyssqueen: 3, mimiprincess: 3, herbalist: 4, advherbalist: 4, seniorherbalist: 3, masterherbalist: 3, blacksmith: 4, advblacksmith: 4, seniorblacksmith: 3, legendblacksmith: 3, seniorfarmer: 4, seniorminer: 4, seniorlumber: 4, elitefarmer: 4, eliteminer: 4, elitelumber: 4, masterfarmer: 4, masterminer: 4, masterlumber: 4, amin: 4, taku: 4, aton: 4, maru: 4, aegi: 4, mick: 4, kaelo: 3, mikan: 3, ruka: 3, lumi: 3, karl: 3, shiori: 3, dongdong: 3, lunadrakepriest: 3, batranger: 3, tideclockalchemist: 3, hearn: 4, xiya: 2, vera: 2, roen: 3, maren: 4, frostthundersaint: 3, crimsonembercannon: 3, chaosannihilation: 3, eclipseempress: 3, saif: 2, eleora: 4, satsuki: 3 };
+const JOB_PASSIVES = {
+  traveler: { shieldTurns: 0, weaknessMult: 1, healMult: 1, desc: '開場指引者：尚未學習職業技能，以基礎體質完成初次遠征。' },
+  knight: { shieldTurns: 2, weaknessMult: 1.25, healMult: 1, desc: '開場展開聖盾，2 回合受到傷害降低 35%。' },
+  archer: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '自動鎖定血量最低的怪物，精通遠程暴擊。' },
+  mage: { shieldTurns: 0, weaknessMult: 1.35, healMult: 1, desc: '元素弱點克制提升至 135%。' },
+  priest: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1.2, desc: '治療量提升 20%。' },
+  rogue: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '高閃避與暴擊，適合瞬間爆發。' },
+  smith: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1.15, desc: '治療藥水效果提升 15%。' },
+  summoner: { shieldTurns: 0, weaknessMult: 1.2, healMult: 1.15, desc: '四靈契約提升支援與治療，元素弱點克制提升至 120%。' },
+  shadowblade: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '隱身、瞬步與毒刃提升閃避、暴擊與瞬間爆發。' },
+  berserker: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '無畏怒火強化前線壓制，適合近戰爆發與衝鋒。' },
+  beastrider: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '騎乘衝鋒提升機動與前線支援，擅長衝鋒陷陣。' },
+  angelknight: { shieldTurns: 2, weaknessMult: 1.2, healMult: 1.1, desc: '展開聖光護翼，為前線與同伴減傷，並提升少量治療效果。' },
+  radiantgiver: { shieldTurns: 0, weaknessMult: 1.2, healMult: 1.25, desc: '以光芒治療與強化同伴，持續恢復並提供團隊守護光環。' },
+  earthwalker: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '高耐久與範圍震擊，擅長岩壁守護、束縛敵人與穩定前線。' },
+  waltzgunner: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '舞步接續槍術，連射與迴旋走位提升閃避、暴擊與連續壓制。' },
+  doomgiver: { shieldTurns: 0, weaknessMult: 1.3, healMult: 1, desc: '詛咒弱化、緩速與束縛降低敵方防禦，擅長團體壓制與削弱。' },
+  silveredge: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '精密射擊與連續壓制，適合單體輸出、火力支援與掩護同伴。' },
+  malek: { shieldTurns: 0, weaknessMult: 1.2, healMult: 1.2, desc: '乾杯激勵全隊，治療恢復、攻擊增益與酒桶範圍壓制並存。' },
+  midnightnecromancer: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '召喚骸骨軍團進行中線壓制，骨骼風暴與亡者護軍持續控場。' },
+  abyssqueen: { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '深海領域與觸手束縛，召喚海渦、領域壓制與持續水屬性傷害。' },
+  mimiprincess: { shieldTurns: 1, weaknessMult: 1.2, healMult: 1.1, desc: '蝙蝠與紅心惡作劇干擾敵人，詛咒護罩可為同伴短暫減傷。' },
+  seniorfarmer: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1, desc: '熟練耕種提升食物穩定供給，戰鬥定位為基礎後排支援。' },
+  seniorminer: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1, desc: '資深礦工熟悉坑道與礦石判斷，防禦與資源產出更穩定。' },
+  seniorlumber: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1, desc: '專業伐木者可穩定供應木材，並在前排提供少量支援減傷。' },
+  elitefarmer: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1, desc: '第三階精英農夫，作物收成與戰場支援都比熟練農夫更穩定。' },
+  eliteminer: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1, desc: '第三階精英礦工，礦石判斷與防禦裝備維持更為熟練。' },
+  elitelumber: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1, desc: '第三階精英伐木者，木材供給與前排支援兼顧。' },
+  masterfarmer: { shieldTurns: 1, weaknessMult: 1.15, healMult: 1.05, desc: '農耕宗師，以豐饒守護家園，並為同伴提供輕微支援減傷。' },
+  masterminer: { shieldTurns: 1, weaknessMult: 1.15, healMult: 1.05, desc: '礦脈宗師，熟悉珍稀礦脈與坑道防禦，能強化家園資源穩定度。' },
+  masterlumber: { shieldTurns: 1, weaknessMult: 1.15, healMult: 1.05, desc: '森林宗師，以木材與森林守護結界支援家營運與防守。' },
+  herbalist: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1, desc: '基礎藥草採集與藥瓶整理，穩定供應少量魔力粉塵與食物。' },
+  advherbalist: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1.05, desc: '進階藥劑師掌握蒸餾與過濾，藥劑產出與輕微支援更穩定。' },
+  seniorherbalist: { shieldTurns: 1, weaknessMult: 1.15, healMult: 1.1, desc: '資深藥劑師辨識稀有藥材，可用藥陣為同伴提供短暫減傷與治療加成。' },
+  masterherbalist: { shieldTurns: 1, weaknessMult: 1.18, healMult: 1.15, desc: '煉金宗師調和終極配方，以高階藥劑支援家園生產與守城。' },
+  blacksmith: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1, desc: '基礎鍛造師熟悉加熱、鍛打、淬火與成品整理，穩定供應鐵材與裝備碎片。' },
+  advblacksmith: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1.05, desc: '進階鍛造師操作改良爐灶與風箱，金屬加工和輕微守城支援更穩定。' },
+  seniorblacksmith: { shieldTurns: 1, weaknessMult: 1.15, healMult: 1.1, desc: '資深鍛造師掌握雙風爐、多功能砧台與品質檢查，可用爐火守護同伴。' },
+  legendblacksmith: { shieldTurns: 1, weaknessMult: 1.18, healMult: 1.15, desc: '大師神匠熔鑄星銀與龍炎素材，以高階金屬和工藝支援家園生產與防守。' },
+  kaelo: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '疾風突刺與迴旋破陣提升穿刺弱點克制，擅長機動前線。' },
+  mikan: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '赤晶連拳與晶核爆裂強化近戰爆發，火屬性壓制更穩定。' },
+  ruka: { shieldTurns: 1, weaknessMult: 1.12, healMult: 1.08, desc: '星燈護幕為同伴提供短暫減傷，並以引星震擊守護前線。' },
+  lumi: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1.12, desc: '晨露治癒與藤蔓護盾提升支援恢復，適合跟隨遠征小隊。' },
+  karl: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '迴旋飛斧與裂風連投提升遠距穿刺壓制，兼具破甲與機動。' },
+  shiori: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1.05, desc: '縛影符與朱印封陣強化暗屬性控場，支援同伴走位。' },
+  dongdong: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1.05, desc: '雷鼓震波與回音護陣提升雷電支援，並以節奏干擾敵方。' },
+  hearn: { shieldTurns: 1, weaknessMult: 1.12, healMult: 1.05, desc: '曜鋼壁壘與守誓反擊強化前排減傷，盾擊震波可壓制近身敵人。' },
+  xiya: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '霜羽連弩與穿甲狙擊提升遠距穿刺弱點克制，閃避换位靈活。' },
+  vera: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '赤月四連斬與殘影突進強化高速連段，落葉穿心可集中爆發。' },
+  roen: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1.05, desc: '星環飛彈與重力束縛提供控場壓制，星幕屏障可保護同伴。' },
+  maren: { shieldTurns: 0, weaknessMult: 1.1, healMult: 1.15, desc: '白藤癒光與綠葉護幕強化戰地治療、淨化與團隊續航。' },
+  waltzgunner: { shieldTurns: 0, weaknessMult: 1.12, healMult: 1, desc: '以雙槍連射與舞步走位提供機動輸出，數值對齊稀有同伴。' },
+  saif: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '星隕貫穿與彗尾連射提升遠距穿刺弱點克制，星圖鎖定強化精準輸出。' },
+  eleora: { shieldTurns: 1, weaknessMult: 1.12, healMult: 1.05, desc: '晨星壁壘與誓約反照強化前排減傷，盾擊反擊可保護隊友並壓制近身敵人。' },
+  chaosannihilation: { shieldTurns: 1, weaknessMult: 1.25, healMult: 1, desc: '星龍護翼與重力鎮壓提升前排減傷，次元裂隙強化物理弱點克制與爆發斬擊。' },
+  eclipseempress: { shieldTurns: 1, weaknessMult: 1.2, healMult: 1.08, desc: '星界囚籠與月蝕護幕提供短暫減傷，時間凍結強化暗屬性控場與隊友續航。' }
+};
+
+function jobPassive(jobId) { return JOB_PASSIVES[jobId] || { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '' }; }
+
+function refineTraitBonus(slot, refine = 0) {
+  const level = Math.max(0, refine || 0);
+  return {
+    crit: slot === 'weapon' ? Math.min(3, Math.floor(level / 3)) : 0,
+    dodge: (slot === 'boots' || slot === 'garment') ? Math.min(3, Math.floor(level / 3)) : 0,
+    hit: (slot === 'accessory' || slot === 'trinket') ? Math.min(3, Math.floor(level / 2)) : 0
+  };
+}
+
+const JOBS = [
+  { id: 'farmer', name: '農夫', type: 'npc', tierRarity: 'common', icon: '🌾', attackType: 'physical', production: { food: 3 }, combat: { hp: 30, atk: 3, def: 2 }, skill: null, reference: '../assets/characters/workers/basic-workers.png' },
+  { id: 'lumberjack', name: '伐木者', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🪓', attackType: 'physical', production: { wood: 3 }, combat: { hp: 35, atk: 4, def: 2 }, skill: null, reference: '../assets/characters/workers/basic-workers.png' },
+  { id: 'miner', name: '礦工', type: 'npc', tierRarity: 'common', icon: '⛏️', attackType: 'physical', production: { stone: 2, iron: 1 }, combat: { hp: 40, atk: 3, def: 3 }, skill: null, reference: '../assets/characters/workers/basic-workers.png' },
+  { id: 'smith', name: '煉金工匠', type: 'npc', pool: 'reward-only', tierRarity: 'common', unlockStage: 0, icon: '⚗️', attackType: 'poison', production: { dust: 2, scrap: 1 }, combat: { hp: 45, atk: 6, def: 3, heal: 8 }, skill: { id: 'healing-potion', name: '治癒藥水', desc: '投擲治癒藥水，治療最虛弱的友方單位。' }, reference: '../assets/characters/smith-reference.png', variants: [
+    { branch: '煉金工匠', role: '戰鬥・支援・回復', weapon: '藥水・煉金槍', trait: '元素轉化', talent: '配方製作', skills: ['治癒藥水', '護盾藥劑', '元素轉化'] },
+    { branch: '煉金配方', role: '訓練・進化・特殊', weapon: '藥劑・縛藥瓶', trait: '元素屬性', talent: '配方精通', skills: ['火焰藥劑', '冰凍藥劑', '毒藥藥劑'] },
+    { branch: '元素轉化', role: '轉化・合成・鍛造', weapon: '轉化工具箱', trait: '材料轉化', talent: '元素融合', skills: ['素材轉化', '強化合成', '元素爆發'] },
+    { branch: '藥劑強化', role: '增益・爆破・輔助', weapon: '強化藥劑', trait: '屬性增幅', talent: '藥劑專精', skills: ['力量藥水', '敏捷藥水', '爆擊藥劑'] },
+    { branch: '團隊支援', role: '治療・增益・護盾', weapon: '強化藥劑', trait: '團隊恢復', talent: '支援精通', skills: ['群體治療', '活力恢復', '防護護盾'] },
+    { branch: '煉金製造', role: '裝備・道具・寶物', weapon: '工具箱', trait: '物品製作', talent: '工藝大師', skills: ['製作藥水', '裝備鍛造', '道具創造'] }
+  ] },
+  { id: 'herbalist', name: '藥劑師', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🌿', attackType: 'poison', production: { dust: 1, food: 1 }, combat: { hp: 35, atk: 3, def: 2 }, skill: null, reference: '../assets/characters/herbalist/pharmacist-stage1.png', desc: '第一階基礎藥劑師：採集藥草、整理藥材、研磨調製並裝入藥瓶。' },
+  { id: 'advherbalist', name: '進階藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚗️', attackType: 'poison', production: { dust: 2, food: 1, leather: 1 }, combat: { hp: 45, atk: 4, def: 3, heal: 3 }, skill: null, reference: '../assets/characters/herbalist/pharmacist-stage2.png', desc: '第二階進階藥劑師：使用銅製蒸餾器、秤量藥材、過濾提煉與製作製劑。' },
+  { id: 'seniorherbalist', name: '資深藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧪', attackType: 'poison', production: { dust: 4, scrap: 2, food: 1 }, combat: { hp: 66, atk: 6, def: 5, heal: 5 }, skill: { id: 'neutralize-elixir', name: '中和藥劑', desc: '調配中和藥劑，減輕同伴受到的異常狀態傷害。' }, reference: '../assets/characters/herbalist/pharmacist-stage3.png', desc: '第三階資深藥劑師：掌握煉金法陣、稀有藥材萃取與高階藥瓶封裝。' },
+  { id: 'masterherbalist', name: '煉金宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🏺', attackType: 'poison', production: { dust: 6, scrap: 3, food: 3 }, combat: { hp: 103, atk: 10, def: 7, heal: 9 }, skill: { id: 'grand-elixir', name: '大師萬靈藥', desc: '以終極配方煉成大師萬靈藥，治療同伴並強化後續支援能力。' }, reference: '../assets/characters/herbalist/pharmacist-stage4.png', desc: '第四階菁英煉金宗師：大師器具、稀有藥材與大師煉金工房集大成。' },
+  { id: 'blacksmith', name: '鍛造師', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🔨', attackType: 'physical', production: { scrap: 1, iron: 1 }, combat: { hp: 38, atk: 4, def: 3 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage1.png', desc: '第一階基礎鍛造師：加熱鐵材、敲打成形、冷卻淬火並整理成品。' },
+  { id: 'advblacksmith', name: '進階鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚒️', attackType: 'physical', production: { scrap: 2, iron: 1, ore: 1 }, combat: { hp: 48, atk: 5, def: 4, heal: 2 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage2.png', desc: '第二階進階鍛造師：改良爐灶、風箱裝置、精製鐵砧與淬火檢查。' },
+  { id: 'seniorblacksmith', name: '資深鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🏭', attackType: 'physical', production: { scrap: 4, iron: 3, ore: 1 }, combat: { hp: 70, atk: 7, def: 6, heal: 4 }, skill: { id: 'tempered-edge', name: '淬煉鋒刃', desc: '為同伴的武器淬火，提升下一次近戰打擊的穩定傷害。' }, reference: '../assets/characters/blacksmith/blacksmith-stage3.png', desc: '第三階資深鍛造師：雙風爐、多功能砧台、選材鍛打與品質檢查。' },
+  { id: 'legendblacksmith', name: '大師神匠', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⚜️', attackType: 'physical', production: { scrap: 6, ore: 3, essence: 1 }, combat: { hp: 106, atk: 12, def: 9, heal: 7 }, skill: { id: 'master-smelt', name: '神匠熔鑄', desc: '熔鑄星銀與龍炎素材，強化家園裝備並短暫提升同伴守護。' }, reference: '../assets/characters/blacksmith/blacksmith-stage4.png', desc: '第四階菁英大師神匠：大師裝束、神匠坩堝、稀有素材與終極鍛造工房。' },
+  { id: 'seniorfarmer', name: '熟練農夫', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌾', attackType: 'physical', production: { food: 5 }, combat: { hp: 42, atk: 4, def: 3 }, skill: null, reference: '../assets/characters/workers/senior-workers.png' },
+  { id: 'seniorminer', name: '資深礦工', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍⛏️', attackType: 'physical', production: { stone: 5, iron: 3 }, combat: { hp: 62, atk: 5, def: 5 }, skill: null, reference: '../assets/characters/workers/senior-workers.png' },
+  { id: 'seniorlumber', name: '專業伐木者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌲', attackType: 'physical', production: { wood: 7 }, combat: { hp: 69, atk: 7, def: 4 }, skill: null, reference: '../assets/characters/workers/senior-workers.png' },
+  { id: 'elitefarmer', name: '精英農夫', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌾', attackType: 'physical', production: { food: 8 }, combat: { hp: 66, atk: 6, def: 5 }, skill: null, reference: '../assets/characters/workers/elite-workers.png', desc: '第三階家園支援：精製鋤頭、精密剪刀與高級農作物，食物產出比熟練農夫更穩定。' },
+  { id: 'eliteminer', name: '精英礦工', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍⛏️', attackType: 'physical', production: { stone: 7, iron: 3 }, combat: { hp: 84, atk: 7, def: 7 }, skill: null, reference: '../assets/characters/workers/elite-workers.png', desc: '第三階家園支援：精製十字鎬、地質錘與探樣包，礦石產出與坑道防守更熟練。' },
+  { id: 'elitelumber', name: '精英伐木者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌲', attackType: 'physical', production: { wood: 12 }, combat: { hp: 99, atk: 11, def: 7 }, skill: null, reference: '../assets/characters/workers/elite-workers.png', desc: '第三階家園支援：精製雙刃斧、劈柴鎚與伐木繩索，木材供給與前排支援兼顧。' },
+  { id: 'masterfarmer', name: '農耕宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🌾', attackType: 'physical', production: { food: 15, dust: 2 }, combat: { hp: 103, atk: 9, def: 7, heal: 4 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師鐮刀、精工鋤頭與豐饒作物，以生產為主、戰鬥僅作輕微支援。' },
+  { id: 'masterminer', name: '礦脈宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⛏️', attackType: 'physical', production: { stone: 10, iron: 4, ore: 2 }, combat: { hp: 109, atk: 9, def: 9, heal: 4 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師鎬錘、精工岩錘與珍稀礦石，資源穩定度高但不做為主力戰鬥角色。' },
+  { id: 'masterlumber', name: '森林宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🪓', attackType: 'physical', production: { wood: 15, leather: 2 }, combat: { hp: 106, atk: 10, def: 7, heal: 4 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師伐木斧、精工劈柴鏈與高級鋸具，木材與皮革供給穩定。' },
+  { id: 'amin', name: '木槍村衛・阿民', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🗡️', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 38, atk: 4, def: 4 }, skill: { id: 'village-spear', name: '木槍刺擊', desc: '守住村莊入口，以木槍刺擊逼近的小怪。' }, reference: '../assets/characters/npc-friends/amin.png', line: '村衛守門系', desc: '平凡但負責的村莊守衛，擅長穩定前排防守。' },
+  { id: 'taku', name: '石彈牧童・小拓', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🐑', attackType: 'pierce', production: { food: 1, leather: 1 }, combat: { hp: 32, atk: 5, def: 2 }, skill: { id: 'stone-sling', name: '石彈投擲', desc: '以彈弓射出石子，先擊退靠近羊群的小害獸。' }, reference: '../assets/characters/npc-friends/taku.png', line: '放牧遠投系', desc: '膽小但努力的鄉下少年，用石彈保護羊群與村莊日常。' },
+  { id: 'aton', name: '鈍刀拾荒者・阿銅', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🧺', attackType: 'physical', production: { scrap: 1 }, combat: { hp: 34, atk: 5, def: 2 }, skill: { id: 'dull-knife-slash', name: '鈍刀揮砍', desc: '用破舊短刀近身防衛，側身閃避後再尋找回收物。' }, reference: '../assets/characters/npc-friends/aton.png', line: '拾荒機動系', desc: '在城鎮與荒野之間收集廢棄物，機動閃避與雜物回收為主。' },
+  { id: 'maru', name: '鍋蓋守衛・小圓', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🍳', attackType: 'physical', production: { food: 1 }, combat: { hp: 36, atk: 3, def: 4, heal: 2 }, skill: { id: 'pot-lid-block', name: '鍋蓋格擋', desc: '舉起鍋蓋擋住襲擊，並用木匙輕擊提醒同伴退後。' }, reference: '../assets/characters/npc-friends/maru.png', line: '麵店防守系', desc: '麵包店少女，握著鍋蓋保護同伴、補給食物與平凡日常。' },
+  { id: 'aegi', name: '舊弓獵戶・阿枝', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🏹', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 34, atk: 6, def: 2 }, skill: { id: 'old-bow-shot', name: '舊弓射擊', desc: '用舊木弓射出有限箭矢，專注擊退林間小動物與威脅。' }, reference: '../assets/characters/npc-friends/aegi.png', line: '山林狩獵系', desc: '熟悉山林的平凡獵戶，以舊弓、陷阱與巡視守護村莊外圍。' },
+  { id: 'mick', name: '草叉農夫・麥克', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🌾', attackType: 'physical', production: { food: 3 }, combat: { hp: 33, atk: 3, def: 2 }, skill: { id: 'pitchfork-thrust', name: '草叉突刺', desc: '持草叉守護田地，驅趕前來啃食作物的害蟲與小怪。' }, reference: '../assets/characters/npc-friends/mick.png', line: '田間防守系', desc: '守護田地的普通農夫，耕作、搬運與田間防守都很穩定。' },
+  { id: 'kaelo', name: '風切槍士・凱洛', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🔱', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 48, atk: 8, def: 4 }, skill: { id: 'gale-thrust', name: '疾風突刺', desc: '化風為勢，以長槍貫穿前排敵人，並用迴旋槍勢掃開周圍敵陣。' }, reference: '../assets/characters/npc-friends/kaelo.png', line: '疾風槍騎系', desc: '可靠的前線旅伴，擅長突進、穿刺與機動壓制。' },
+  { id: 'mikan', name: '赤晶拳姬・蜜柑', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🥊', attackType: 'fire', production: { iron: 1 }, combat: { hp: 52, atk: 9, def: 3 }, skill: { id: 'crystal-combo', name: '赤晶連拳', desc: '以赤晶拳套連打近戰目標，拳心晶核爆裂時造成短暫爆發。' }, reference: '../assets/characters/npc-friends/mikan.png', line: '赤晶格鬥系', desc: '開朗好勝的熱血拳手，近戰連擊與晶核爆發並存。' },
+  { id: 'ruka', name: '星燈守衛・魯卡', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 62, atk: 6, def: 7, heal: 4 }, skill: { id: 'star-lamp-bulwark', name: '星燈護幕', desc: '展開星光護盾減輕同伴傷害，並以引星重錘震擊前排敵人。' }, reference: '../assets/characters/npc-friends/ruka.png', line: '星燈守護系', desc: '穩重的前線守衛，用燈火與盾牌照亮隊伍的夜間旅途。' },
+  { id: 'lumi', name: '晨露藥師・露米', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '💧', attackType: 'holy', production: { food: 1, dust: 1 }, combat: { hp: 44, atk: 5, def: 3, heal: 7 }, skill: { id: 'morning-dew-heal', name: '晨露治癒', desc: '投擲草藥與晨露治療最虛弱的同伴，藤蔓護盾可短暫保護隊伍。' }, reference: '../assets/characters/npc-friends/lumi.png', line: '晨露藥草系', desc: '溫柔的藥草支援者，擅長治療、淨化與隊伍續航。' },
+  { id: 'karl', name: '裂風投斧手・卡爾', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🪓', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 55, atk: 9, def: 4 }, skill: { id: 'whirl-axe', name: '迴旋飛斧', desc: '投出迴旋飛斧攻擊遠距目標，裂風連投可削弱敵方防禦。' }, reference: '../assets/characters/npc-friends/karl.png', line: '裂風遠投系', desc: '山之子般的機動戰士，近遠皆可，兼具破甲與閃避。' },
+  { id: 'shiori', name: '紙鳶符使・晴織', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🎏', attackType: 'dark', production: { wood: 1, dust: 1 }, combat: { hp: 46, atk: 8, def: 3, heal: 3 }, skill: { id: 'shadow-kite-talisman', name: '縛影符', desc: '以紙鳶與符索束縛敵人，朱印封陣可干擾敵方走位並支援同伴。' }, reference: '../assets/characters/npc-friends/shiori.png', line: '紙符控場系', desc: '符術與紙鳶並用的支援輸出，擅長封鎖、連段與輔助攻勢。' },
+  { id: 'dongdong', name: '雷鳴鼓手・咚咚', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🥁', attackType: 'lightning', production: { food: 1, dust: 1 }, combat: { hp: 50, atk: 7, def: 4, heal: 3 }, skill: { id: 'thunder-drum-wave', name: '雷鼓震波', desc: '擂動雷鼓產生震波壓制敵人，回音護陣可為同伴提供節奏支援。' }, reference: '../assets/characters/npc-friends/dongdong.png', line: '雷鼓支援系', desc: '以鼓聲鼓舞隊伍的支援戰士，雷電範圍打擊與干擾並存。' },
+  { id: 'lunadrakepriest', name: '星輝龍騎祭司', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🐉', attackType: 'holy', production: { food: 1, dust: 1 }, combat: { hp: 46, atk: 5, def: 3, heal: 8 }, skill: { id: 'luna-drake-heal', name: '星輝治癒', desc: '以月輪杖喚醒龍騎祝福，治療虛弱同伴並展開靈魂護盾支援前排。' }, reference: '../assets/characters/npc-friends/luna-drake-priest.png', line: '龍騎聖職系', desc: '騎乘星藍神龍的魔法支援者，擅長治癒祝福、元素護盾與空中施法。' },
+  { id: 'batranger', name: '暗影蝠翼遊俠', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🦇', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 52, atk: 9, def: 3 }, skill: { id: 'shadow-bat-slash', name: '月影連斬', desc: '藉蝠翼隱匿突襲，雙刃與弩箭接續壓制前排目標，追蹤潰散獵物。' }, reference: '../assets/characters/npc-friends/shadow-bat-ranger.png', line: '蝠翼暗殺系', desc: '夜行敏捷的遠程遊俠，擅長匿跡突襲、空中射擊與高速探索。' },
+  { id: 'tideclockalchemist', name: '潮汐星鐘鍊金師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⏳', attackType: 'water', production: { dust: 1, food: 1 }, combat: { hp: 48, atk: 7, def: 3, heal: 3 }, skill: { id: 'tide-clock-bottle', name: '潮汐爆瓶', desc: '投出潮汐藥瓶造成水流衝擊，星鐘減速可干擾敵方節奏並保護隊友。' }, reference: '../assets/characters/npc-friends/tide-clock-alchemist.png', line: '星鐘藥劑系', desc: '騎乘蝠鱝的鍊金師，擅長藥劑控場、水流操作、飛行採集與時間減速。' },
+  { id: 'hearn', name: '曜鋼壁衛・赫恩', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 90, atk: 10, def: 9, heal: 4 }, skill: { id: 'steel-wall', name: '曜鋼壁壘', desc: '展開鋼鐵壁壘減輕同伴傷害，盾擊震波壓制前排近身敵人。' }, reference: '../assets/characters/npc-friends/hearn.png', line: '曜鋼守衛系', desc: '屹立於眾人之前的堅盾守衛，擅長反擊、防守與隊友保護。' },
+  { id: 'xiya', name: '霜羽弩狙・希雅', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '❄️', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 82, atk: 14, def: 5 }, skill: { id: 'frost-feather-bolt', name: '霜羽連弩', desc: '連發霜羽弩箭標記弱點，穿甲狙擊可擊退遠距目標。' }, reference: '../assets/characters/npc-friends/xiya.png', line: '霜羽狙擊系', desc: '雪嶺巡視的遠程精準輸出，機動換位與弱點標記並存。' },
+  { id: 'vera', name: '赤月刃舞・薇菈', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🗡️', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 84, atk: 14, def: 6 }, skill: { id: 'red-moon-quad-slash', name: '赤月四連斬', desc: '在赤月映照下打出四段刃擊，殘影突進後接落葉穿心。' }, reference: '../assets/characters/npc-friends/vera.png', line: '赤月劍舞系', desc: '高速近戰與連段輸出型菁英，閃避反擊和刃舞壓制為主。' },
+  { id: 'roen', name: '星環術士・洛恩', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🔭', attackType: 'dark', production: { dust: 1, ore: 1 }, combat: { hp: 78, atk: 12, def: 5, heal: 3 }, skill: { id: 'star-orbit-bolt', name: '星環飛彈', desc: '以星軌導引飛彈攻擊敵人，重力束縛與星幕屏障支援同伴。' }, reference: '../assets/characters/npc-friends/roen.png', line: '星環控場系', desc: '觀測星象的遠程術士，擅長控場、屏障與隊友協同施法。' },
+  { id: 'maren', name: '白藤戰療師・瑪蓮', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '💚', attackType: 'holy', production: { food: 1, dust: 1 }, combat: { hp: 80, atk: 8, def: 6, heal: 8 }, skill: { id: 'white-vine-heal', name: '白藤癒光', desc: '投擲藥草與白藤光芒治療隊友，綠葉護幕保護戰地同伴。' }, reference: '../assets/characters/npc-friends/maren.png', line: '白藤治療系', desc: '戰地醫療與團隊支援菁英，擅長治療、淨化與穩定續航。' },
+  { id: 'frostthundersaint', name: '霜雷天穹劍聖', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⚔️', attackType: 'lightning', production: { leather: 1, iron: 1 }, combat: { hp: 88, atk: 14, def: 6, heal: 2 }, skill: { id: 'frost-thunder-slash', name: '霜雷拔斬', desc: '寒霜與雷電纏繞天雷劍，霸體突進斬穿前排，坐騎覺醒後再接雷獄奔襲。' }, reference: '../assets/characters/npc-friends/frost-thunder-sword-saint.png', line: '霜雷騎劍系', desc: '近戰爆發型菁英騎士，擅長霜雷連擊、雷霆斬殺與坐騎衝鋒。' },
+  { id: 'crimsonembercannon', name: '赤月炎獄星砲師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🔥', attackType: 'fire', production: { iron: 1, wood: 1 }, combat: { hp: 82, atk: 15, def: 5, heal: 2 }, skill: { id: 'crimson-moon-barrage', name: '赤月連砲', desc: '以星核巨砲連續轟擊前排目標，炎獄彗星與熔核散射可壓制群體敵人。' }, reference: '../assets/characters/npc-friends/crimson-ember-cannon-mage.png', line: '炎獄砲擊系', desc: '騎乘炎龍的遠程砲擊菁英，擅長範圍壓制、空中砲戰與熔岩護甲。' },
+  { id: 'chaosannihilation', name: '混沌天穹滅界神將', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🐲', attackType: 'physical', production: { leather: 1, ore: 1 }, combat: { hp: 108, atk: 17, def: 8, heal: 2 }, skill: { id: 'chaos-sky-annihilate', name: '滅界星骸戟', desc: '星骸重戟劃開次元裂隙，重力鎮壓前排目標，星龍降世後再接天穹崩裂衝擊。' }, reference: '../assets/characters/npc-friends/chaos-annihilation-general.png', line: '星龍滅界系', desc: '騎乘星龍的近戰傳說騎士，擅長重力操控、次元斬裂、空中突襲與騎乘衝鋒。' },
+  { id: 'eclipseempress', name: '永夜月蝕終焉女帝', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🌙', attackType: 'dark', production: { dust: 1, essence: 1 }, combat: { hp: 100, atk: 15, def: 6, heal: 5 }, skill: { id: 'eternal-moon-eclipse', name: '月蝕終焉鐮', desc: '鐮刃劃出月蝕封印，時間減速與星界囚籠壓制敵群，九尾天焰護衛同伴。' }, reference: '../assets/characters/npc-friends/eclipse-end-empress.png', line: '月蝕星界系', desc: '騎乘黑星鳥的魔法傳說女王，擅長時間凍結、星界召喚、月蝕降臨與暗屬性控場。' },
+  { id: 'saif', name: '夜隕星弩・賽芙', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🌟', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 58, atk: 10, def: 4 }, skill: { id: 'starfall-bolt', name: '星隕貫穿', desc: '鎖定目標射出星隕重弩，彗尾連射可壓制遠距離敵人。' }, reference: '../assets/characters/npc-friends/saif.png', line: '夜隕狙擊系', desc: '以流星與星圖為主題的遠距稀有同伴，專注精準射擊與機動換位。' },
+  { id: 'eleora', name: '黎明誓盾・艾蕾雅', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 64, atk: 6, def: 7, heal: 4 }, skill: { id: 'dawn-oath-shield', name: '誓約反照', desc: '展開晨星壁壘掩護隊友，蓄勢反擊可彈開強敵攻勢並守住黎明防線。' }, reference: '../assets/characters/npc-friends/eleora.png', line: '黎明誓盾系', desc: '以誓盾、反擊與隊友掩護為主的稀有守衛，擅長前排防守與陣線穩定。' },
+  { id: 'mimiprincess', name: '蜜蜜公主', type: 'special', pool: 'special', poolWeight: 1, rarity: 'secret', unlockStage: 0, icon: '🐻', attackType: 'dark', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'bat-missile', name: '蝙蝠魔彈', desc: '召喚蝙蝠射出暗屬性魔彈，並以詛咒護罩減輕同伴傷害。' }, reference: '../assets/characters/special/mimi-princess.png', desc: '低機率現身的小熊公主；外觀華麗，戰鬥數值以支援與干擾為主，避免大世界過強。' },
+  { id: 'traveler', name: '見習旅人', type: 'protagonist', icon: '🧭', attackType: 'physical', production: {}, combat: { hp: 35, atk: 5, def: 3 }, skill: null, desc: '玩家開場初始狀態：尚未取得職業盔甲與同伴，先完成指引任務熟悉操作。' },
+  { id: 'knight', name: '聖盾戰士', type: 'hero', icon: '🛡️', attackType: 'physical', reference: '../assets/characters/knight/knight-stage4.png', production: {}, combat: { hp: 190, atk: 18, def: 15 }, skill: { id: 'shield-wall', name: '聖盾守護', desc: '展開金色護盾結界，2 回合受到傷害降低 35%' } },
+  { id: 'archer', name: '森林神射手', type: 'hero', icon: '🏹', attackType: 'pierce', reference: '../assets/characters/archer/archer-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 6 }, skill: { id: 'focus-shot', name: '穿透箭', desc: '射出貫穿箭矢，優先攻擊血量最低的怪物' } },
+  { id: 'mage', name: '秘法術士', type: 'hero', icon: '🔮', attackType: 'fire', reference: '../assets/characters/mage/mage-stage4.png', production: {}, combat: { hp: 95, atk: 29, def: 4 }, skill: { id: 'flame-wave', name: '元素波動', desc: '召喚冰霜、火焰或雷電元素，對所有怪物造成少量範圍傷害' } },
+  { id: 'priest', name: '神聖祭司', type: 'hero', icon: '✚', attackType: 'holy', reference: '../assets/characters/priest/priest-stage4.png', production: {}, combat: { hp: 115, atk: 11, def: 8, heal: 10 }, skill: { id: 'heal-aura', name: '祝福光環', desc: '展開治療與增益光環，治療最虛弱的駐守單位' } },
+  { id: 'rogue', name: '暗影遊俠', type: 'hero', icon: '🗡️', attackType: 'poison', reference: '../assets/characters/rogue/rogue-stage4.png', production: {}, combat: { hp: 100, atk: 23, def: 7 }, skill: { id: 'critical-edge', name: '十字斬', desc: '35% 機率造成 1.8 倍暗影雙刀傷害' } },
+  { id: 'summoner', name: '四靈神使', type: 'final', draft: true, unlockDay: 7, icon: '🪄', attackType: 'water', reference: '../assets/characters/summoner/summoner-stage4.png', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'spirit-contract', name: '四靈神使契約', desc: '召喚水、火、大地與風之精靈夥伴，以結界與元素共鳴支援隊伍。' } },
+  { id: 'shadowblade', name: '影刃刺客', type: 'final', draft: true, unlockDay: 7, icon: '🗡️', attackType: 'poison', reference: '../assets/characters/shadowblade/shadowblade-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 7 }, skill: { id: 'shadow-assassinate', name: '影遁瞬殺', desc: '藉煙幕、毒刃與瞬步接近目標，雙刃造成高爆發傷害。' } },
+  { id: 'berserker', name: '聖誓狂戰士', type: 'final', draft: true, unlockDay: 7, icon: '⚔️', attackType: 'fire', reference: '../assets/characters/berserker/berserker-stage4.png', production: {}, combat: { hp: 210, atk: 23, def: 10 }, skill: { id: 'berserker-roar', name: '怒火狂暴', desc: '以聖誓與烈焰進入無畏狂暴，提升旋風斬、跳斬與前線壓制力。' } },
+  { id: 'beastrider', name: '皇家馴獸騎兵', type: 'final', draft: true, unlockDay: 7, icon: '🐎', attackType: 'pierce', reference: '../assets/characters/beastrider/beastrider-stage4.png', production: {}, combat: { hp: 150, atk: 22, def: 9 }, skill: { id: 'beast-charge', name: '皇家陣型衝鋒', desc: '與獅鷲夥伴一同衝鋒，以騎槍、空中突擊與守護屏障壓制敵陣。' } },
+  { id: 'angelknight', name: '聖光天使騎士', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '👼', attackType: 'holy', production: {}, combat: { hp: 170, atk: 15, def: 12, heal: 7 }, skill: { id: 'holy-judgement', name: '聖光審判', desc: '展開羽翼聖盾，以聖光審判減傷並制裁前排敵人。' }, line: '聖光守護系', reference: '../assets/characters/legend/holy-angel-knight.jpg', desc: '守護光明與淨化的天使騎士，金色羽翼與聖杖結界是她最醒目的特徵；三轉後納入常駐傳說池。' },
+  { id: 'radiantgiver', name: '光輝賜予者', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '🌟', attackType: 'holy', production: {}, combat: { hp: 115, atk: 10, def: 7, heal: 12 }, skill: { id: 'sacred-heal', name: '聖域治療', desc: '治療最虛弱同伴，並給予守護聖盾與群體光環增益。' }, line: '光輝支援系', reference: '../assets/characters/legend/radiant-giver.png', desc: '以光芒守護希望的支援者，擅長持續治療、團體增益與團隊守護；三轉後納入常駐傳說池。' },
+  { id: 'earthwalker', name: '憾地行者', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🗿', attackType: 'physical', production: {}, combat: { hp: 225, atk: 18, def: 16 }, skill: { id: 'earth-quake', name: '碎岩重擊', desc: '巨鎚撼地，召喚岩柱與岩壁守護前線，束縛並壓制敵人。' }, line: '大地守護系', reference: '../assets/characters/legend/earth-walker.png', story: '以大地為盾的前排戰場控制者，高耐久、範圍打擊與岩壁守護是他的核心定位；規劃於後續四轉常駐池開放。' },
+  { id: 'waltzgunner', name: '華爾滋槍舞者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🎭', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 62, atk: 10, def: 5, heal: 2 }, skill: { id: 'waltz-open', name: '華麗開場', desc: '舞步接續雙槍連射，在迴旋與側跳間打出華爾滋式連續彈幕。' }, line: '舞踏射擊系', reference: '../assets/characters/legend/waltz-gunner.png', story: '靈活的雙槍舞者，舞步、換彈與槍術銜接；目前做為稀有常駐同伴加入卡池。' },
+  { id: 'doomgiver', name: '厄影賜予者', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '🌙', attackType: 'dark', production: {}, combat: { hp: 108, atk: 22, def: 5 }, skill: { id: 'weakening-sigil', name: '赤印弱化', desc: '布下詛咒陣印，降低防禦並施加緩速、束縛與凋零壓制。' }, line: '詛咒秘法系', reference: '../assets/characters/legend/doom-giver.png', story: '細縛敵意、招致終焉的詛咒施法者，擅長持續減益、機動詛咒與團體壓制；規劃為未來活動或限定傳說。' },
+  { id: 'silveredge', name: '銀刃', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🔭', attackType: 'pierce', production: {}, combat: { hp: 108, atk: 24, def: 6 }, skill: { id: 'precision-shot', name: '精準單擊', desc: '精密瞄準後開火，配合迅速連射、跳彈與多重彈幕提供火力支援。' }, line: '機巧槍手系', reference: '../assets/characters/legend/silver-edge.png', story: '攜精密步槍與機械配件的遠攻支援者，高機動、連續壓制與單體精準輸出；規劃於後續四轉常駐池開放。' },
+  { id: 'malek', name: '麥爾克', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🍺', attackType: 'holy', production: {}, combat: { hp: 132, atk: 12, def: 8, heal: 12 }, skill: { id: 'cheer-up', name: '夥伴乾杯', desc: '舉杯激勵全隊，提升攻擊並恢復同伴，泡沫與酒桶可造成範圍減速。' }, line: '酒場支援系', reference: '../assets/characters/legend/malek-brewer.png', story: '好酒相伴的團隊支援者，治療、增益、範圍傷害與豪氣魅力並存；規劃於後續四轉常駐池開放。' },
+  { id: 'midnightnecromancer', name: '午夜秘儀師', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '💀', attackType: 'dark', production: {}, combat: { hp: 102, atk: 23, def: 5 }, skill: { id: 'undead-legion', name: '死者軍團', desc: '召喚骸骨軍團齊射，骨刺風暴與亡者護軍構成中線壓制。' }, line: '死靈召喚系', reference: '../assets/characters/legend/midnight-necromancer.png', story: '與死亡共舞的秘儀師，透過骨骼軍團、範圍控場與靈魂之火持續壓制敵陣；規劃為未來活動或限定傳說。' },
+  { id: 'satsuki', name: '時界幻術師・朔月', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '🌙', attackType: 'dark', production: {}, combat: { hp: 128, atk: 13, def: 7, heal: 6 }, skill: { id: 'time-freeze', name: '時隙停滯', desc: '展開時界術式減緩敵方攻擊，鏡影複寫與終砂領域可支援戰術佈陣。' }, line: '時界幻術系', reference: '../assets/characters/npc-friends/satsuki.png', story: '操控時間與鏡影的傳說支援者，擅長控場、減速與戰術保護；規劃為未來活動或限定傳說，現階段無法抽取。' },
+  { id: 'eternalbalance', name: '星界時將・永劫之衡', type: 'hero', rarity: 'mythic', preview: 'mythic', unlockDay: 999, icon: '⏳', attackType: 'dark', production: {}, combat: { hp: 150, atk: 18, def: 8, heal: 5 }, skill: { id: 'stellar-time-stop', name: '星界時停', desc: '停止時間並召喚晶體流星災厄，以無限鏡翼與月蝕領域壓制敵陣。' }, line: '時空控場系', reference: '../assets/characters/legend/eternal-balance.png', story: '在終焉彼岸仍以自己意志轉命於無限可能性的時界守護者；目前為神話未開放預覽，開放前無法抽取。' },
+  { id: 'voidruler', name: '裂界齒刃・玄霄', type: 'hero', rarity: 'mythic', preview: 'mythic', unlockDay: 999, icon: '🗡️', attackType: 'pierce', production: {}, combat: { hp: 165, atk: 25, def: 8 }, skill: { id: 'black-hole-clock', name: '黑洞時鐘', desc: '以次元虛刑與時裂殘影斬裂世界，虛空新星領域可壓制群體敵人。' }, line: '裂界劍刃系', reference: '../assets/characters/legend/void-blade.png', story: '斷裂世界由之刃重連的裂界劍士；目前為神話未開放預覽，開放前無法抽取。' },
+  { id: 'abyssqueen', name: '深淵女皇', type: 'event', rarity: 'eventEpic', preview: 'event', unlockDay: 999, icon: '🌊', attackType: 'water', production: {}, combat: { hp: 125, atk: 22, def: 7 }, skill: { id: 'abyss-tide', name: '潮汐淹沒', desc: '召喚海渦、幽鰭群舞與深海壓境，以領域水流和觸手束縛改變戰場。' }, line: '深海活動系', reference: '../assets/characters/event/abyss-queen.png', story: '萬海之下皆歸於寂的深淵女皇；目前為活動限定預覽，活動開放前無法抽取。' }
+];
+
+const JOB_META = {
+  traveler: {
+    tier: 'protagonist', line: '星界旅人系', first: '見習旅人',
+    chain: ['見習旅人', '轉職分支'],
+    story: '玩家開場的基礎狀態；第一次轉職時從五條戰鬥成長線中選擇，主角階段會影響高階家園 NPC 卡池開放。',
+    stages: [
+      { name: '見習旅人', level: 'Lv.1', equip: '木杖、布袋、樸素布衣', skills: ['基本探索'], note: '開場獨自探索；Lv.8 與轉職結晶可用於選擇第一條主角分支。' }
+    ]
+  },
+  knight: {
+    tier: 'final', line: '守衛近戰系', first: '見習旅人',
+    chain: ['見習旅人', '護衛學徒', '步兵衛士', '聖殿騎士', '聖盾戰士'],
+    story: '從沒有盔甲的初心旅人，成長為展開聖盾結界的前線守護者。',
+    stages: [
+      { name: '見習旅人', level: 'Lv.1–10', equip: '木製短劍、布袋、樸素布衣', skills: ['基本防禦姿態'], note: '初始狀態，服裝簡單，尚未擁有盔甲與盾牌。' },
+      { name: '護衛學徒', level: 'Stage 1', equip: '練習短劍、木製圓盾、布質肩巾、皮革輕甲、皮革手套、皮革長靴、腰包、學徒徽章', skills: ['盾擊', '防禦姿態', '守護同伴'], note: '近戰防禦起步，以守護同伴與穩定防禦保護隊友。', image: '../assets/characters/knight/knight-stage1.png' },
+      { name: '步兵衛士', level: 'Stage 2', equip: '單手劍、大型盾、騎士鎧甲、護手護脛、藍色披風與腰帶', skills: ['堅守防禦', '盾擊反制', '保護同伴', '短暫反擊'], note: '正規步兵形態，堅實防禦、保護同伴並守住戰線。', image: '../assets/characters/knight/knight-stage2.png' },
+      { name: '聖殿騎士', level: 'Stage 3', equip: '單手劍、大盾、藍金板甲、羽翼頭盔、十字徽章與守護旗幟', skills: ['聖盾守護', '替身護衛', '盾擊反制', '光輝結界', '堅毅推進', '聖域陣勢'], note: '信念守護者，以聖盾與光輝結界保護同伴並守住城門。', image: '../assets/characters/knight/knight-stage3.png' },
+      { name: '聖盾戰士', level: 'Stage 4', equip: '聖劍、聖盾、藍金聖鎧、頭盔、深藍披風與聖域旗幟', skills: ['神聖壁壘', '同伴守護', '盾牌反擊', '聖光城塞', '攔截衝鋒', '不破聖域'], note: '最終聖盾形態；以身為盾，在不破聖域中守護同伴。', image: '../assets/characters/knight/knight-stage4.png' }
+    ]
+  },
+  archer: {
+    tier: 'final', line: '森林遊俠系', first: '見習旅人',
+    chain: ['見習旅人', '獵戶學徒', '巡林斥候', '荒野獵手', '森林神射手'],
+    story: '在森林巡邏、狩獵與追蹤中練出遠程精準、箭雨與精靈共鳴能力。',
+    stages: [
+      { name: '見習旅人', level: 'Lv.1–10', equip: '普通木弓、布製便服', skills: ['基礎射擊'], note: '初學弓箭與森林移動。' },
+      { name: '獵戶學徒', level: 'Stage 1', equip: '木製短弓、箭筒、皮革輕甲、皮手套、腰包與追蹤短刀', skills: ['穩定瞄準', '單體射擊', '追蹤足跡'], note: '熱愛自然的年輕獵人，以準確箭矢守護同伴。', image: '../assets/characters/archer/archer-stage1.png' },
+      { name: '巡林斥候', level: 'Stage 2', equip: '巡林長弓、箭筒、野外指南針、皮革肩甲、腰包、水壺、調查筆記與偵查披風', skills: ['標記追蹤', '連射雙矢', '設置絆索', '靈活閃避'], note: '偵查與機動並重，於林野間追蹤敵蹤、設陷阱與閃避突襲。', image: '../assets/characters/archer/archer-stage2.png' },
+      { name: '荒野獵手', level: 'Stage 3', equip: '荒野長弓、箭矢、箭筒、皮革斗篷、腰帶、腰包、匕首與望遠鏡', skills: ['穿透箭', '多重箭雨', '定身箭', '叢林隱匿', '陷阱捕捉', '獸徑連矢'], note: '熟悉荒野與追蹤狩獵，以精準射擊與陷阱掌控戰場。', image: '../assets/characters/archer/archer-stage3.png' },
+      { name: '森林神射手', level: 'Stage 4', equip: '星神長弓、精靈箭矢、頭飾、森林鎧甲、綠葉披風與背飾箭袋', skills: ['翠葉之矢', '連射三矢', '穿林破空', '無聲葉步', '指引標記', '萬木穿雲'], note: '最終森林守護者；高機動、精準射擊，並以自然之力支援同伴。', image: '../assets/characters/archer/archer-stage4.png' }
+    ]
+  },
+  mage: {
+    tier: 'final', line: '元素秘法系', first: '見習學徒',
+    chain: ['見習學徒', '元素學徒', '魔導士', '咒法師', '秘法術士'],
+    story: '從基礎元素感應開始，最終掌握冰霜、火焰、雷電與空間秘奧。',
+    stages: [
+      { name: '見習學徒', level: 'Lv.1–10', equip: '橡木短杖', skills: ['魔法彈'], note: '基礎魔法與起步旅程。' },
+      { name: '元素學徒', level: 'Stage 1', equip: '元素手杖、藍色魔法袍、魔法書、腰包與元素夥伴', skills: ['小火花', '水波漣漪', '法杖普通攻擊'], note: '操縱基礎元素與靈活支援，守護身邊的元素夥伴。', image: '../assets/characters/mage/mage-stage1.png' },
+      { name: '魔導士', level: 'Stage 2', equip: '水晶魔導杖、魔導書、藍綠魔法斗篷、法袍與隨身書包', skills: ['火焰術', '冰霜術', '風刃術', '地裂術'], note: '多屬性魔法與範圍控制，支援與輸出並重。', image: '../assets/characters/mage/mage-stage2.png' },
+      { name: '咒法師', level: 'Stage 3', equip: '符文法杖、咒語符旗、藍白咒法袍、咒術法典與護身結界', skills: ['元素束縛', '鎖炎禁縛', '冰封咒縛', '烈風結界', '大地護縛', '疊層詠咒'], note: '編織元素與咒縛，以符文與結界操控戰場。', image: '../assets/characters/mage/mage-stage3.png' },
+      { name: '秘法術士', level: 'Stage 4', equip: '星秘法杖、秘法法典、藍金秘法袍、水晶結界與星界紋章', skills: ['奧術匯聚', '元素漩渦', '符文禁錮', '水晶結界', '星界爆發', '萬象秘儀'], note: '掌握元素與奧術之力，以智慧守護夥伴並改寫戰局。', image: '../assets/characters/mage/mage-stage4.png' }
+    ]
+  },
+  priest: {
+    tier: 'final', line: '聖職治療系', first: '祈願學徒',
+    chain: ['祈願學徒', '聖殿見習生', '祝福司祭', '聖光牧師', '神聖祭司'],
+    story: '由祈福與照料傷者起步，逐步掌握群體治療、結界、淨化與奇蹟支援。',
+    stages: [
+      { name: '祈願學徒', level: 'Lv.1–10', equip: '禱告杖、初始布袋', skills: ['基礎治療', '祝福'], note: '學習最簡單的治療與祈福。' },
+      { name: '聖殿見習生', level: 'Stage 1', equip: '初心法杖、祈禱手冊、白藍見習長袍、腰包與十字吊飾', skills: ['治癒微光', '祈禱祝福', '支援道具'], note: '溫柔學習治療與守護，在旅途中照料同伴。', image: '../assets/characters/priest/priest-stage1.png' },
+      { name: '祝福司祭', level: 'Stage 2', equip: '藍寶石聖杖、祈禱書、白藍司祭長袍、白花飾與祝福結界', skills: ['治癒祈禱', '勇氣祝福', '聖光守護', '淨化之手'], note: '以神聖之力治癒夥伴，給予祝福並守護同伴。', image: '../assets/characters/priest/priest-stage2.png' },
+      { name: '聖光牧師', level: 'Stage 3', equip: '聖光法杖、祈禱法典、白金光牧師袍、聖結界徽記與水晶墜飾', skills: ['全體治癒', '神聖護盾', '淨化詛咒', '聖域結界', '復活盟友', '聖光波動'], note: '守護同伴、治癒傷痛，以神聖之光護伴前行。', image: '../assets/characters/priest/priest-stage3.png' },
+      { name: '神聖祭司', level: 'Stage 4', equip: '黃金聖杖、神聖法典、藍金祭師袍、頭紗、白羽飾與聖域紋章', skills: ['神聖治癒', '聖光結界', '淨化之光', '聖域庇護', '復活禱言', '天穹聖恩'], note: '以聖光守護眾人、慈悲療癒傷痛，最終治療與奇蹟支援形態。', image: '../assets/characters/priest/priest-stage4.png' }
+    ]
+  },
+  rogue: {
+    tier: 'final', line: '暗殺迅擊系', first: '見習旅人／無名學徒',
+    chain: ['見習旅人／無名學徒', '盜賊學徒', '影行者', '夜襲刺客', '暗影遊俠'],
+    story: '在夜色、陷阱與殘影之間磨練身法，最終成為瞬間輸出的暗影迅擊者。',
+    stages: [
+      { name: '見習旅人／無名學徒', level: 'Lv.1–10', equip: '木劍、布袋', skills: ['笨拙突刺'], note: '初始初心者，動作與身法都還生疏。' },
+      { name: '盜賊學徒', level: 'Stage 1', equip: '短刀、刀鞘、皮革腰包、圍巾、皮帶、繩索、藥水與錢幣', skills: ['迅捷步伐', '小刀佯攻'], note: '以輕巧腳步與小刀誘敵，在城巷與暗影中學習觀察和迴避。', image: '../assets/characters/rogue/rogue-stage1.png' },
+      { name: '影行者', level: 'Stage 2', equip: '暗影雙刃、兜帽披風、皮帶腰包、藥水與護手護脛', skills: ['影影側步', '雙刃連擊', '煙霧掩護', '悄然翻越'], note: '潛行、翻越障礙與煙霧脫離，於月夜暗影之間接近目標。', image: '../assets/characters/rogue/rogue-stage2.png' },
+      { name: '夜襲刺客', level: 'Stage 3', equip: '毒刃雙匕首、黑紫刺客披風、面罩、毒藥瓶、腰帶戰靴與水晶墜飾', skills: ['伏影突襲', '暗影衝刺', '雙刃交錯', '煙幕遁影', '毒刃流轉', '月影連射'], note: '從暗影中躍出伏擊，以煙幕、毒刃與連續攻擊瞬間壓制目標。', image: '../assets/characters/rogue/rogue-stage3.png' },
+      { name: '暗影遊俠', level: 'Stage 4', equip: '暗影長弓、箭矢箭袋、匕首、兜帽長斗篷、輕型護甲與皮製腰帶', skills: ['暗影箭', '貫穿射擊', '幽影連矢', '偽裝潛行', '雙武器切換', '無月箭雨'], note: '最終迅擊形態；弓刃雙修，在潛行與箭雨之間守護同伴、引導勝利。', image: '../assets/characters/rogue/rogue-stage4.png' }
+    ]
+  },
+  smith: {
+    tier: 'advanced', line: '煉金製作系', first: '學徒工匠',
+    chain: ['學徒工匠', '藥瓶學徒', '炸彈工匠', '煉金術士', '星界煉金工匠'],
+    story: '從採集工具與基礎藥水開始，逐步走向元素轉化、強效藥劑、星界調和與道具創造。',
+    stages: [
+      { name: '學徒工匠', level: 'Stage 1', equip: '採集工具、工具箱', skills: ['素材採集', '基礎調劑'], note: '學習採集草藥、礦物與基礎工藝。' },
+      { name: '藥瓶學徒', level: 'Stage 2', equip: '皮革圍裙、藥瓶袋', skills: ['治癒藥水'], note: '認識草藥保存與基礎藥瓶調製。' },
+      { name: '炸彈工匠', level: 'Stage 3', equip: '藥劑腰包、煉金工具', skills: ['藥劑投擲', '元素試作'], note: '製作治療藥水、炸藥與試作元素道具。' },
+      { name: '煉金術士', level: 'Stage 4', equip: '煉金手套、法杖、藥瓶', skills: ['元素轉化', '強效藥劑'], note: '材料轉化與戰場支援道具。' },
+      { name: '星界煉金工匠', level: 'Stage 5', equip: '星界核心、煉金聖器', skills: ['星界調和', '元素爆發', '道具創造'], note: '最終煉金製造與團隊支援形態。' }
+    ]
+  },
+  summoner: {
+    tier: 'draft', line: '四靈契約系', first: '元素靈契師',
+    chain: ['元素靈契師', '萬靈召契師', '元素召喚師', '四靈神使'],
+    story: '草稿鏈保留為未來元素召喚支援方向；四階美術依水、火、大地、風精靈夥伴設計，正式守城定位與前置轉職仍待規劃。',
+    stages: [
+      { name: '元素靈契師', icon: '💧', level: 'Stage 1', equip: '木杖、見習魔法書、小腰包', skills: ['小精靈召喚', '水滴彈'], note: '水之小精靈陪伴的初階靈契支援。', image: '../assets/characters/summoner/summoner-stage1.png' },
+      { name: '萬靈召契師', icon: '✨', level: 'Stage 2', equip: '星泉木杖、召喚魔法書、隨身腰包', skills: ['水靈召喚', '焰狐擊', '苔岩守護', '共鳴法陣'], note: '可同時召喚水、火、大地夥伴，進行陣法支援。', image: '../assets/characters/summoner/summoner-stage2.png' },
+      { name: '元素召喚師', icon: '🍃', level: 'Stage 3', equip: '星輝木杖・潮語、召喚師法典、冒險腰包', skills: ['水靈契約', '焰狐擊', '苔岩守護', '風羽穿梭', '元素共鳴'], note: '四靈契約成形，支援、治療與干擾兼備。', image: '../assets/characters/summoner/summoner-stage3.png' },
+      { name: '四靈神使', icon: '🌟', level: 'Stage 4', equip: '星輝聖杖・四靈之約、永恆契約法典、召喚師禮包', skills: ['潮汐神使', '焰靈契約', '森城守護', '天風使者', '四靈共鳴', '終極合契'], note: '傳說神使形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/summoner/summoner-stage4.png' }
+    ]
+  },
+  shadowblade: {
+    tier: 'draft', line: '暗殺迅擊系', first: '暗巷學徒',
+    chain: ['暗巷學徒', '夜行遊俠', '紫刃獵手', '影刃刺客'],
+    story: '草稿鏈保留為未來暗殺迅擊方向；四階美術依潛行、煙霧、毒刃與飛刃設計，正式守城定位與前置轉職仍待規劃。',
+    stages: [
+      { name: '暗巷學徒', icon: '🗡️', level: 'Stage 1', equip: '短刀、腰間小袋、兜帽披風、頸巾與腰帶', skills: ['影步', '迅影斬'], note: '敏捷近戰起步，以短刀與影步在暗巷接近目標。', image: '../assets/characters/shadowblade/shadowblade-stage1.png' },
+      { name: '夜行遊俠', icon: '🌙', level: 'Stage 2', equip: '雙刃、短刀、煙霧瓶、腰包、腿帶與披風', skills: ['影步閃避', '雙刃連擊', '煙霧掩護', '投擲煙霧瓶'], note: '潛行、機動與連擊兼備，可利用煙霧掩護突襲。', image: '../assets/characters/shadowblade/shadowblade-stage2.png' },
+      { name: '紫刃獵手', icon: '🔪', level: 'Stage 3', equip: '紫刃雙刀、飛刃、毒煙瓶、隱身斗篷、兜帽與腰包', skills: ['影遁突襲', '雙刃連斬', '瞬投飛刃', '毒煙隱身', '精準伏擊'], note: '潛行爆發、毒煙隱身與伏擊定位成形。', image: '../assets/characters/shadowblade/shadowblade-stage3.png' },
+      { name: '影刃刺客', icon: '🌑', level: 'Stage 4', equip: '雙刃、飛刀、毒刃、隱身斗篷、暗部裝飾配件', skills: ['影遁瞬殺', '雙刃連舞', '毒刃突刺', '暗影飛刀', '十字斬擊', '煙幕隱身'], note: '傳說暗殺形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/shadowblade/shadowblade-stage4.png' }
+    ]
+  },
+  berserker: {
+    tier: 'draft', line: '怒火近戰系', first: '赤刃傭兵',
+    chain: ['赤刃傭兵', '烈火劍士', '焰誓鬥將', '聖誓狂戰士'],
+    story: '草稿鏈保留為未來怒火近戰突破方向；四階美術依直劍、雙手巨劍、焰誓鎧甲與聖誓裁決設計，正式守城定位與前置轉職仍待規劃。',
+    stages: [
+      { name: '赤刃傭兵', icon: '🗡️', level: 'Stage 1', equip: '直劍、小盾、皮革甲、紅色披風、頭盔與腰包', skills: ['斬擊', '突刺', '防禦姿態', '回身斬'], note: '以劍為生，攻守兼備的近戰起步形態。', image: '../assets/characters/berserker/berserker-stage1.png' },
+      { name: '烈火劍士', icon: '🔥', level: 'Stage 2', equip: '雙手巨劍、焰紋鎧甲、護手護靴、牛角頭盔', skills: ['旋炎斬', '烈火橫斬', '劍氣守勢', '瞬影突進', '踏斬', '餘燼斬'], note: '烈焰之刃壓制敵人，攻守與機動兼備。', image: '../assets/characters/berserker/berserker-stage2.png' },
+      { name: '焰誓鬥將', icon: '⚔️', level: 'Stage 3', equip: '誓焰大劍、誓約紋章、紅黑鎧甲、護手護脛與披風', skills: ['焰掃橫斬', '烈焰十字斬', '裂地重斬', '焰之護息', '躍炎突斬', '誓守之陣'], note: '鬥將級誓約近戰，兼具火焰突破與防禦陣勢。', image: '../assets/characters/berserker/berserker-stage3.png' },
+      { name: '聖誓狂戰士', icon: '⚜️', level: 'Stage 4', equip: '雙手聖誓巨劍、聖誓鎧甲、紅色披風、誓約紋章與護甲配件', skills: ['旋風斬', '怒火狂暴', '崩裂重擊', '嗜血咆哮', '跳斬', '聖誓裁決'], note: '傳說聖誓狂戰形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/berserker/berserker-stage4.png' }
+    ]
+  },
+  beastrider: {
+    tier: 'draft', line: '騎乘夥伴系', first: '見習獸騎手',
+    chain: ['見習獸騎手', '風翼馴獸師', '獅鷲騎士', '皇家馴獸騎兵'],
+    story: '草稿鏈保留為未來騎乘夥伴突破方向；四階美術依幼獅鷲、風翼機動、騎槍突刺與皇家陣型設計，正式守城定位與前置轉職仍待規劃。',
+    stages: [
+      { name: '見習獸騎手', icon: '🐾', level: 'Stage 1', equip: '短矛、旅人圍巾、皮製護甲、皮手套、長靴、幼獅鷲與鞍具', skills: ['吹哨呼喚', '騎乘馳行'], note: '與幼年獅鷲結下羈絆，在旅途中累積夥伴默契。', image: '../assets/characters/beastrider/beastrider-stage1.png' },
+      { name: '風翼馴獸師', icon: '🦅', level: 'Stage 2', equip: '騎槍、長槍、毛皮披肩、手套靴子、鞍具與繩繩', skills: ['風翼躍升', '羽風突進', '騎槍突擊', '羽翼守護'], note: '乘風而行，與翼獸共戰的機動突擊形態。', image: '../assets/characters/beastrider/beastrider-stage2.png' },
+      { name: '獅鷲騎士', icon: '🛡️', level: 'Stage 3', equip: '長槍騎槍、披風紋章、鞍具、騎士鎧甲與成年獅鷲', skills: ['騎槍突刺', '翼風之刃', '空中斬擊', '守護壁障', '獅鷲衝鋒', '獅鷲協同攻擊'], note: '騎乘與空中攻擊兼備的騎士形態。', image: '../assets/characters/beastrider/beastrider-stage3.png' },
+      { name: '皇家馴獸騎兵', icon: '👑', level: 'Stage 4', equip: '騎士槍、長劍、皇家板甲、皇家披風、獅鷲坐騎與紋章旗', skills: ['皇家陣型衝鋒', '獅鷲之爪', '羽翼屏障', '空中槍墜', '人馬一心', '王翼聖裁'], note: '傳說皇家騎乘形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/beastrider/beastrider-stage4.png' }
+    ]
+  }
+};
+
+const AVATAR_COLORS = {
+  traveler: { body: '#8fa8c7', accent: '#ffd454', hair: '#4a3a2d' },
+  farmer: { body: '#5f9e57', accent: '#e6c957', hair: '#7a4f2d' },
+  lumberjack: { body: '#7a4f31', accent: '#b88755', hair: '#5d3a23' },
+  miner: { body: '#5c6f7a', accent: '#b0bec5', hair: '#3b4a52' },
+  smith: { body: '#c86b42', accent: '#5ce6ff', hair: '#ff6b6b', scarf: '#343b46' },
+  herbalist: { body: '#4f8f5b', accent: '#9bd6a5', hair: '#6b4a2f' },
+  advherbalist: { body: '#3f7f6b', accent: '#d7b26a', hair: '#5a3f25' },
+  seniorherbalist: { body: '#5f7a9e', accent: '#b7e6d0', hair: '#3d4f6b' },
+  masterherbalist: { body: '#3f8f5b', accent: '#ffd454', hair: '#2f5d46' },
+  blacksmith: { body: '#6d4c3a', accent: '#c86b42', hair: '#4a3228' },
+  advblacksmith: { body: '#7a523a', accent: '#e6a35c', hair: '#3d2b22' },
+  seniorblacksmith: { body: '#6b3f35', accent: '#ffb26b', hair: '#2f2520' },
+  legendblacksmith: { body: '#34304a', accent: '#ffd454', hair: '#241f1c', scarf: '#c8a24a' },
+  knight: { body: '#cfd8dc', accent: '#ffd454', hair: '#7a4f2d', scarf: '#ff6b6b' },
+  archer: { body: '#3f8f68', accent: '#a5d6a7', hair: '#6fd38b' },
+  mage: { body: '#7c5cc4', accent: '#6db7ff', hair: '#6db7ff' },
+  priest: { body: '#f4c7c7', accent: '#e6c957', hair: '#f2b8a0' },
+  rogue: { body: '#343b46', accent: '#ff6b6b', hair: '#e9f3ec', scarf: '#ff6b6b' },
+  summoner: { body: '#6d5aa8', accent: '#7de3ff', hair: '#8fd0ff' },
+  shadowblade: { body: '#4a3656', accent: '#b784ff', hair: '#e8e8f0', scarf: '#7b5aa6' },
+  berserker: { body: '#8e4a3a', accent: '#ffcf5c', hair: '#ff7a5c', scarf: '#5a2f28' },
+  beastrider: { body: '#c8d6e8', accent: '#ffd454', hair: '#dfeeff' }
+};
+
+const AVATAR_HATS = {
+  farmer: '<ellipse cx="32" cy="19" rx="15" ry="3" fill="#e6c957"/><path d="M26 19 Q26 10 32 10 Q38 10 38 19Z" fill="#f2d777"/>',
+  lumberjack: '<rect x="24" y="13" width="16" height="7" rx="3" fill="#7a4f31"/><rect x="22" y="18" width="20" height="3" rx="1.5" fill="#5d3a23"/>',
+  miner: '<path d="M22 24 Q22 13 32 13 Q42 13 42 24Z" fill="#b0bec5"/><circle cx="32" cy="18" r="3" fill="#ffd454"/>',
+  smith: '<circle cx="26" cy="16" r="3.5" fill="#5ce6ff" stroke="#222" stroke-width="1.4"/><circle cx="38" cy="16" r="3.5" fill="#5ce6ff" stroke="#222" stroke-width="1.4"/><path d="M29.5 16 h5" stroke="#222" stroke-width="1.4"/><path d="M24 13 Q32 8 40 13" stroke="#ff6b6b" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  herbalist: '<path d="M21 26 Q24 13 32 13 Q40 13 43 26 L38 26 Q36 19 32 19 Q28 19 26 26Z" fill="#4f8f5b"/><circle cx="38" cy="20" r="2" fill="#9bd6a5"/>',
+  advherbalist: '<rect x="25" y="14" width="14" height="10" rx="3" fill="#3f7f6b"/><path d="M30 14 h4 v-4 h-4z" fill="#d7b26a"/><circle cx="32" cy="19" r="2" fill="#fff"/>',
+  seniorherbalist: '<path d="M24 16 Q32 9 40 16 L38 22 H26Z" fill="#5f7a9e"/><circle cx="32" cy="16" r="2.5" fill="#b7e6d0"/>',
+  masterherbalist: '<path d="M23 18 Q32 8 41 18 L38 23 H26Z" fill="#3f8f5b"/><circle cx="32" cy="15" r="2.8" fill="#ffd454"/><path d="M32 18 l0 5" stroke="#ffd454" stroke-width="1.4"/>',
+  blacksmith: '<path d="M22 24 Q22 13 32 13 Q42 13 42 24 L37 24 Q36 18 32 18 Q28 18 27 24Z" fill="#d9c7a6"/><circle cx="32" cy="18" r="2" fill="#6d4c3a"/>',
+  advblacksmith: '<path d="M22 24 Q22 13 32 13 Q42 13 42 24 L37 24 Q36 18 32 18 Q28 18 27 24Z" fill="#c8b184"/><rect x="27" y="17" width="10" height="3" rx="1.5" fill="#7a523a"/>',
+  seniorblacksmith: '<path d="M23 17 Q32 10 41 17 L38 22 H26Z" fill="#6b3f35"/><circle cx="32" cy="16" r="2.4" fill="#ffb26b"/>',
+  legendblacksmith: '<path d="M23 18 Q32 8 41 18 L38 23 H26Z" fill="#34304a"/><circle cx="32" cy="15" r="2.8" fill="#ffd454"/><path d="M28 22 h8 v3 h-8z" fill="#c8a24a"/>',
+  knight: '<path d="M21 42 Q18 51 21 58 L27 54Z" fill="#b53939"/><path d="M43 42 Q46 51 43 58 L37 54Z" fill="#b53939"/><rect x="25" y="45" width="14" height="3" rx="1.5" fill="#ffd454" opacity=".85"/>',
+  archer: '<path d="M20 27 Q20 12 32 12 Q44 12 44 27 L39 27 Q39 18 32 18 Q25 18 25 27Z" fill="#3f8f68"/>',
+  mage: '<path d="M22 32 L32 25 L42 32 L39 38 L25 38Z" fill="#5f439a"/><circle cx="32" cy="17" r="3.2" fill="#6db7ff" stroke="#ffffff" stroke-width="1"/><path d="M32 20 L32 14" stroke="#ffffff" stroke-width="1.2"/>',
+  priest: '<path d="M22 25 Q32 15 42 25 L42 31 Q32 24 22 31Z" fill="#f4f1e8"/><path d="M30 17 h4 v3 h3 v4 h-3 v3 h-4 v-3 h-3 v-4 h3z" fill="#e6c957"/>',
+  rogue: '<path d="M20 27 Q20 12 32 12 Q44 12 44 27 L38 27 Q38 18 32 18 Q26 18 26 27Z" fill="#343b46"/>',
+  summoner: '<path d="M20 28 L32 10 L44 28 Z" fill="#5f439a"/><circle cx="32" cy="18" r="2.6" fill="#7de3ff"/><path d="M22 28 h20" stroke="#7de3ff" stroke-width="2"/>',
+  shadowblade: '<path d="M19 30 Q20 11 32 11 Q44 11 45 30 L39 28 Q37 18 32 18 Q27 18 25 28Z" fill="#4a3656"/><path d="M26 25 h12 v4 h-12Z" fill="#2b2133"/>',
+  berserker: '<path d="M23 18 Q20 10 16 8 Q22 9 25 15Z" fill="#b8b8b8"/><path d="M41 18 Q44 10 48 8 Q42 9 39 15Z" fill="#b8b8b8"/><rect x="23" y="15" width="18" height="8" rx="3" fill="#8e4a3a"/><circle cx="32" cy="19" r="2" fill="#ffcf5c"/>',
+  beastrider: '<path d="M23 18 Q28 11 32 11 Q36 11 41 18 L37 20 Q35 15 32 15 Q29 15 27 20Z" fill="#c8d6e8"/><path d="M22 18 Q16 14 14 8 Q21 11 25 16Z" fill="#ffd454"/><path d="M42 18 Q48 14 50 8 Q43 11 39 16Z" fill="#ffd454"/>'
+};
+
+function avatarHtml(jobId, rarity = 'common') {
+  const job = JOBS.find(j => j.id === jobId) || JOBS[0];
+  const color = AVATAR_COLORS[job.id] || { body: '#607d8b', accent: '#b0bec5' };
+  const hat = AVATAR_HATS[job.id] || '';
+  const hair = color.hair ? `<path d="M20.5 27 Q20.5 12 32 12 Q43.5 12 43.5 27 L38.5 23.5 Q36.5 17 32 17 Q27.5 17 25.5 23.5Z" fill="${color.hair}"/>` : '';
+  const scarf = color.scarf ? `<path d="M22 37 Q32 41 42 37 L40 43 Q32 46 24 43Z" fill="${color.scarf}"/>` : '';
+  return `<span class="avatar avatar-${rarity}" aria-label="${job.name}">
+    <svg viewBox="0 0 64 64" role="img" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="rgba(255,255,255,0.08)" stroke="var(--rarity, #9db5a7)" stroke-width="2"/>
+      <circle cx="32" cy="37" r="19" fill="${color.accent}" opacity="0.14"/>
+      <path d="M17 59 Q20 43 32 43 Q44 43 47 59 Z" fill="${color.body}"/>
+      <path d="M22 46 Q32 41 42 46 L40 51 Q32 47 24 51Z" fill="rgba(255,255,255,0.16)"/>
+      <circle cx="32" cy="27" r="13" fill="#f2c9a5"/>
+      ${hair}
+      <ellipse cx="27" cy="27" rx="2.1" ry="2.5" fill="#ffffff"/>
+      <ellipse cx="37" cy="27" rx="2.1" ry="2.5" fill="#ffffff"/>
+      <circle cx="27" cy="27.5" r="1.25" fill="#1f2933"/>
+      <circle cx="37" cy="27.5" r="1.25" fill="#1f2933"/>
+      <circle cx="23.5" cy="31.5" r="1.6" fill="#ffb3a7" opacity="0.55"/>
+      <circle cx="40.5" cy="31.5" r="1.6" fill="#ffb3a7" opacity="0.55"/>
+      <path d="M27 33 Q32 36 37 33" stroke="#8d5a44" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      ${hat}
+      ${scarf}
+      <circle cx="45" cy="50" r="7.2" fill="rgba(20, 28, 36, 0.72)" stroke="${color.accent}" stroke-width="1.4"/>
+      <text x="45" y="53" text-anchor="middle" font-size="10" fill="${color.accent}">${job.icon}</text>
+    </svg>
+  </span>`;
+}
+
+function monsterAvatarHtml(unit) {
+  const race = unit.race || '獸型';
+  const palette = {
+    '獸型': { body: '#6f9e57', belly: '#4f7f46', accent: '#2f5f35', dark: '#1f3f26' },
+    '人形': { body: '#7c8a99', belly: '#566575', accent: '#3f4c58', dark: '#26313b' },
+    '不死': { body: '#c8b8e6', belly: '#9c86c7', accent: '#5f4b7a', dark: '#38284f' },
+    '巨人': { body: '#c98552', belly: '#9b6138', accent: '#7a4a2f', dark: '#4c2c1c' },
+    '惡魔': { body: '#8e3552', belly: '#64243a', accent: '#c94f8f', dark: '#3b1730' },
+    '飛禽': { body: '#527899', belly: '#3d5f78', accent: '#7de3ff', dark: '#243f52' },
+    '蛇族': { body: '#5f9a55', belly: '#477a43', accent: '#d8b45a', dark: '#2f5130' },
+    '軟體': { body: '#5b6aa8', belly: '#455286', accent: '#67e0e8', dark: '#2a3157' },
+    '鯨族': { body: '#334f86', belly: '#283d68', accent: '#78d8ff', dark: '#172642' },
+    '龍族': { body: '#2f6f8f', belly: '#24546b', accent: '#7de3ff', dark: '#173648' },
+    '蟲族': { body: '#9b8f6a', belly: '#756b4c', accent: '#d7b26a', dark: '#4c432e' }
+  }[race] || { body: '#8d8276', belly: '#665f55', accent: '#463f38', dark: '#2b2622' };
+  const ears = race === '獸型'
+    ? '<path d="M19 24 L24 13 L29 23Z" fill="' + palette.accent + '"/><path d="M45 24 L40 13 L35 23Z" fill="' + palette.accent + '"/>'
+    : race === '巨人'
+      ? '<path d="M20 23 L14 11 L25 18Z" fill="' + palette.dark + '"/><path d="M44 23 L50 11 L39 18Z" fill="' + palette.dark + '"/>'
+      : '';
+  const hood = race === '人形'
+    ? '<path d="M18 31 Q32 10 46 31 L42 28 Q32 18 22 28Z" fill="' + palette.dark + '"/>'
+    : '';
+  const eyes = race === '不死'
+    ? '<circle cx="26" cy="35" r="3.4" fill="#241735"/><circle cx="38" cy="35" r="3.4" fill="#241735"/>'
+    : '<ellipse cx="26" cy="35" rx="2.5" ry="3" fill="#ffffff"/><ellipse cx="38" cy="35" rx="2.5" ry="3" fill="#ffffff"/><circle cx="26.5" cy="35.5" r="1.25" fill="#1f2933"/><circle cx="37.5" cy="35.5" r="1.25" fill="#1f2933"/>';
+  const mouth = race === '不死'
+    ? '<path d="M27 43 Q32 47 37 43" stroke="#241735" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+    : '<path d="M28 43 Q32 45.5 36 43" stroke="' + palette.dark + '" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+  const crown = unit.boss
+    ? '<path d="M23 16 L27 7 L32 13 L37 7 L41 16 Z" fill="#ffd454" stroke="#9a7421" stroke-width="1.4"/><circle cx="32" cy="12" r="2" fill="#ff8566"/>'
+    : '';
+  return `<span class="monster-badge" aria-label="${unit.name || '怪物'}">
+    <svg viewBox="0 0 64 64" role="img" aria-hidden="true">
+      <circle cx="32" cy="32" r="28" fill="rgba(255,255,255,0.08)" stroke="${palette.accent}" stroke-width="2"/>
+      ${ears}${hood}
+      <ellipse cx="32" cy="39" rx="17" ry="15" fill="${palette.body}"/>
+      <ellipse cx="32" cy="43" rx="10" ry="8" fill="${palette.belly}" opacity="0.85"/>
+      ${eyes}${mouth}${crown}
+    </svg>
+  </span>`;
+}
+
+const BUILDINGS = {
+  farm: { name: '農田', icon: '🌾', resource: 'food', base: 2 },
+  lumbercamp: { name: '伐木場', icon: '🌲', resource: 'wood', base: 2 },
+  quarry: { name: '石礦場', icon: '⛰️', resource: 'stone', base: 2 },
+  mine: { name: '鐵礦坑', icon: '⛏️', resource: 'iron', base: 1 },
+  workshop: { name: '工藝坊', icon: '⚒️', resource: 'scrap', base: 1 }
+};
+
+const PLOT_IDS = Array.from({ length: 16 }, (_, i) => `plot-${i + 1}`);
+const HOME_BUILDING_DEFS = [
+  { id: 'farm', kind: 'production', name: BUILDINGS.farm.name, icon: BUILDINGS.farm.icon },
+  { id: 'lumbercamp', kind: 'production', name: BUILDINGS.lumbercamp.name, icon: BUILDINGS.lumbercamp.icon },
+  { id: 'quarry', kind: 'production', name: BUILDINGS.quarry.name, icon: BUILDINGS.quarry.icon },
+  { id: 'mine', kind: 'production', name: BUILDINGS.mine.name, icon: BUILDINGS.mine.icon },
+  { id: 'workshop', kind: 'production', name: BUILDINGS.workshop.name, icon: BUILDINGS.workshop.icon },
+  { id: 'wall', kind: 'defense', name: '城牆', icon: '🧱' },
+  { id: 'tower', kind: 'defense', name: '箭塔', icon: '🗼' },
+  { id: 'barracks', kind: 'defense', name: '兵營', icon: '⛺' },
+  { id: 'warehouse', kind: 'facility', name: '倉庫', icon: '📦' },
+  { id: 'trap', kind: 'facility', name: '守備陷阱', icon: '🪤' }
+];
+
+const PLOT_BUILD_COSTS = {
+  farm: { wood: 5, stone: 3 },
+  lumbercamp: { wood: 6, stone: 3 },
+  quarry: { wood: 4, stone: 5 },
+  mine: { wood: 4, stone: 4, iron: 2 },
+  workshop: { wood: 6, stone: 4, iron: 3 },
+  wall: { stone: 15, iron: 5 },
+  tower: { wood: 12, stone: 6, iron: 3 },
+  barracks: { iron: 8, coin: 15 },
+  warehouse: { wood: 8, stone: 5 },
+  trap: { wood: 6, iron: 4 }
+};
+
+const EQUIPMENT_POOL = [
+  { id: 'iron-sword', name: '鐵劍', slot: 'weapon', quality: 'rare', set: 'ironguard', baseStats: { atk: 8, def: 0, hp: 0, production: {} }, slots: 1 },
+  { id: 'round-shield', name: '圓盾', slot: 'shield', quality: 'common', set: 'ironguard', baseStats: { atk: 0, def: 6, hp: 20, production: {} }, slots: 1 },
+  { id: 'leather-armor', name: '皮革護甲', slot: 'armor', quality: 'rare', set: 'ironguard', baseStats: { atk: 0, def: 4, hp: 35, production: {} }, slots: 1 },
+  { id: 'lucky-charm', name: '幸運護符', slot: 'trinket', quality: 'common', set: 'arcane', baseStats: { atk: 0, def: 0, hp: 0, production: { food: 1, wood: 1 } }, slots: 0 },
+  { id: 'hunter-bow', name: '精製獵弓', slot: 'weapon', quality: 'holo', set: 'arcane', baseStats: { atk: 12, def: 0, hp: 10, crit: 8, dodge: 4, critDmg: 10, production: {} }, slots: 2 },
+  { id: 'wizard-robe', name: '符文長袍', slot: 'armor', quality: 'holo', set: 'arcane', baseStats: { atk: 0, def: 3, hp: 25, production: { dust: 1 } }, slots: 1 },
+  { id: 'traveler-hat', name: '旅人布帽', slot: 'headgear', quality: 'common', set: null, baseStats: { atk: 0, def: 1, hp: 10, production: { wood: 1 } }, slots: 1 },
+  { id: 'scout-cloak', name: '巡林披風', slot: 'garment', quality: 'common', set: null, baseStats: { atk: 0, def: 2, hp: 12, dodge: 6, production: {} }, slots: 0 },
+  { id: 'ranger-boots', name: '皮製短靴', slot: 'boots', quality: 'common', set: null, baseStats: { atk: 0, def: 1, hp: 14, production: { leather: 1 } }, slots: 0 },
+  { id: 'silver-ring', name: '銀月戒指', slot: 'accessory', quality: 'rare', set: null, baseStats: { atk: 2, def: 2, hp: 18, crit: 4, hit: 3, production: {} }, slots: 1 }
+];
+
+const EQUIP_SETS = {
+  ironguard: {
+    name: '鐵衛套裝',
+    pieces: ['iron-sword', 'round-shield', 'leather-armor'],
+    bonus: {
+      2: { def: 6, hp: 30, dodge: 3, desc: '2 件：防禦 +6、血量 +30、閃避 +3%' },
+      3: { def: 10, hp: 50, atk: 4, crit: 4, desc: '3 件：防禦 +10、血量 +50、攻擊 +4、暴擊 +4%' }
+    }
+  },
+  arcane: {
+    name: '狩魔秘術套裝',
+    pieces: ['lucky-charm', 'hunter-bow', 'wizard-robe'],
+    bonus: {
+      2: { atk: 5, hp: 15, crit: 4, desc: '2 件：攻擊 +5、血量 +15、暴擊 +4%' },
+      3: { atk: 8, hp: 25, dodge: 3, production: { dust: 1 }, desc: '3 件：攻擊 +8、血量 +25、閃避 +3%、魔力粉塵產出 +1' }
+    }
+  }
+};
+
+const EQUIP_CRAFT = EQUIPMENT_POOL.map(e => {
+  const cost = e.quality === 'common'
+    ? { wood: 5, scrap: 3, coin: 10 }
+    : e.quality === 'rare'
+      ? { iron: 6, scrap: 4, coin: 15 }
+      : { iron: 4, scrap: 5, dust: 4, essence: 1, coin: 25 };
+  const setName = e.set && EQUIP_SETS[e.set] ? EQUIP_SETS[e.set].name : '一般裝備';
+  return {
+    id: `craft-${e.id}`,
+    equip: e.id,
+    name: `鍛造：${e.name}`,
+    icon: '🔨',
+    cost,
+    desc: `定向製作${setName}的${slotName(e.slot)}，可用來湊齊套裝共鳴。`
+  };
+});
+
+const EQUIP_QUALITY = {
+  common: { name: '普通', mult: 1, next: 'rare' },
+  rare: { name: '稀有', mult: 1.15, next: 'holo' },
+  holo: { name: '菁英', mult: 1.3, next: 'ultra' },
+  ultra: { name: '傳說', mult: 1.5, next: 'secret' },
+  secret: { name: '史詩', mult: 1.7, next: null }
+};
+
+const DECOMPOSE_REWARDS = {
+  common: { scrap: 2, shard: 1 },
+  rare: { scrap: 3, shard: 2, ore: 1 },
+  holo: { scrap: 4, shard: 3, ore: 2, essence: 1 },
+  ultra: { scrap: 5, shard: 4, ore: 2, essence: 1 },
+  secret: { scrap: 6, shard: 5, ore: 3, essence: 2 }
+};
+
+const SOCKET_POOL = [
+  { id: 'card-beast', name: '獸牙獵殺卡', slot: 'weapon', effects: { atk: 6, crit: 6, critDmg: 10, race: '獸型', raceDmg: 8 }, desc: '武器：攻擊 +6，暴擊 +6%，暴擊傷害 +10%，對獸型傷害 +8%' },
+  { id: 'card-iron', name: '鋼鐵守護卡', slot: 'shield', effects: { def: 5, hp: 20 }, desc: '盾牌：防禦 +5，血量 +20' },
+  { id: 'card-harvest', name: '豐收守護卡', slot: 'armor', effects: { production: { food: 2 } }, desc: '鎧甲：食物產出 +2' },
+  { id: 'card-night', name: '夜間哨戒卡', slot: 'trinket', effects: { def: 4, hp: 15 }, desc: '飾品：防禦 +4，血量 +15' },
+  { id: 'card-gather', name: '礦脈專家卡', slot: 'armor', effects: { production: { stone: 1, iron: 1 } }, desc: '鎧甲：石頭 +1、鐵礦 +1' },
+  { id: 'card-wisdom', name: '晨曦賢者卡', slot: 'headgear', effects: { production: { dust: 1 } }, desc: '頭飾：魔力粉塵產出 +1' },
+  { id: 'card-wind', name: '疾風巡守卡', slot: 'garment', effects: { def: 3, hp: 12, dodge: 6 }, desc: '披風：防禦 +3，血量 +12，閃避 +6%' },
+  { id: 'card-trail', name: '足跡尋獵卡', slot: 'boots', effects: { production: { leather: 1 } }, desc: '靴子：皮革產出 +1' },
+  { id: 'card-gem', name: '月光寶石卡', slot: 'accessory', effects: { atk: 3, def: 2, crit: 3, hit: 3 }, desc: '第二飾品：攻擊 +3，防禦 +2，暴擊 +3%，命中 +3%' }
+];
+
+const RECIPES = [
+  { id: 'ore', name: '強化礦石', icon: '🔩', cost: { iron: 5, scrap: 3 }, desc: '提煉 1 個強化礦石，用於裝備強化。' },
+  { id: 'socket-pack', name: '隨機鑲嵌卡', icon: '🃏', cost: { shard: 5 }, desc: '用卡片碎片合成一張隨機鑲嵌卡。' },
+  { id: 'repair-kit', name: '修理工具箱', icon: '🔧', cost: { wood: 5, stone: 3, scrap: 2 }, desc: '城牆立刻修復至滿耐久。' },
+  { id: 'potion', name: '治療藥水', icon: '🧪', cost: { food: 5, dust: 2 }, desc: '治療所有受傷角色。' }
+];
+
+const MILESTONES = [
+  { id: 'first-produce', name: '第一筆生產', icon: '🌾', desc: '家園一開始是空地；先用初始材料放置一座生產建築，並指派主角或同伴工作，觀察資源如何增加。', hint: '操作：點任意「＋空地」→ 選擇🌾農田或其他生產建築；再點該建築卡片，在「指派工作者」下拉選主角或同伴。主角尚未專精生產時，會以見習勞動提供少量基礎產出。', reward: { food: 10, wood: 10, stone: 5 }, check: s => Object.values(s.buildings).some(b => b.worker && b.plot) },
+  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：打開「👥同伴」，把主角或同伴設為「駐守防守」；回到家園確認防守戰力後，點頂部「提早入夜」或等待攻城準備結束，守住該晚即可。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', check: s => s.stats.wins >= 1 },
+  { id: 'socket-1', name: '符文鑲嵌', icon: '🔮', requires: 'first-defense', desc: '完成 1 次卡片鑲嵌，理解卡片如何強化裝備與同伴；完成後礦工前來加入。', hint: '操作：打開「🎒背包」，找一件還有空孔的裝備並點「鑲嵌」；在相容卡片中選一張點「鑲入」。起始武器與鎧甲已各有一張相容卡片可示範。', reward: { shard: 4, coin: 30 }, grant: ['miner'], check: s => s.stats.socketed >= 1 },
+  { id: 'refine-1', name: '裝備鍛造', icon: '⚒️', requires: 'socket-1', desc: '完成 1 次裝備強化，理解裝備強化、副屬性與打孔風險；完成後進階藥劑師前來加入。', hint: '操作：若強化礦石不足，先在家園「製作與鍛造」提煉強化礦石；再打開背包中的裝備詳情，點「強化」消耗強化礦石、鐵礦與金幣完成一次精煉。', reward: { ore: 1, scrap: 4 }, grant: ['advherbalist'], check: s => s.stats.refined >= 1 },
+  { id: 'boss-5', name: '巨人剋星', icon: '👑', requires: 'refine-1', desc: '擊退 5 波怪物或守城首領，煉金工匠會加入家園協助製作。', hint: '操作：累計守住 5 次夜晚即可；每次守城前可先派高戰力角色駐守、用生產資源升級城牆或箭塔，並把背包中的裝備與卡片配置給防守角色。', reward: { essence: 3, ore: 2, shard: 3 }, grant: ['smith'], check: s => s.stats.wins >= 5 }
+];
+
+const GUIDE_MILESTONE_IDS = ['first-produce', 'first-defense', 'socket-1'];
+const GUIDE_STEPS = {
+  'first-produce': '引導 1/3：點一塊空地放置農田或其他生產建築，打開建築後把主角指派為工作者，等待資源開始增產。',
+  'first-defense': '引導 2/3：把主角或剛加入的同伴指派駐守防守，準備完成後提早入夜，守住第一波怪物。',
+  'socket-1': '引導 3/3：打開裝備與背包，把一張卡片鑲嵌到有空孔的裝備；完成這一步後，其餘任務可自由探索。'
+};
+
+function activeGuideMilestoneId() {
+  if (!state.introDone) return null;
+  return GUIDE_MILESTONE_IDS.find(id => !state.milestones.claimed[id]) || null;
+}
+
+const WORLD_QUESTS = [
+  { id: 'world-first', name: '初次遠征', icon: '🗺️', metric: 'wins', target: 1, desc: '擊退 1 隻野外怪物，熟悉大世界半即時戰鬥。', reward: { food: 15, wood: 10, coin: 20 }, check: s => s.stats.worldWins >= 1 },
+  { id: 'world-hunt-5', name: '野外狩獵', icon: '🏹', metric: 'wins', target: 5, desc: '累計擊退 5 隻野外怪物，攜回實用戰鬥物資。', reward: { stone: 12, iron: 6, leather: 6 }, check: s => s.stats.worldWins >= 5 },
+  { id: 'world-explore-2', name: '踏足新區域', icon: '🧭', metric: 'zones', target: 2, desc: '攻略 2 個不同探索區域，累積冒險材料。', reward: { dust: 6, ore: 2, shard: 4 }, check: s => Object.keys(s.stats.clearedZones || {}).length >= 2 },
+  { id: 'world-boss-1', name: '首領討伐', icon: '👿', metric: 'boss', target: 1, desc: '擊退 1 名區域首領，取得高階強化材料。', reward: { essence: 2, ore: 2, scrap: 4 }, check: s => s.stats.bossKills >= 1 }
+];
+
+const MONSTERS = [
+  { id: 'slime', name: '史萊姆', icon: '🟢', race: '獸型', weakness: ['fire', 'pierce'], hp: 24, atk: 4, power: 6, dodge: 3, crit: 3, critDmg: 150, hit: 100, minWave: 1, nightOnly: true },
+  { id: 'wolf', name: '灰狼', icon: '🐺', race: '獸型', weakness: ['fire', 'poison'], hp: 32, atk: 7, power: 8, dodge: 8, crit: 8, critDmg: 150, hit: 100, minWave: 1, nightOnly: true },
+  { id: 'goblin', name: '哥布林', icon: '👺', race: '人形', weakness: ['pierce', 'physical'], hp: 38, atk: 8, power: 10, dodge: 6, crit: 6, critDmg: 150, hit: 100, minWave: 2, nightOnly: true },
+  { id: 'skeleton', name: '骷髏兵', icon: '💀', race: '不死', weakness: ['holy'], hp: 34, atk: 10, power: 11, dodge: 5, crit: 7, critDmg: 150, hit: 100, minWave: 3, nightOnly: true },
+  { id: 'orc', name: '半獸人', icon: '👹', race: '獸型', weakness: ['pierce', 'physical'], hp: 55, atk: 12, power: 15, dodge: 4, crit: 8, critDmg: 150, hit: 100, minWave: 4, nightOnly: true },
+  { id: 'dawn-hare', name: '晨霧野兔', icon: '🐇', race: '獸型', weakness: ['fire', 'physical'], hp: 26, atk: 5, power: 7, dodge: 9, crit: 5, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'morning-squirrel', name: '晨霧松鼠', icon: '🐿️', race: '獸型', weakness: ['fire', 'pierce'], hp: 27, atk: 5, power: 8, dodge: 6, crit: 5, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'frost-yeti', name: '霜原雪怪', icon: '🧌', race: '巨人', weakness: ['fire', 'holy'], hp: 42, atk: 9, power: 12, dodge: 3, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'bog-wisp', name: '沼靈鬼火', icon: '👻', race: '不死', weakness: ['holy', 'fire'], hp: 38, atk: 10, power: 12, dodge: 6, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'thorn-dryad', name: '荊棘樹精', icon: '🌿', race: '人形', weakness: ['fire', 'pierce'], hp: 45, atk: 10, power: 13, dodge: 6, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'ruin-golem', name: '遺跡石衛', icon: '🗿', race: '巨人', weakness: ['holy', 'pierce'], hp: 58, atk: 11, power: 15, dodge: 3, crit: 5, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'reef-maw', name: '礁淵鰐獸', icon: '🐊', race: '龍族', weakness: ['lightning', 'holy'], hp: 52, atk: 12, power: 16, dodge: 5, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'cloud-harpy', name: '雲風鷹身女妖', icon: '🪽', race: '人形', weakness: ['lightning', 'holy'], hp: 50, atk: 13, power: 16, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'canyon-salamander', name: '熔窟蠑螈', icon: '🦎', race: '獸型', weakness: ['water', 'holy'], hp: 64, atk: 14, power: 18, dodge: 4, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'meadow-bee', name: '草原針蜂', icon: '🐝', race: '蟲族', weakness: ['wind', 'physical'], hp: 24, atk: 5, power: 7, dodge: 8, crit: 6, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'brook-crab', name: '溪岸硬殼蟹', icon: '🦀', race: '蟲族', weakness: ['pierce', 'water'], hp: 28, atk: 5, power: 8, dodge: 4, crit: 4, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'ice-bat', name: '冰洞蝠', icon: '🦇', race: '不死', weakness: ['fire', 'holy'], hp: 34, atk: 8, power: 10, dodge: 10, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'snow-fox', name: '霜尾雪狐', icon: '🦊', race: '獸型', weakness: ['fire', 'lightning'], hp: 36, atk: 8, power: 11, dodge: 9, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'bog-moss', name: '沼地苔妖', icon: '🍄', race: '不死', weakness: ['holy', 'fire'], hp: 36, atk: 9, power: 11, dodge: 5, crit: 5, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'mud-lizard', name: '軟泥蜥蜴', icon: '🦎', race: '獸型', weakness: ['fire', 'pierce'], hp: 40, atk: 10, power: 13, dodge: 6, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'spore-fairy', name: '孢子精靈', icon: '🧚', race: '人形', weakness: ['fire', 'holy'], hp: 40, atk: 10, power: 12, dodge: 7, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'bramble-wolf', name: '荊棘灰狼', icon: '🐺', race: '獸型', weakness: ['fire', 'pierce'], hp: 44, atk: 11, power: 14, dodge: 7, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'cursed-guard', name: '詛咒石衛兵', icon: '🗿', race: '不死', weakness: ['holy', 'pierce'], hp: 50, atk: 11, power: 14, dodge: 4, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'ruin-spirit', name: '遺跡守靈', icon: '👻', race: '不死', weakness: ['holy', 'fire'], hp: 46, atk: 12, power: 14, dodge: 7, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'reef-crab', name: '珊瑚甲蟹', icon: '🦀', race: '蟲族', weakness: ['pierce', 'lightning'], hp: 50, atk: 11, power: 15, dodge: 4, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'tide-koi', name: '潮鱗錦鯉獸', icon: '🐟', race: '龍族', weakness: ['lightning', 'holy'], hp: 48, atk: 12, power: 15, dodge: 7, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'wind-sprite', name: '雲嵐風靈', icon: '🌀', race: '人形', weakness: ['holy', 'lightning'], hp: 46, atk: 12, power: 15, dodge: 9, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'thunder-bat', name: '雷翼蝠', icon: '🦇', race: '不死', weakness: ['fire', 'holy'], hp: 48, atk: 12, power: 15, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'ember-imp', name: '餘燼小惡魔', icon: '👺', race: '人形', weakness: ['water', 'holy'], hp: 56, atk: 13, power: 17, dodge: 6, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'magma-basilisk', name: '熔岩蜥王', icon: '🦖', race: '龍族', weakness: ['water', 'holy'], hp: 62, atk: 14, power: 18, dodge: 5, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'eclipse-owl', name: '日蝕梟', icon: '🦉', race: '飛禽', weakness: ['water', 'holy'], hp: 54, atk: 13, power: 17, dodge: 9, crit: 9, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'shadow-wisp', name: '蝕影鬼火', icon: '🕯️', race: '不死', weakness: ['holy', 'fire'], hp: 52, atk: 14, power: 17, dodge: 7, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'abyss-eel', name: '深淵電鰻', icon: '🐍', race: '龍族', weakness: ['lightning', 'holy'], hp: 56, atk: 14, power: 18, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'pearl-jelly', name: '珠光水母', icon: '🪼', race: '軟體', weakness: ['lightning', 'pierce'], hp: 58, atk: 13, power: 17, dodge: 5, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'grain-sparrow', name: '金穗雀', icon: '🐦', race: '飛禽', weakness: ['wind', 'physical'], hp: 28, atk: 6, power: 8, dodge: 10, crit: 6, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'meadow-mole', name: '田畦掘土獸', icon: '🦫', race: '獸型', weakness: ['fire', 'pierce'], hp: 32, atk: 6, power: 9, dodge: 4, crit: 5, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'straw-warden', name: '麥稈稻草人', icon: '🎃', race: '不死', weakness: ['fire', 'holy'], hp: 34, atk: 8, power: 11, dodge: 3, crit: 5, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'meteor-golem', name: '隕石岩衛', icon: '🗿', race: '巨人', weakness: ['holy', 'pierce'], hp: 58, atk: 15, power: 19, dodge: 3, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'star-jackal', name: '星塵豺狼', icon: '🐺', race: '獸型', weakness: ['fire', 'holy'], hp: 54, atk: 15, power: 18, dodge: 9, crit: 9, critDmg: 160, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'void-moth', name: '蝕影夜蛾', icon: '🦋', race: '蟲族', weakness: ['wind', 'holy'], hp: 55, atk: 14, power: 18, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'sand-scorpion', name: '赤沙蠍', icon: '🦂', race: '蟲族', weakness: ['wind', 'pierce'], hp: 50, atk: 13, power: 16, dodge: 6, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'dune-hyena', name: '沙丘鬣狗', icon: '🐺', race: '獸型', weakness: ['fire', 'holy'], hp: 48, atk: 13, power: 16, dodge: 9, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'sun-cobra', name: '烈日眼鏡蛇', icon: '🐍', race: '蛇族', weakness: ['ice', 'holy'], hp: 52, atk: 14, power: 17, dodge: 7, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'cave-crawler', name: '洞窟蛛獸', icon: '🕷️', race: '蟲族', weakness: ['fire', 'pierce'], hp: 46, atk: 12, power: 15, dodge: 7, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'crystal-bat', name: '水晶蝠', icon: '🦇', race: '不死', weakness: ['fire', 'holy'], hp: 44, atk: 12, power: 15, dodge: 10, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'gem-lizard', name: '晶鱗蜥蜴', icon: '🦎', race: '龍族', weakness: ['ice', 'holy'], hp: 50, atk: 13, power: 16, dodge: 6, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'wheat-beetle', name: '金麥甲蟲', icon: '🪲', race: '蟲族', weakness: ['wind', 'pierce'], hp: 30, atk: 7, power: 10, dodge: 5, crit: 6, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'crystal-slime', name: '水晶史萊姆', icon: '🫧', race: '獸型', weakness: ['lightning', 'ice'], hp: 48, atk: 12, power: 15, dodge: 5, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'sun-vulture', name: '烈日禿鷲', icon: '🦅', race: '飛禽', weakness: ['wind', 'holy'], hp: 50, atk: 14, power: 17, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'star-wisp', name: '星塵鬼火', icon: '✨', race: '不死', weakness: ['holy', 'lightning'], hp: 56, atk: 15, power: 18, dodge: 7, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'corona-ravager', name: '日冕掠羽', icon: '🦅', race: '飛禽', weakness: ['water', 'holy'], hp: 57, atk: 15, power: 19, dodge: 9, crit: 9, critDmg: 160, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'abyss-rorqual', name: '深淵長鬚鯨', icon: '🐋', race: '鯨族', weakness: ['lightning', 'holy'], hp: 60, atk: 14, power: 18, dodge: 6, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'eclipse-revenant', name: '日蝕枯骸', icon: '💀', race: '不死', weakness: ['water', 'holy'], hp: 58, atk: 14, power: 18, dodge: 5, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'abyss-seal', name: '深淵海豹', icon: '🦭', race: '獸型', weakness: ['lightning', 'holy'], hp: 59, atk: 15, power: 18, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'boss', name: '攻城巨人', icon: '👿', race: '巨人', weakness: ['holy', 'fire'], hp: 170, atk: 20, power: 28, dodge: 8, crit: 12, critDmg: 160, hit: 100, minWave: 5 },
+  { id: 'siege-rhino', name: '鐵背攻城巨犀', icon: '🦏', race: '巨人', weakness: ['holy', 'pierce'], hp: 190, atk: 18, power: 30, dodge: 4, crit: 8, critDmg: 160, hit: 100, minWave: 5, siegeBoss: true },
+  { id: 'siege-octopus', name: '霧港吞城巨章', icon: '🐙', race: '惡魔', weakness: ['lightning', 'holy'], hp: 175, atk: 21, power: 30, dodge: 10, crit: 10, critDmg: 165, hit: 100, minWave: 5, siegeBoss: true }
+];
+
+const BOSS_PROFILES = {
+  'wheat-warden': {
+    tier: 'boss', name: '金穗麥稈守衛', icon: '🌾', race: '巨人', weakness: ['fire', 'pierce'],
+    trait: '麥稈護盾會隨日照再生；火焰可焚燬稻草外層，穿刺可擊斷支撐骨幹。',
+    home: { hp: 180, atk: 16, power: 30, dodge: 5, crit: 7, critDmg: 155 },
+    world: { hp: 310, atk: 14, power: 43, dodge: 5, crit: 8, critDmg: 155 }
+  },
+  'plains-rook': {
+    tier: 'elite', name: '麥稈守巢烏鴉', icon: '🐦', race: '飛禽', weakness: ['fire', 'wind'],
+    trait: '撲翼會揚起麥稈與塵霧；火焰焚燬巢稈，氣流可壓制其飛行軌跡。',
+    home: { hp: 175, atk: 16, power: 28, dodge: 9, crit: 8, critDmg: 155 },
+    world: { hp: 270, atk: 13, power: 39, dodge: 9, crit: 8, critDmg: 155 }
+  },
+  'frost-wolf': {
+    name: '霜牙月狼王', icon: '🐺', race: '獸型', weakness: ['fire', 'lightning'],
+    trait: '冰晶毛皮與月狼敏度；火焰與雷電可破冰甲。',
+    home: { hp: 160, atk: 23, power: 29, dodge: 12, crit: 12, critDmg: 165 },
+    world: { hp: 290, atk: 15, power: 44, dodge: 10, crit: 10, critDmg: 165 }
+  },
+  'rime-ogre': {
+    tier: 'elite', name: '霜角巨魔', icon: '🧌', race: '巨人', weakness: ['fire', 'lightning'],
+    trait: '厚雪毛皮會減緩破冰傷害；火焰與雷電可先融化外層冰甲，再攻擊胸前霜核。',
+    home: { hp: 170, atk: 16, power: 28, dodge: 6, crit: 8, critDmg: 155 },
+    world: { hp: 255, atk: 13, power: 38, dodge: 6, crit: 8, critDmg: 155 }
+  },
+  'moss-titan': {
+    name: '腐森巨靈「苔魁」', icon: '🌳', race: '巨人', weakness: ['fire', 'pierce'],
+    trait: '苔蘚與藤蔓再生；火焰灼燒孢子可壓制回復。',
+    home: { hp: 215, atk: 16, power: 32, dodge: 4, crit: 6, critDmg: 155 },
+    world: { hp: 380, atk: 13, power: 47, dodge: 4, crit: 6, critDmg: 155 }
+  },
+  'thunder-deer': {
+    name: '雷角巨鹿', icon: '🦌', race: '獸型', weakness: ['fire', 'holy'],
+    trait: '鹿角引動風雷；近身克制與神聖光可壓制雷領域。',
+    home: { hp: 175, atk: 22, power: 32, dodge: 9, crit: 10, critDmg: 160 },
+    world: { hp: 340, atk: 17, power: 50, dodge: 9, crit: 10, critDmg: 160 }
+  },
+  'crystal-worm': {
+    tier: 'elite', name: '晶脈沙蟲后', icon: '🪱', race: '蟲族', weakness: ['wind', 'holy'],
+    trait: '潛沙突襲與流沙陷阱；風流與神聖可揭露蟲后位置。',
+    home: { hp: 195, atk: 18, power: 31, dodge: 7, crit: 8, critDmg: 155 },
+    world: { hp: 260, atk: 14, power: 40, dodge: 6, crit: 8, critDmg: 155 }
+  },
+  'abyss-dragon': {
+    name: '深淵古龍「夜淵」', icon: '🐉', race: '龍族', weakness: ['holy', 'pierce'],
+    trait: '深海結晶守衛咽喉；破壞結晶後可削弱吐息。',
+    home: { hp: 225, atk: 21, power: 34, dodge: 7, crit: 12, critDmg: 170 },
+    world: { hp: 420, atk: 18, power: 54, dodge: 7, crit: 12, critDmg: 170 }
+  },
+  'magma-tyrant': {
+    tier: 'boss', name: '熔核暴君「赤髓」', icon: '🌋', race: '巨人', weakness: ['ice', 'holy'],
+    trait: '岩甲冷卻後會露出熔核；冰霜與神聖可打斷爆發。',
+    home: { hp: 210, atk: 22, power: 35, dodge: 4, crit: 8, critDmg: 160 },
+    world: { hp: 470, atk: 20, power: 58, dodge: 4, crit: 8, critDmg: 160 }
+  },
+  'meteor-titan': {
+    tier: 'boss', name: '隕星魔像「礄核」', icon: '☄️', race: '巨人', weakness: ['holy', 'ice'],
+    trait: '隕石外殼會吸收衝擊並修復裂縫；神聖灼燒內層星核，冰凍縫隙可減緩再生。',
+    home: { hp: 220, atk: 21, power: 36, dodge: 4, crit: 9, critDmg: 165 },
+    world: { hp: 490, atk: 20, power: 61, dodge: 5, crit: 10, critDmg: 165 }
+  },
+  'meteor-scorpion': {
+    tier: 'elite', name: '隕鐵甲蠍', icon: '🦂', race: '蟲族', weakness: ['holy', 'ice'],
+    trait: '隕鐵尾鉤會蓄熱突擊；神聖灼燒甲縫，冰凍尾節可減慢其鑽地與尾刺攻擊。',
+    home: { hp: 200, atk: 18, power: 33, dodge: 6, crit: 8, critDmg: 155 },
+    world: { hp: 445, atk: 19, power: 56, dodge: 6, crit: 9, critDmg: 160 }
+  },
+  'dune-emperor': {
+    tier: 'boss', name: '沙海蠍王「黃嵐」', icon: '🦂', race: '蟲族', weakness: ['wind', 'holy'],
+    trait: '平時埋在沙下只露出尾鉤；氣流可揭露鑽行位置，神聖光暈能壓制毒霧護甲。',
+    home: { hp: 205, atk: 19, power: 34, dodge: 7, crit: 9, critDmg: 160 },
+    world: { hp: 440, atk: 18, power: 54, dodge: 7, crit: 9, critDmg: 160 }
+  },
+  'dune-stalker': {
+    tier: 'elite', name: '沙行影豹', icon: '🐆', race: '獸型', weakness: ['wind', 'holy'],
+    trait: '貼地沙霧中只有尾痕會暴露位置；氣流吹散沙霧，神聖光可固化其影身。',
+    home: { hp: 190, atk: 18, power: 32, dodge: 10, crit: 9, critDmg: 160 },
+    world: { hp: 395, atk: 17, power: 50, dodge: 10, crit: 9, critDmg: 160 }
+  },
+  'poison-toad': {
+    tier: 'boss', name: '瘴沼毒王', icon: '🐸', race: '獸型', weakness: ['fire', 'pierce'],
+    trait: '發光喉囊是毒素核心；跳躍露出柔軟腹部時可集中攻擊。',
+    home: { hp: 190, atk: 18, power: 30, dodge: 6, crit: 8, critDmg: 155 },
+    world: { hp: 340, atk: 15, power: 47, dodge: 6, crit: 8, critDmg: 155 }
+  },
+  'bog-stalker': {
+    tier: 'elite', name: '沼影暗靈', icon: '👻', race: '不死', weakness: ['fire', 'holy'],
+    trait: '沼影依附毒霧漂移；火焰與神聖光可灼燒靈火外殼，使其無法立刻重整毒霧。',
+    home: { hp: 185, atk: 16, power: 29, dodge: 8, crit: 8, critDmg: 155 },
+    world: { hp: 285, atk: 14, power: 42, dodge: 8, crit: 8, critDmg: 155 }
+  },
+  'ruins-wyvern': {
+    tier: 'boss', name: '遺跡翼魔', icon: '🦇', race: '惡魔', weakness: ['pierce', 'holy'],
+    trait: '俯衝後會短暫露出胸前風之核心；翅膀關節是行動弱點。',
+    home: { hp: 200, atk: 21, power: 33, dodge: 10, crit: 11, critDmg: 165 },
+    world: { hp: 370, atk: 17, power: 51, dodge: 10, crit: 11, critDmg: 165 }
+  },
+  'crystal-golem': {
+    tier: 'boss', name: '水晶守衛「晶衡」', icon: '💎', race: '巨人', weakness: ['lightning', 'holy'],
+    trait: '水晶外殼會折射部分攻擊；雷電可導入裂隙，神聖光暈能壓制水晶核心的再生。',
+    home: { hp: 195, atk: 18, power: 32, dodge: 5, crit: 8, critDmg: 155 },
+    world: { hp: 405, atk: 17, power: 52, dodge: 5, crit: 8, critDmg: 155 }
+  },
+  'gem-hound': {
+    tier: 'elite', name: '晶脊獵獸', icon: '🐺', race: '獸型', weakness: ['lightning', 'ice'],
+    trait: '背脊水晶會折射光線；雷電可沿晶脊導入核心，冰霜能凍結其關節與撲擊路線。',
+    home: { hp: 185, atk: 17, power: 30, dodge: 7, crit: 8, critDmg: 155 },
+    world: { hp: 360, atk: 16, power: 49, dodge: 7, crit: 8, critDmg: 155 }
+  },
+  'sand-beetle': {
+    tier: 'elite', name: '赤砂甲獸', icon: '🪲', race: '蟲族', weakness: ['pierce', 'wind'],
+    trait: '腹甲琥珀連結處與頭部眼脊較軟；側面雙鉗需先閃避。',
+    home: { hp: 180, atk: 17, power: 30, dodge: 5, crit: 7, critDmg: 155 },
+    world: { hp: 300, atk: 17, power: 46, dodge: 5, crit: 8, critDmg: 155 }
+  },
+  'sky-eagle': {
+    tier: 'elite', name: '雲巔雷翼鷹王', icon: '🦅', race: '飛禽', weakness: ['pierce', 'ice'],
+    trait: '俯衝後翼關節與胸前雷紋結晶會短暫暴露；冰霜減速羽翼，穿刺可打斷雷羽。',
+    home: { hp: 185, atk: 19, power: 32, dodge: 11, crit: 10, critDmg: 160 },
+    world: { hp: 285, atk: 15, power: 43, dodge: 11, crit: 10, critDmg: 160 }
+  },
+  'valley-snake': {
+    tier: 'elite', name: '幽谷藤蛇王', icon: '🐍', race: '蛇族', weakness: ['fire', 'holy'],
+    trait: '發光咽鱗與尾部藤結較脆弱；火焰可焚燒藤蔓，神聖可壓制毒霧。',
+    home: { hp: 190, atk: 17, power: 31, dodge: 8, crit: 8, critDmg: 155 },
+    world: { hp: 275, atk: 15, power: 42, dodge: 8, crit: 8, critDmg: 155 }
+  },
+  'black-snail': {
+    tier: 'elite', name: '黑潮晶殼巨螺', icon: '🐚', race: '軟體', weakness: ['lightning', 'pierce'],
+    trait: '伸出的軟體外套膜與殼鉸鏈結晶是弱點；雷電麻痹觸角，穿刺可破晶甲。',
+    home: { hp: 205, atk: 15, power: 30, dodge: 4, crit: 7, critDmg: 155 },
+    world: { hp: 315, atk: 13, power: 44, dodge: 4, crit: 7, critDmg: 155 }
+  },
+  'sun-phoenix': {
+    tier: 'apocalypse', name: '日蝕神凰・曜燼', icon: '🔥', race: '飛禽', weakness: ['water', 'holy'],
+    trait: '涅槃重生時胸口太陽之心會短暫現形；水流熄滅日炎，神聖可壓制蝕影。',
+    home: { hp: 250, atk: 24, power: 38, dodge: 10, crit: 14, critDmg: 180 },
+    world: { hp: 560, atk: 22, power: 68, dodge: 10, crit: 14, critDmg: 180 }
+  },
+  'sky-whale': {
+    tier: 'apocalypse', name: '天淵玄鯤・無垠', icon: '🐋', race: '鯨族', weakness: ['lightning', 'holy'],
+    trait: '浮出海面時頭下星核會短暫暴露；雷電可麻痹天線流光，神聖可擊碎星核。',
+    home: { hp: 265, atk: 22, power: 37, dodge: 8, crit: 12, critDmg: 175 },
+    world: { hp: 540, atk: 21, power: 66, dodge: 8, crit: 12, critDmg: 175 }
+  }
+};
+
+
+const EVENT_BOSSES = [
+  {
+    id: 'glutton-tyrant', name: '暴食暴君', title: '吞噬天地・暴食君王', icon: '😈', race: '惡魔',
+    weakness: ['holy', 'lightning'], status: 'locked', unlock: '活動開放時間待定',
+    reference: '../assets/enemies/event/glutton-tyrant.png',
+    skills: ['饕餮吞噬', '暴食深淵', '噬魂之息', '萬口噬界'],
+    desc: '紫紅惡魔鎧甲與深淵啃噬之門構成的活動首領；目前僅列入活動 BOSS 預覽，不會進入常駐掉落或夜戰序列。',
+    plannedHp: 420, plannedAtk: 24, plannedPower: 64
+  }
+];
+
+const WORLD_ZONES = [
+  {
+    id: 'morning-town', name: '晨星城周邊', level: 'Lv.1–10', biome: '新手冒險區', map: '../assets/maps/zone-morning-town.png',
+    desc: '玩家墜落後第一個安全據點，環繞晨霧草原、農田、湖岸、初級迷宮與城鎮設施。',
+    nodes: ['晨星城', '古井丘陵', '晨霧草原', '微光湖岸', '橡木林道', '星芽溪谷', '新芽農田', '旅店', '教堂', '鍛造鋪', '道具店', '工匠工坊', '城門', '迷宮入口', '採集點', '釣魚點']
+  },
+  {
+    id: 'golden-plains', name: '金穗平原', level: 'Lv.5–15', biome: '農耕過渡探索區', map: '../assets/maps/zone-golden-plains.svg',
+    desc: '晨星城外圍的麥田與緩坡草原，是新手區通往雪原、沼澤與森林前的過渡地帶，出產食物、皮革與基礎木料。',
+    nodes: ['晨星城外門', '金穗田道', '風車穀倉', '麥稈迷徑', '乾草營地', '石磨小徑', '野花緩坡', '溪岸農路', '村鎮市集', '任務告示板', '休息點', '採集點', '釣魚點', '傳送石', '隱藏寶箱', '麥稈祭壇']
+  },
+  {
+    id: 'frost-peak', name: '霜冠雪原', level: 'Lv.10–20', biome: '冰雪探索區', map: '../assets/maps/zone-frost-peak.png',
+    desc: '冰雪覆蓋的山嶽與冰湖，適合取得防寒材料、冰晶與早期精英怪物經驗。',
+    nodes: ['寒星冰窟', '霜冠峰原', '極光祭壇', '霜牙山道', '松影林地', '冰鏡湖', '白鹿雪村', '獵人小屋', '雪橋營地', '任務告示板', '採集點', '迷宮入口', '首領區入口', '傳送石', '冰橋', '吊橋', '休息營地', '釣魚點']
+  },
+  {
+    id: 'mist-marsh', name: '迷霧沼澤', level: 'Lv.15–25', biome: '幽沼濕地探索區', map: '../assets/maps/zone-mist-marsh.png',
+    desc: '霧氣與鬼火瀰漫的濕地，木棧道連接巫女小屋、沉沒神殿與隱藏寶箱。',
+    nodes: ['巫女小屋', '首領區入口', '木棧道', '沉沒神殿', '鬼火淺灘', '發光石碑', '迷宮入口', '休息點', '傳送石', '城鎮建築', '商店', '工匠坊', '任務告示板', '採集點', '隱藏寶箱', '橋樑', '道路山徑']
+  },
+  {
+    id: 'emerald-woods', name: '翠羽林海', level: 'Lv.20–30', biome: '古老森林探索區', map: '../assets/maps/zone-emerald-woods.png',
+    desc: '精靈與古樹共存的森林，包含樹村、蘑菇谷、秘境花園與森林迷宮。',
+    nodes: ['迷枝樹洞', '森心聖壇', '羽靈花園', '古樹回廊', '翡翠樹村', '鹿影溪畔', '螢光蘑菇谷', '旅店', '商店', '工匠坊', '任務告示板', '休息點', '採集點', '隱藏寶箱', '苔石林門', '傳送石', '迷宮入口', '首領區入口', '橋樑', '道路山徑']
+  },
+  {
+    id: 'ancient-ruins', name: '古王遺跡', level: 'Lv.25–35', biome: '古文明探索區', map: '../assets/maps/zone-ancient-ruins.png',
+    desc: '沿海斷崖上的古代王國遺跡，殘留陵墓、祭壇、列柱廣場與探險營地。',
+    nodes: ['王者陵墓', '祭壇遺址', '列柱廣場', '斷柱長廊', '探險營地', '隱藏寶箱', '迷宮入口', '深宮入口', '首領區入口', '傳送石', '城鎮建築', '商店', '工匠坊', '任務告示板', '採集點', '休息點', '橋樑', '道路']
+  },
+  {
+    id: 'crystal-cavern', name: '水晶洞窟', level: 'Lv.28–38', biome: '地下水晶探索區', map: '../assets/maps/zone-crystal-cavern.svg',
+    desc: '古王遺跡下方的鐘乳石洞與晶脈迷宮，藍紫水晶記錄著古代防禦機關，適合中級隊伍取得粉塵、石頭、皮革與結晶。',
+    nodes: ['洞窟入口', '鐘乳石迴廊', '水晶脈道', '地下湖', '晶核祭壇', '蛛網暗室', '採礦小徑', '古代機關牆', '傳送石', '休息點', '採集點', '隱藏寶箱', '螢光菌石室', '深淵裂隙', '藍晶石筍林', '回音晶碑', '礦工臨時營地']
+  },
+  {
+    id: 'floating-isles', name: '浮光群島', level: 'Lv.30–40', biome: '海洋探索區', map: '../assets/maps/zone-floating-isles.png',
+    desc: '由渡船航線連接的島嶼群，包含沙灘、珊瑚園、燈塔、造船坊與深淵神殿。',
+    nodes: ['海風群礁', '沉星燈塔', '觀景台', '潮汐港', '珍珠沙灘', '珊瑚花園', '造船坊', '任務告示板', '休息點', '休息營地', '海水採集點', '深淵神殿', '海蝕洞窟', '藍月環礁', '遠村', '迷宮入口', '首領區', '傳送石', '渡船航線', '漁點', '商店', '寶箱點']
+  },
+  {
+    id: 'cloud-highland', name: '雲端高原', level: 'Lv.30–40', biome: '浮空聖域探索區', map: '../assets/maps/zone-cloud-highland.png',
+    desc: '漂浮在雲海之上的高原聖域，有雲頂聖堂、觀景台、方尖碑與高空迷宮。',
+    nodes: ['雲頂聖堂', '浮石小徑', '雲瀑觀景台', '風語方尖碑', '商店', '休息點', '傳送石', '首領區入口', '迷宮入口', '採集點', '隱藏寶箱', '橋樑', '道路山徑', '雲絮草坡', '雷翼棲台', '浮空棧道']
+  },
+  {
+    id: 'sand-expanse', name: '風蝕沙海', level: 'Lv.35–45', biome: '沙漠遺跡探索區', map: '../assets/maps/zone-sand-expanse.svg',
+    desc: '雲端高原之外的風蝕沙丘與廢棄哨塔地帶，琥珀洞窟、石棺遺跡與商隊古道交錯，適合中級隊伍取得石頭、皮革、粉塵與結晶。',
+    nodes: ['風蝕峽谷', '沙丘古道', '落日石碑', '沙暴營地', '廢棄哨塔', '琥珀洞窟', '駱駝商隊', '石棺遺跡', '傳送石', '採集點', '隱藏寶箱', '休息點', '枯井', '蠍首岩洞', '落日風車丘', '琥珀沙穴', '遊俠前哨']
+  },
+  {
+    id: 'red-canyon', name: '赤岩熔谷', level: 'Lv.40–50', biome: '火山礦區探索區', map: '../assets/maps/zone-red-canyon.png',
+    desc: '火山熔岩與礦車軌道交錯的高級區域，出產金屬、寶石、耐火材料與礦區首領戰。',
+    nodes: ['焰心火山口', '黑曜石脊', '鍛火熔爐', '古老工匠遺址', '熔岩瀑布', '觀景點', '鋼鏈礦鎮', '赤晶礦坑', '礦工木屋', '旅店', '商店', '鐵匠鋪', '任務告示板', '迷宮入口', '採礦點', '硫煙盆地', '地熱泉', '安全步道', '灰燼關口', '傳送石', '道路山徑', '礦車軌道', '吊橋', '採集點', '寶箱', '耐熱補給站', '首領區入口']
+  },
+  {
+    id: 'meteor-wastes', name: '星殞荒原', level: 'Lv.45–55', biome: '星塵過渡探索區', map: '../assets/maps/zone-meteor-wastes.svg',
+    desc: '赤岩熔谷與滅世領域之間的隕石荒原，碎裂星鐵、風蝕石柱與暗影裂隙交錯，適合高級隊伍在最終首領前補強裝備與結晶。',
+    nodes: ['隕石裂隙', '星塵古道', '殞星祭壇', '灰燼哨站', '碎石迷宮', '星鐵礦脈', '荒野營地', '風蝕石柱', '傳送石', '採集點', '隱藏寶箱', '休息點', '殞落衛星殘骸', '暗影峽道', '隕鐵戰場', '古觀星台']
+  },
+  {
+    id: 'eclipse-sanctum', name: '日蝕神域', level: 'Lv.50–60', biome: '滅世級首領領域', map: '../assets/maps/zone-eclipse-sanctum.svg', requiresCleared: 8,
+    desc: '太陽被吞噬的殘餘神域；日蝕神凰在灰燼與日輪之間重生，是大世界最強威脅之一。',
+    nodes: ['日蝕祭壇', '殘敗神殿', '曜燼羽翼殘影', '太陽之心遺跡', '焚燼山脊', '星隕羽毛之地', '日輪斷階', '灰燼羽翼道場']
+  },
+  {
+    id: 'abyss-horizon', name: '星淵海天', level: 'Lv.55–65', biome: '滅世級首領領域', map: '../assets/maps/zone-abyss-horizon.svg', requiresCleared: 8,
+    desc: '深海與星穹交疊的破界海域；天淵玄鯤游過之處，海天會被壓成一整片無垠深淵。',
+    nodes: ['星核海岸', '天流鯤鰭遺跡', '無垠流帶深淵', '星墜之海', '海天裂界', '破界之時', '潮汐星門', '寂淵珊瑚環']
+  }
+];
+
+const ADV_STAGE_LEVELS = [1, 8, 16, 26, 36];
+const NIGHT_MIN_ROUNDS = 6;
+const SIEGE_WARN_STAMINA = 20;
+const SIEGE_PREPARE_SECONDS = 20;
+
+const ZONE_ENCOUNTERS = {
+  'morning-town': { races: ['獸型', '蟲族'], loot: { food: 4, wood: 3, coin: 5 }, boss: { profile: null, name: '晨霧狼王', icon: '🐺', race: '獸型', weakness: ['holy', 'fire'], trait: '新手區域的狼群首領，用物理與神聖屬性即可穩定應對。' } },
+  'golden-plains': { races: ['巨人', '飛禽', '獸型', '不死', '蟲族'], loot: { food: 5, wood: 3, leather: 2, coin: 5 }, boss: { profile: 'wheat-warden' }, elite: 'plains-rook' },
+  'frost-peak': { races: ['獸型', '巨人', '不死'], loot: { stone: 3, leather: 2, dust: 2, coin: 4 }, boss: { profile: 'frost-wolf' }, elite: 'rime-ogre' },
+  'mist-marsh': { races: ['獸型', '不死', '人形'], loot: { dust: 2, leather: 2, food: 2, coin: 4 }, boss: { profile: 'poison-toad' }, elite: 'bog-stalker' },
+  'emerald-woods': { races: ['巨人', '蛇族', '人形', '獸型'], loot: { wood: 6, leather: 3, dust: 2, coin: 4 }, boss: { profile: 'moss-titan' }, elite: 'valley-snake' },
+  'ancient-ruins': { races: ['惡魔', '蟲族', '巨人', '不死'], loot: { stone: 5, dust: 3, coin: 5, essence: 1 }, boss: { profile: 'ruins-wyvern' }, elite: 'crystal-worm' },
+  'crystal-cavern': { races: ['巨人', '獸型', '蟲族', '不死', '龍族'], loot: { dust: 3, essence: 1, stone: 3, leather: 2, coin: 5 }, boss: { profile: 'crystal-golem' }, elite: 'gem-hound' },
+  'floating-isles': { races: ['龍族', '軟體', '人形', '蟲族'], loot: { food: 5, leather: 3, coin: 6, dust: 1 }, boss: { profile: 'abyss-dragon' }, elite: 'black-snail' },
+  'cloud-highland': { races: ['獸型', '飛禽', '人形', '不死'], loot: { dust: 4, essence: 1, coin: 5, stone: 3 }, boss: { profile: 'thunder-deer' }, elite: 'sky-eagle' },
+  'sand-expanse': { races: ['蟲族', '獸型', '蛇族', '飛禽'], loot: { stone: 4, leather: 2, dust: 2, coin: 6, essence: 1 }, boss: { profile: 'dune-emperor' }, elite: 'dune-stalker' },
+  'red-canyon': { races: ['巨人', '蟲族', '獸型', '人形', '龍族'], loot: { iron: 5, ore: 1, stone: 3, coin: 6 }, boss: { profile: 'magma-tyrant' }, elite: 'sand-beetle' },
+  'meteor-wastes': { races: ['巨人', '蟲族', '獸型', '不死'], loot: { dust: 4, ore: 2, stone: 4, coin: 7, essence: 1 }, boss: { profile: 'meteor-titan' }, elite: 'meteor-scorpion' },
+  'eclipse-sanctum': { races: ['飛禽', '不死'], loot: { dust: 5, essence: 2, ore: 2, coin: 10 }, boss: { profile: 'sun-phoenix' }, elite: null },
+  'abyss-horizon': { races: ['鯨族', '獸型', '龍族', '軟體'], loot: { dust: 5, essence: 2, ore: 2, coin: 10 }, boss: { profile: 'sky-whale' }, elite: null }
+};
+
+const ZONE_NORMAL_POOL = {
+  'morning-town': ['dawn-hare', 'meadow-bee', 'brook-crab', 'morning-squirrel'],
+  'golden-plains': ['grain-sparrow', 'meadow-mole', 'straw-warden', 'wheat-beetle'],
+  'frost-peak': ['frost-yeti', 'wolf', 'ice-bat', 'snow-fox'],
+  'mist-marsh': ['bog-wisp', 'goblin', 'bog-moss', 'mud-lizard'],
+  'emerald-woods': ['thorn-dryad', 'wolf', 'spore-fairy', 'bramble-wolf'],
+  'ancient-ruins': ['ruin-golem', 'skeleton', 'cursed-guard', 'ruin-spirit'],
+  'crystal-cavern': ['cave-crawler', 'crystal-bat', 'gem-lizard', 'crystal-slime'],
+  'floating-isles': ['reef-maw', 'goblin', 'reef-crab', 'tide-koi'],
+  'cloud-highland': ['cloud-harpy', 'skeleton', 'wind-sprite', 'thunder-bat'],
+  'sand-expanse': ['sand-scorpion', 'dune-hyena', 'sun-cobra', 'sun-vulture'],
+  'red-canyon': ['canyon-salamander', 'orc', 'ember-imp', 'magma-basilisk'],
+  'meteor-wastes': ['meteor-golem', 'star-jackal', 'void-moth', 'star-wisp'],
+  'eclipse-sanctum': ['corona-ravager', 'eclipse-revenant', 'eclipse-owl', 'shadow-wisp'],
+  'abyss-horizon': ['abyss-rorqual', 'abyss-seal', 'abyss-eel', 'pearl-jelly']
+};
+
+WORLD_ZONES.forEach((zone, index) => {
+  const levelNums = (zone.level.match(/\d+/g) || ['1', '10']).map(Number);
+  zone.minLevel = levelNums[0];
+  zone.maxLevel = levelNums[1] || levelNums[0] + 10;
+  zone.bossLevel = zone.maxLevel + 2;
+  zone.unlockDay = index + 1;
+  const preset = ZONE_ENCOUNTERS[zone.id] || { races: ['獸型'], loot: { coin: 5 }, boss: { profile: null, name: '區域首領', icon: '👿', race: '巨人', weakness: ['holy', 'fire'], trait: '' }, elite: null };
+  zone.enemyRaces = preset.races;
+  zone.loot = preset.loot;
+  const bossProfile = preset.boss.profile ? BOSS_PROFILES[preset.boss.profile] : null;
+  zone.boss = bossProfile
+    ? { profile: preset.boss.profile, tier: bossProfile.tier || 'boss', name: bossProfile.name, icon: bossProfile.icon, race: bossProfile.race, weakness: [...bossProfile.weakness], trait: bossProfile.trait }
+    : { profile: null, tier: 'boss', name: preset.boss.name, icon: preset.boss.icon, race: preset.boss.race, weakness: [...preset.boss.weakness], trait: preset.boss.trait || '' };
+  const eliteProfile = preset.elite ? BOSS_PROFILES[preset.elite] : null;
+  zone.elite = eliteProfile
+    ? { profile: preset.elite, name: eliteProfile.name, icon: eliteProfile.icon, race: eliteProfile.race, weakness: [...eliteProfile.weakness], trait: eliteProfile.trait }
+    : null;
+  const poolMonsterRaces = (ZONE_NORMAL_POOL[zone.id] || [])
+    .map(monsterId => MONSTERS.find(monster => monster.id === monsterId)?.race)
+    .filter(Boolean);
+  const encounterRaces = [zone.boss.race, zone.elite?.race, ...poolMonsterRaces].filter(Boolean);
+  zone.enemyRaces = encounterRaces.length ? [...new Set(encounterRaces)] : preset.races;
+});
+
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('fresh') === '1') {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(SAVE_BACKUP_KEY);
+  } catch (e) { console.warn('清除新開場存檔失敗。', e); }
+}
+
+let state = loadState();
+let activeModal = null;
+settleOfflineProgress();
+if (typeof window !== 'undefined' && window.cloudSave?.init) {
+  window.cloudSave.init().catch(() => {});
+}
+
+if (typeof location !== 'undefined') {
+  const previewParams = new URLSearchParams(location.search);
+  if (previewParams.get('mode') === 'world') {
+    state.worldMode = 'world';
+    state.page = 'world';
+    if (previewParams.get('worldTab')) state.selectedWorldTab = previewParams.get('worldTab');
+    if (previewParams.get('assign') === 'world') state.roster.forEach(h => {
+      Object.values(state.buildings).forEach(b => { if (b.worker === h.uid) b.worker = null; });
+      h.assignment = 'world';
+    });
+    if (previewParams.get('worldStart') === '1') {
+      state.phase = 'day';
+      state.timeLeft = 30;
+      state.pendingWorldStart = true;
+    }
+  }
+}
+
+function defaultState() {
+  return {
+    uid: 1,
+    day: 1,
+    phase: 'day',
+    timeLeft: 45,
+    stamina: 100,
+    siegeStandby: false,
+    prepareLeft: 0,
+    postNight: false,
+    settings: { staminaReminder: true, soundMuted: false, language: 'zh-TW' },
+    staminaReminderSnoozed: false,
+    admin: false,
+    resources: { food: 30, wood: 45, stone: 30, iron: 12, leather: 2, dust: 0, essence: 0, coin: 100, ore: 0, shard: 2, scrap: 4 },
+    roster: [],
+    equipment: [],
+    socketCards: [],
+    buildings: {
+      farm: { level: 1, worker: null, plot: null },
+      lumbercamp: { level: 1, worker: null, plot: null },
+      quarry: { level: 1, worker: null, plot: null },
+      mine: { level: 1, worker: null, plot: null },
+      workshop: { level: 1, worker: null, plot: null }
+    },
+    defense: {
+      wall: { level: 1, hp: 120, maxHp: 120, plot: null },
+      tower: { level: 1, power: 15, plot: null },
+      barracks: { level: 1, plot: null }
+    },
+    facilities: {
+      warehouse: { level: 1, plot: null },
+      trap: { level: 1, plot: null }
+    },
+    enemy: null,
+    worldMode: 'home',
+    world: { active: false, mode: 'idle', targetEid: null, defenders: [], enemies: [], cooldown: 0, zoneId: WORLD_ZONES[0].id, zone: WORLD_ZONES[0].name, zoneLevel: WORLD_ZONES[0].level, zoneDesc: WORLD_ZONES[0].desc, report: '尚未派出遠征小隊。', power: 0, enemyPower: 0, lastDamage: 0, lastDefenderDamage: 0, lastLoot: null },
+    advancement: { traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 },
+    market: { day: 0, listings: [] },
+    stats: { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {}, bossKills: 0 },
+    milestones: { claimed: {} },
+    worldQuests: {},
+    homeReward: null,
+    log: ['你隨星界之光墜入新世界；神明給予你拯救世界、建造家園、聚集同伴的囑託。白天生產與建設，夜晚防守怪物攻城。'],
+    selectedHero: null,
+    playerName: '',
+    introDone: false,
+    selectedTab: 'roster',
+    selectedWorldTab: 'squad',
+    page: 'home',
+    ui: { homeCraftOpen: false, homeQuestOpen: false }
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      normalizeState(saved);
+      return saved;
+    }
+  } catch (e) { console.warn('主存檔讀取失敗，嘗試還原備份。', e); }
+
+  try {
+    const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+    if (backup) {
+      const saved = JSON.parse(backup);
+      normalizeState(saved);
+      return saved;
+    }
+  } catch (e) { console.warn('備份存檔讀取失敗。', e); }
+
+  const s = defaultState();
+  seedState(s);
+  return s;
+}
+
+function normalizeState(s) {
+  s.enemy = null;
+  s.equipment = s.equipment || [];
+  s.socketCards = s.socketCards || [];
+  s.roster = s.roster || [];
+  s.advancement = Object.assign({ traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 }, s.advancement || {});
+  s.equipment.forEach(e => {
+    e.refine = e.refine || 0;
+    e.slots = e.slots || [];
+    const t = EQUIPMENT_POOL.find(item => item.id === e.templateId);
+    e.set = e.set || (t ? t.set : null);
+    e.subStats = e.subStats || rollSubStats(e.slot || (t ? t.slot : 'weapon'));
+  });
+  s.facilities = s.facilities || { warehouse: { level: 1 }, trap: { level: 1 } };
+  s.facilities.warehouse = s.facilities.warehouse || { level: 1 };
+  s.facilities.trap = s.facilities.trap || { level: 1 };
+  HOME_BUILDING_DEFS.forEach(def => {
+    const target = s.buildings[def.id] || s.defense[def.id] || s.facilities[def.id];
+    if (target && !target.plot) target.plot = null;
+  });
+  s.worldMode = s.worldMode || 'home';
+  s.page = ['home', 'world', 'gacha'].includes(s.page) ? s.page : 'home';
+  s.selectedWorldTab = s.selectedWorldTab || 'squad';
+  s.playerName = typeof s.playerName === 'string' ? s.playerName.slice(0, 12) : '';
+  s.introDone = Array.isArray(s.roster) && s.roster.length > 0 ? true : Boolean(s.introDone);
+  s.ui = s.ui || {};
+  s.ui.homeCraftOpen = Boolean(s.ui.homeCraftOpen);
+  s.ui.homeQuestOpen = Boolean(s.ui.homeQuestOpen);
+  s.world = Object.assign({ active: false, mode: 'idle', targetEid: null, defenders: [], enemies: [], cooldown: 0, zoneId: WORLD_ZONES[0].id, zone: WORLD_ZONES[0].name, zoneLevel: WORLD_ZONES[0].level, zoneDesc: WORLD_ZONES[0].desc, report: '尚未派出遠征小隊。', power: 0, enemyPower: 0, lastDamage: 0, lastDefenderDamage: 0, lastLoot: null }, s.world || {});
+  s.world.mode = s.world.mode || (s.world.active ? 'combat' : 'idle');
+  s.world.targetEid = s.world.targetEid || null;
+  s.world.isBoss = Boolean(s.world.isBoss);
+  s.world.homeSupport = s.world.homeSupport || 0;
+  s.world.defenders = s.world.defenders || [];
+  s.world.enemies = s.world.enemies || [];
+  s.world.defenders.forEach(defender => { delete defender.visual; });
+  s.world.enemies.forEach(enemy => { delete enemy.visual; });
+  s.world.approaching = Boolean(s.world.approaching);
+  const savedZone = WORLD_ZONES.find(z => z.id === s.world.zoneId || z.name === s.world.zone) || WORLD_ZONES[0];
+  s.world.zoneId = savedZone.id;
+  s.world.zone = savedZone.name;
+  s.world.zoneLevel = savedZone.level;
+  s.world.zoneDesc = savedZone.desc;
+  s.stats = s.stats || { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {} };
+  s.stats.wins = s.stats.wins || 0;
+  s.stats.socketed = s.stats.socketed || 0;
+  s.stats.refined = s.stats.refined || 0;
+  s.stats.worldWins = s.stats.worldWins || 0;
+  s.stats.worldDefeats = s.stats.worldDefeats || 0;
+  s.stats.clearedZones = s.stats.clearedZones || {};
+  s.stats.bossKills = s.stats.bossKills || 0;
+  s.stats.punched = s.stats.punched || 0;
+  s.advancement = Object.assign({ traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 }, s.advancement || {});
+  s.market = Object.assign({ day: 0, listings: [] }, s.market || {});
+  s.milestones = s.milestones || { claimed: {} };
+  s.milestones.claimed = s.milestones.claimed || {};
+  s.worldQuests = s.worldQuests || {};
+  s.homeReward = s.homeReward || null;
+  s.socketCards.forEach(c => { c.level = c.level || 1; });
+  s.stamina = typeof s.stamina === 'number' ? s.stamina : 100;
+  s.siegeStandby = Boolean(s.siegeStandby);
+  s.postNight = Boolean(s.postNight);
+  s.settings = s.settings || {};
+  s.settings.staminaReminder = s.settings.staminaReminder !== false;
+  s.settings.soundMuted = Boolean(s.settings.soundMuted);
+  s.settings.language = 'zh-TW';
+  s.staminaReminderSnoozed = Boolean(s.staminaReminderSnoozed);
+  s.admin = Boolean(s.admin);
+  s.prepareLeft = typeof s.prepareLeft === 'number' ? s.prepareLeft : 0;
+  s.roster.forEach(h => { h.exp = h.exp || 0; h.advanceStage = h.advanceStage || 0; refreshJobBase(h); });
+  const worldCap = Math.max(0, s.roster.find(h => h.isPlayer)?.advanceStage || 0);
+  let worldJoined = 0;
+  s.roster.forEach(h => {
+    if (h.assignment === 'world' && !h.isPlayer) {
+      if (worldJoined >= worldCap) h.assignment = 'idle';
+      else worldJoined += 1;
+    }
+  });
+  s.lastSeen = typeof s.lastSeen === 'number' ? s.lastSeen : Date.now();
+}
+
+function seedProtagonist(owner = state) {
+  if (!owner.roster.some(hero => hero.isPlayer)) {
+    const hero = makeCharacter('traveler', 'common', owner);
+    hero.isPlayer = true;
+    hero.name = owner.playerName || '星界旅人';
+    hero.assignment = 'idle';
+    owner.roster.push(hero);
+    owner.selectedHero = hero.uid;
+  }
+}
+
+function seedState(s) {
+  seedProtagonist(s);
+  s.equipment.push(makeEquipment('iron-sword', s.uid++, s));
+  s.equipment.push(makeEquipment('leather-armor', s.uid++, s));
+  s.socketCards.push({ ...SOCKET_POOL[0], uid: s.uid++, level: 1, boundEquip: null });
+  s.socketCards.push({ ...SOCKET_POOL[2], uid: s.uid++, level: 1, boundEquip: null });
+}
+
+function settleOfflineProgress() {
+  const now = Date.now();
+  const lastSeen = typeof state.lastSeen === 'number' ? state.lastSeen : now;
+  state.lastSeen = now;
+  const minutes = Math.max(0, Math.min(120, (now - lastSeen) / 60000));
+  state.offlineReport = null;
+  if (minutes < 1) return;
+
+  const squad = state.roster.filter(hero => !hero.injured).slice(0, 3);
+  if (!squad.length) return;
+
+  const expEach = Math.max(1, Math.round(minutes * 0.1));
+  const coin = Math.round(squad.length * minutes * 0.15);
+  const baseMaterial = Math.max(1, Math.round(squad.length * minutes / 30));
+  squad.forEach(hero => gainExp(hero, expEach));
+  state.resources.coin = (state.resources.coin || 0) + coin;
+  state.resources.food = (state.resources.food || 0) + baseMaterial;
+  state.resources.wood = (state.resources.wood || 0) + baseMaterial;
+  state.resources.stone = (state.resources.stone || 0) + Math.floor(baseMaterial / 2);
+  state.resources.iron = (state.resources.iron || 0) + Math.floor(baseMaterial / 3);
+
+  const timeScale = minutes / 120;
+  const equipmentDrop = minutes >= 15 && Math.random() < 0.04 * timeScale;
+  const cardDrop = minutes >= 15 && Math.random() < 0.03 * timeScale;
+  const materialDrop = Math.random() < 0.06 * timeScale;
+  let bonusMaterial = null;
+  if (materialDrop) {
+    bonusMaterial = Math.random() < 0.5 ? 'leather' : 'dust';
+    state.resources[bonusMaterial] = (state.resources[bonusMaterial] || 0) + 1;
+  }
+  if (equipmentDrop) {
+    const commonPool = EQUIPMENT_POOL.filter(e => e.quality === 'common');
+    const template = commonPool[Math.floor(Math.random() * commonPool.length)];
+    const eq = makeEquipment(template.id);
+    eq.quality = 'common';
+    state.equipment.push(eq);
+  }
+  if (cardDrop) {
+    const template = SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+    state.socketCards.push({ ...template, uid: state.uid++, level: 1, boundEquip: null });
+  }
+  clampResources();
+
+  const lootText = [
+    equipmentDrop ? '普通裝備 1' : null,
+    cardDrop ? '鑲嵌卡 1' : null,
+    bonusMaterial ? resourceText(bonusMaterial, 1) : null
+  ].filter(Boolean).join('、');
+  state.offlineReport = { minutes: Math.floor(minutes), heroes: squad.length, expEach, coin, baseMaterial, equipment: equipmentDrop, card: cardDrop, bonusMaterial };
+  addLog(`離線狩獵 ${state.offlineReport.minutes} 分鐘：${squad.length} 名同伴 EXP +${expEach}、金幣 +${coin}，基礎材料少量入包；極低機率附帶${lootText || '未獲稀有掉落'}。結晶、強化礦石、首領素材仍需上線挑戰。`);
+}
+
+function saveState() {
+  state.lastSeen = Date.now();
+  const raw = JSON.stringify(state);
+  localStorage.setItem(SAVE_KEY, raw);
+  localStorage.setItem(SAVE_BACKUP_KEY, raw);
+  scheduleCloudBackup();
+}
+
+let cloudBackupTimer = null;
+function scheduleCloudBackup() {
+  if (typeof window === 'undefined' || !window.cloudSave?.isAvailable?.()) return;
+  if (cloudBackupTimer) window.clearTimeout(cloudBackupTimer);
+  cloudBackupTimer = window.setTimeout(() => {
+    const payload = {
+      appVersion: APP_VERSION,
+      updatedAt: state.lastSeen || Date.now(),
+      saveCode: encodeSave()
+    };
+    window.cloudSave.backup(payload)
+      .catch(() => addLog('雲端存檔備份失敗；本機存檔仍已保留。'));
+  }, 1500);
+}
+
+function resetState() {
+  localStorage.removeItem(SAVE_KEY);
+  state = defaultState();
+  seedState(state);
+  saveState();
+  render();
+}
+
+function encodeSave() {
+  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  let binary = '';
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
+}
+
+function decodeSave(text) {
+  const binary = atob(text);
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function exportSave() {
+  const encoded = encodeSave();
+  openModal(`<h2>匯出存檔</h2><p class="muted">複製以下存檔碼；更換瀏覽器或手機後，可用「匯入存檔」繼續遊玩。</p><textarea id="saveExport" readonly style="width:100%;height:120px;box-sizing:border-box">${encoded}</textarea><div class="unit-actions"><button data-action="copy-save">複製存檔碼</button><button data-close>關閉</button></div>`);
+}
+
+function openImportSave() {
+  openModal(`<h2>匯入存檔</h2><p class="muted">貼上先前匯出的存檔碼，匯入前請注意會覆蓋目前存檔。</p><textarea id="saveImport" style="width:100%;height:120px;box-sizing:border-box"></textarea><div class="unit-actions"><button data-action="confirm-import">匯入存檔</button><button data-close>關閉</button></div>`);
+}
+
+function openIntroName() {
+  openModal(`<h2>✦ 歡迎來到星界傳說</h2><p class="muted">先為你的旅人取名；開場只有你自己，完成初次遠征與家園指引後，再透過召喚台認識同伴。</p><label class="intro-name-row">旅人名字<input id="playerNameInput" maxlength="12" autocomplete="off" placeholder="星界旅人" /></label><div class="unit-actions"><button data-action="confirm-name">踏上旅程</button></div>`);
+  window.setTimeout(() => document.getElementById('playerNameInput')?.focus?.(), 0);
+}
+
+function openHelpModal() {
+  openModal(`<h2>遊戲說明</h2><div class="detail-grid">
+    <section class="ro-panel"><h3>家園日夜</h3><p class="muted">白天安排生產與同伴指派；入夜前配置守城戰力，結算後再迎接早晨。</p></section>
+    <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。</p></section>
+    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">召喚台取得家園支援同伴；主角轉職階段越高，大世界可隨行同伴數量越多。</p></section>
+    <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。</p></section>
+  </div><p class="muted" style="margin-top:10px">未設定 Firebase 時，存檔、匯出匯入與除錯管理員都只存在本機瀏覽器；Firebase 匿名雲端存檔為選用同步，不影響戰鬥數值與存檔格式。</p><div class="unit-actions"><button data-close>關閉</button></div>`);
+}
+
+function toggleFullscreen() {
+  const doc = document;
+  const root = doc.documentElement;
+  const unsupported = () => addLog('目前瀏覽器不支援全螢幕切換。');
+  try {
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+      const request = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (!request) return unsupported();
+      const result = request.call(root);
+      if (result && typeof result.catch === 'function') result.catch(unsupported);
+    } else {
+      const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+      if (!exit) return unsupported();
+      const result = exit.call(doc);
+      if (result && typeof result.catch === 'function') result.catch(unsupported);
+    }
+  } catch {
+    unsupported();
+  }
+}
+
+function openLanguageModal() {
+  openModal(`<h2>語言設定</h2><div class="ro-panel"><h3>目前語言</h3><p><strong>繁體中文</strong></p><p class="muted">原型版本只提供繁體中文；其他語言尚未開放，因此這裡不提供切換選項。</p></div><div class="unit-actions"><button data-close>確定</button></div>`);
+}
+
+function confirmIntroName() {
+  const input = document.getElementById('playerNameInput');
+  const name = (input?.value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 12) || '星界旅人';
+  state.playerName = name;
+  state.introDone = true;
+  state.page = 'home';
+  state.ui.homeQuestOpen = true;
+  seedProtagonist(state);
+  const hero = state.roster.find(h => h.isPlayer);
+  if (hero) { hero.name = name; state.selectedHero = hero.uid; }
+  addLog(`${name} 墜入星界：先依引導任務依序完成第一筆生產、第一次守城與符文鑲嵌；前三項完成後即可自由探索。`);
+  closeModal();
+  closeTitleMenu();
+  afterChange();
+}
+
+function confirmImportSave() {
+  const ta = document.getElementById('saveImport');
+  const text = ta?.value?.trim();
+  if (!text) { addLog('存檔碼空白，無法匯入。'); render(); return; }
+  try {
+    const saved = decodeSave(text);
+    normalizeState(saved);
+    state = saved;
+    saveState();
+    closeModal();
+    addLog('存檔已匯入。');
+    afterChange();
+  } catch (e) {
+    addLog('存檔碼無效，請確認是否完整複製。');
+    render();
+  }
+}
+
+async function uploadCloudSave() {
+  if (typeof window === 'undefined' || !window.cloudSave?.isAvailable?.()) {
+    addLog('尚未設定 Firebase 雲端存檔；目前可先用匯出存檔碼備份。');
+    render();
+    return;
+  }
+  try {
+    await window.cloudSave.backup({
+      appVersion: APP_VERSION,
+      updatedAt: state.lastSeen || Date.now(),
+      saveCode: encodeSave()
+    });
+    addLog('本機存檔已上傳雲端。');
+  } catch (e) {
+    addLog('雲端上傳失敗；本機存檔仍保留，可繼續使用匯出存檔碼。');
+  }
+  afterChange();
+}
+
+async function restoreCloudSave() {
+  if (typeof window === 'undefined' || !window.cloudSave?.isAvailable?.()) {
+    addLog('尚未設定 Firebase 雲端存檔；目前可使用匯入存檔碼。');
+    render();
+    return;
+  }
+  try {
+    const payload = await window.cloudSave.restore();
+    if (!payload?.saveCode) {
+      addLog('雲端沒有找到可還原的存檔。');
+      render();
+      return;
+    }
+    const cloudTime = new Date(Number(payload.updatedAt) || Date.now());
+    if (!confirm(`雲端存檔時間：${cloudTime.toLocaleString()}\n確定還原並覆蓋目前本機存檔嗎？`)) return;
+    const saved = decodeSave(payload.saveCode);
+    normalizeState(saved);
+    state = saved;
+    saveState();
+    closeModal();
+    addLog('已從雲端還原存檔。');
+    afterChange();
+  } catch (e) {
+    addLog('雲端還原失敗；本機存檔仍保留。');
+    render();
+  }
+}
+
+async function copyExportSave() {
+  const ta = document.getElementById('saveExport');
+  if (!ta) return;
+  ta.select();
+  try {
+    await navigator.clipboard.writeText(ta.value);
+  } catch (e) {
+    document.execCommand('copy');
+  }
+  addLog('存檔碼已複製。');
+}
+
+function oneClickUpdate() {
+  saveState();
+  addLog('遊戲進度已備份，正在背景載入最新版本...');
+  afterChange();
+  if (typeof location !== 'undefined') {
+    setTimeout(() => {
+      location.href = `${location.pathname}?v=${APP_VERSION}-${Date.now()}`;
+    }, 350);
+  }
+}
+
+function rollRarity(owner = state) {
+  const stage = protagonistStage();
+  const entries = Object.entries(RARITIES).filter(([, r]) => !r.pool && (!Number.isInteger(r.minStage) || stage >= r.minStage));
+  const total = entries.reduce((sum, [, r]) => sum + r.weight, 0);
+  let roll = Math.random() * total;
+  for (const [id, r] of entries) {
+    roll -= r.weight;
+    if (roll <= 0) return id;
+  }
+  return 'common';
+}
+
+function refreshJobBase(hero) {
+  const job = JOBS.find(j => j.id === hero.job);
+  if (!job) return;
+  const meta = JOB_META[job.id] || { tier: 'support', line: '生活生產系', first: '初心居民', story: '在新世界裡學習資源採集與家園維持。' };
+  hero.jobBase = Object.assign(JSON.parse(JSON.stringify(job)), meta);
+}
+
+function makeCharacter(jobId, rarityId, owner = state) {
+  const job = JOBS.find(j => j.id === jobId);
+  const fixedRarity = job.rarity && RARITIES[job.rarity] ? job.rarity : null;
+  const finalRarityId = rarityId || fixedRarity || rollRarity(owner);
+  const rarity = RARITIES[finalRarityId];
+  const jobBase = JSON.parse(JSON.stringify(job));
+  const meta = JOB_META[job.id] || { tier: 'support', line: '生活生產系', first: '初心居民', story: '在新世界裡學習資源採集與家園維持。' };
+  Object.assign(jobBase, meta);
+  return {
+    uid: owner.uid++,
+    job: job.id,
+    name: job.name,
+    icon: job.icon,
+    type: job.type,
+    rarity: finalRarityId,
+    level: 1,
+    exp: 0,
+    advanceStage: 0,
+    injured: false,
+    assignment: 'idle',
+    jobBase,
+    rarityMult: rarity.mult
+  };
+}
+
+function rollSubStats(slot) {
+  const sub = {};
+  if (slot === 'weapon') {
+    sub.atk = 2 + Math.floor(Math.random() * 4);
+    if (Math.random() < 0.5) sub.hp = 8 + Math.floor(Math.random() * 12);
+    if (Math.random() < 0.45) sub.crit = 3 + Math.floor(Math.random() * 4);
+    if (Math.random() < 0.35) sub.critDmg = 5 + Math.floor(Math.random() * 6);
+  } else if (slot === 'shield') {
+    sub.def = 2 + Math.floor(Math.random() * 3);
+    sub.hp = 10 + Math.floor(Math.random() * 12);
+  } else if (slot === 'armor') {
+    sub.def = 1 + Math.floor(Math.random() * 3);
+    sub.hp = 12 + Math.floor(Math.random() * 15);
+  } else {
+    const keys = ['food', 'wood', 'stone', 'iron', 'dust'];
+    sub.production = { [keys[Math.floor(Math.random() * keys.length)]]: 1 };
+    if ((slot === 'boots' || slot === 'garment') && Math.random() < 0.5) sub.dodge = 3 + Math.floor(Math.random() * 4);
+    if ((slot === 'accessory' || slot === 'trinket') && Math.random() < 0.4) sub.crit = 2 + Math.floor(Math.random() * 4);
+    if ((slot === 'accessory' || slot === 'trinket') && Math.random() < 0.45) sub.hit = 2 + Math.floor(Math.random() * 4);
+  }
+  return sub;
+}
+
+function makeEquipment(templateId, uid, owner = state) {
+  const t = EQUIPMENT_POOL.find(e => e.id === templateId) || EQUIPMENT_POOL[0];
+  return {
+    uid: uid || owner.uid++,
+    templateId: t.id,
+    name: t.name,
+    slot: t.slot,
+    quality: t.quality,
+    set: t.set || null,
+    baseStats: JSON.parse(JSON.stringify(t.baseStats)),
+    subStats: rollSubStats(t.slot),
+    slots: new Array(t.slots).fill(null),
+    refine: 0,
+    boundHero: null
+  };
+}
+
+function heroById(uid) { return state.roster.find(h => h.uid === Number(uid)); }
+function equipById(uid) { return state.equipment.find(e => e.uid === Number(uid)); }
+function cardById(uid) { return state.socketCards.find(c => c.uid === Number(uid)); }
+function rosterCap() { return 2 + state.defense.barracks.level * 2; }
+function grantCompanion(jobId) {
+  const job = JOBS.find(j => j.id === jobId);
+  if (!job || state.roster.some(h => h.job === jobId)) return null;
+  const companion = makeCharacter(jobId, job.tierRarity || job.rarity || 'common', state);
+  const buildingMap = { farmer: 'farm', lumberjack: 'lumbercamp', miner: 'quarry', smith: 'workshop', herbalist: 'workshop', advherbalist: 'workshop', seniorherbalist: 'workshop', masterherbalist: 'workshop', blacksmith: 'workshop', advblacksmith: 'workshop', seniorblacksmith: 'workshop', legendblacksmith: 'workshop' };
+  const building = buildingMap[jobId];
+  if (building && !state.buildings[building].worker) {
+    companion.assignment = building;
+    state.buildings[building].worker = companion.uid;
+  } else if (job.type === 'hero' || job.type === 'final') {
+    companion.assignment = 'defense';
+    companion.position = defaultPosition(jobId);
+  } else {
+    companion.assignment = 'idle';
+  }
+  state.roster.push(companion);
+  return companion;
+}
+
+function clampTraitPct(value, min, max) {
+  return Math.max(min, Math.min(max, Math.round(value || 0)));
+}
+
+function attackHits(attacker, defender) {
+  const chance = Math.max(5, Math.min(95, (attacker.hit || 100) - (defender.dodge || 0)));
+  return Math.random() * 100 < chance;
+}
+
+function criticalStrike(attacker) {
+  return Math.random() * 100 < (attacker.crit || 0);
+}
+
+function critMultiplier(attacker) {
+  return (attacker.critDmg || 150) / 100;
+}
+
+function raceDamageMult(attacker, target) {
+  if (!attacker?.raceBonus || !target?.race) return 1;
+  return 1 + Math.min(0.25, attacker.raceBonus[target.race] || 0);
+}
+
+function heroStats(hero) {
+  const base = hero.jobBase.combat;
+  const trait = COMBAT_TRAITS[hero.job] || COMBAT_TRAITS.farmer;
+  const levelMult = 1 + (hero.level - 1) * 0.08;
+  const stageMult = 1 + (hero.advanceStage || 0) * 0.12;
+  const draft = Boolean(hero.jobBase?.draft || hero.draft);
+  const isFinalGuardian = !draft && (hero.type === 'final' || hero.jobBase.type === 'final');
+  const guardianAssigned = isFinalGuardian && hero.assignment === 'defense';
+  const roleRarityMult = isFinalGuardian && !guardianAssigned ? 1 : hero.rarityMult;
+  const guardianMult = guardianAssigned ? { hp: 1.15, atk: 1, def: 1.25, heal: 1 } : { hp: 1, atk: 1, def: 1, heal: 1 };
+  const stats = {
+    hp: Math.round(base.hp * roleRarityMult * levelMult * stageMult * guardianMult.hp),
+    atk: Math.round(base.atk * roleRarityMult * levelMult * stageMult * guardianMult.atk),
+    def: Math.round(base.def * roleRarityMult * levelMult * stageMult * guardianMult.def),
+    heal: Math.round((base.heal || 0) * roleRarityMult * levelMult * stageMult * guardianMult.heal),
+    crit: trait.crit,
+    dodge: trait.dodge,
+    critDmg: trait.critDmg,
+    hit: trait.hit,
+    guardianBonus: guardianAssigned,
+    raceBonus: {},
+    production: {}
+  };
+  state.equipment.filter(e => e.boundHero === hero.uid).forEach(e => {
+    const refine = e.refine || 0;
+    const sub = e.subStats || {};
+    const qMult = EQUIP_QUALITY[e.quality]?.mult || 1;
+    stats.atk += Math.round((e.baseStats.atk || 0) * qMult) + (sub.atk || 0) + (e.slot === 'weapon' ? refine * 2 : 0);
+    stats.def += Math.round((e.baseStats.def || 0) * qMult) + (sub.def || 0) + ((e.slot === 'shield' || e.slot === 'armor') ? refine : 0);
+    stats.hp += Math.round((e.baseStats.hp || 0) * qMult) + (sub.hp || 0) + (e.slot === 'armor' ? refine * 10 : 0) + (e.slot === 'shield' ? refine * 5 : 0);
+    const refineTrait = refineTraitBonus(e.slot, refine);
+    stats.crit += (e.baseStats.crit || 0) + (sub.crit || 0) + refineTrait.crit;
+    stats.dodge += (e.baseStats.dodge || 0) + (sub.dodge || 0) + refineTrait.dodge;
+    stats.critDmg += (e.baseStats.critDmg || 0) + (sub.critDmg || 0);
+    stats.hit += (e.baseStats.hit || 0) + (sub.hit || 0) + refineTrait.hit;
+    Object.entries(e.baseStats.production || {}).forEach(([k, v]) => stats.production[k] = (stats.production[k] || 0) + Math.round(v * qMult));
+    Object.entries(sub.production || {}).forEach(([k, v]) => stats.production[k] = (stats.production[k] || 0) + v);
+    if (e.slot === 'trinket') {
+      ['food', 'wood', 'stone', 'iron', 'dust'].forEach(k => stats.production[k] = (stats.production[k] || 0) + Math.floor(refine / 2));
+    }
+    e.slots.filter(Boolean).forEach(cardUid => {
+      const card = cardById(cardUid);
+      if (!card) return;
+      const cardMult = 1 + (card.level - 1) * 0.25;
+      stats.atk += Math.round((card.effects.atk || 0) * cardMult);
+      stats.def += Math.round((card.effects.def || 0) * cardMult);
+      stats.hp += Math.round((card.effects.hp || 0) * cardMult);
+      stats.crit += Math.round((card.effects.crit || 0) * cardMult);
+      stats.dodge += Math.round((card.effects.dodge || 0) * cardMult);
+      stats.hit += Math.round((card.effects.hit || 0) * cardMult);
+      stats.critDmg += Math.round((card.effects.critDmg || 0) * cardMult);
+      if (card.effects.race) {
+        stats.raceBonus[card.effects.race] = (stats.raceBonus[card.effects.race] || 0) + ((card.effects.raceDmg || 8) / 100) * cardMult;
+      }
+      Object.entries(card.effects.production || {}).forEach(([k, v]) => stats.production[k] = (stats.production[k] || 0) + Math.round(v * cardMult));
+    });
+  });
+  activeSetBonuses(hero).forEach(bonus => {
+    stats.atk += bonus.atk || 0;
+    stats.def += bonus.def || 0;
+    stats.hp += bonus.hp || 0;
+    stats.crit += bonus.crit || 0;
+    stats.dodge += bonus.dodge || 0;
+    stats.hit += bonus.hit || 0;
+    Object.entries(bonus.production || {}).forEach(([k, v]) => stats.production[k] = (stats.production[k] || 0) + v);
+  });
+  stats.crit = clampTraitPct(stats.crit, 0, 40);
+  stats.dodge = clampTraitPct(stats.dodge, 0, 25);
+  stats.critDmg = Math.max(120, Math.min(250, Math.round(stats.critDmg)));
+  stats.hit = clampTraitPct(stats.hit, 90, 100);
+  Object.keys(stats.raceBonus).forEach(race => {
+    stats.raceBonus[race] = Math.min(0.25, stats.raceBonus[race]);
+  });
+  return stats;
+}
+
+function activeSetBonuses(hero) {
+  const equipped = state.equipment.filter(e => e.boundHero === hero.uid && e.set && EQUIP_SETS[e.set]);
+  const counts = equipped.reduce((acc, e) => { acc[e.set] = (acc[e.set] || 0) + 1; return acc; }, {});
+  const active = [];
+  Object.entries(counts).forEach(([setId, count]) => {
+    const set = EQUIP_SETS[setId];
+    [2, 3].forEach(tier => {
+      if (count >= tier && set.bonus[tier]) active.push({ setId, tier, ...set.bonus[tier] });
+    });
+  });
+  return active;
+}
+
+function equippedSetSummary(hero) {
+  const equipped = state.equipment.filter(e => e.boundHero === hero.uid && e.set && EQUIP_SETS[e.set]);
+  const counts = equipped.reduce((acc, e) => { acc[e.set] = (acc[e.set] || 0) + 1; return acc; }, {});
+  return Object.entries(counts).map(([setId, count]) => {
+    const set = EQUIP_SETS[setId];
+    const tiers = Object.keys(set.bonus).map(Number).sort((a, b) => a - b);
+    const nextTier = tiers.find(tier => count < tier);
+    return `${set.name} ${count}/${tiers[tiers.length - 1]} 件${nextTier ? `（${nextTier} 件共鳴）` : '（已共鳴）'}`;
+  }).join('；') || '無套裝';
+}
+
+function productionOf(hero, resource) {
+  const stats = heroStats(hero);
+  const levelMult = 1 + (hero.level - 1) * 0.08;
+  const base = hero.jobBase.production[resource] || 0;
+  return Math.max(0, Math.round(base * hero.rarityMult * levelMult + (stats.production[resource] || 0)));
+}
+
+function productionDisplay(hero, resource) {
+  const prod = productionOf(hero, resource);
+  if (prod > 0) return resourceText(resource, prod);
+  if (hero?.isPlayer) return '見習協助 1';
+  return resourceText(resource, 0);
+}
+
+function gainExp(hero, amount) {
+  if (!hero) return;
+  hero.exp = (hero.exp || 0) + amount;
+  let threshold = hero.level * 20;
+  while (hero.exp >= threshold) {
+    hero.exp -= threshold;
+    hero.level += 1;
+    threshold = hero.level * 20;
+    addLog(`${hero.icon} ${hero.name} 升到 ${hero.level} 級！`);
+  }
+}
+
+function stageInfo(hero) {
+  const stages = hero.jobBase.stages || [];
+  const stage = Math.min(hero.advanceStage || 0, Math.max(0, stages.length - 1));
+  const next = stage + 1;
+  const branchLocked = hero.isPlayer && hero.job === 'traveler';
+  return {
+    stages,
+    stage,
+    next,
+    levels: ADV_STAGE_LEVELS,
+    canPromote: (hero.type === 'hero' || hero.isPlayer) && (branchLocked || next < stages.length),
+    nextLevel: branchLocked ? ADV_STAGE_LEVELS[1] || 8 : ADV_STAGE_LEVELS[next] || 0,
+    currentName: stages[stage]?.name || hero.name,
+    nextName: branchLocked ? '選擇轉職分支' : stages[next]?.name || null
+  };
+}
+
+const PROTAGONIST_BRANCHES = ['knight', 'archer', 'mage', 'priest', 'rogue'];
+
+function branchPromotionCost() {
+  return { coin: 35, essence: 1 };
+}
+
+function openBranchChoice(heroId) {
+  const hero = heroById(Number(heroId));
+  if (!hero || !hero.isPlayer || hero.job !== 'traveler') return;
+  const info = stageInfo(hero);
+  if (hero.level < info.nextLevel) { addLog(`${hero.name} 需要 Lv.${info.nextLevel} 才能選擇轉職分支。`); return afterChange(); }
+  if ((state.advancement.traveler || 0) < 1) { addLog(`缺少${hero.name}的主角轉職結晶，可先完成第一次守城取得。`); return afterChange(); }
+  const choices = PROTAGONIST_BRANCHES.map(branchId => {
+    const job = JOBS.find(j => j.id === branchId);
+    const meta = JOB_META[branchId];
+    if (!job || !meta) return '';
+    const firstStage = meta.stages[1] || {};
+    const combat = job.combat || {};
+    const healText = combat.heal ? `｜治療 ${combat.heal}` : '';
+    return `<button type="button" class="branch-choice preview-job" data-action="choose-branch" data-id="${branchId}" data-hero="${hero.uid}">
+      <div class="item-top"><strong>${job.icon} ${meta.line}</strong><span class="muted">第一步：${firstStage.name || meta.chain[1]}</span></div>
+      <div class="muted">${meta.chain.slice(1).join(' → ')}</div>
+      <div class="muted">屬性：${attackTypeLabel(job.attackType)}｜血 ${combat.hp || 0}｜攻 ${combat.atk || 0}｜防 ${combat.def || 0}${healText}</div>
+      <div class="muted">技能：${job.skill ? job.skill.name : '—'}</div>
+    </button>`;
+  }).join('');
+  openModal(`<h2>✦ 選擇主角轉職分支</h2><p class="muted">Lv.${info.nextLevel} 與主角轉職結晶已備好；選擇後主角會沿該路線繼續晉升，目前原型不可隨意轉換分支。</p><div class="branch-grid">${choices}</div><div class="unit-actions"><button data-close>先暫不選擇</button></div>`);
+}
+
+function chooseBranch(heroId, branchId) {
+  const hero = heroById(Number(heroId));
+  const branch = PROTAGONIST_BRANCHES.includes(branchId) ? JOBS.find(j => j.id === branchId) : null;
+  if (!hero || !hero.isPlayer || hero.job !== 'traveler' || !branch) return;
+  const info = stageInfo(hero);
+  if (hero.level < info.nextLevel) { addLog(`${hero.name} 需要 Lv.${info.nextLevel} 才能選擇轉職分支。`); return afterChange(); }
+  const material = state.advancement.traveler || 0;
+  const cost = branchPromotionCost();
+  if (material < 1) { addLog(`缺少${hero.name}的主角轉職結晶，可先完成第一次守城取得。`); return afterChange(); }
+  if (!payCost(cost)) return;
+  state.advancement.traveler = material - 1;
+  hero.job = branch.id;
+  refreshJobBase(hero);
+  hero.type = 'protagonist';
+  hero.advanceStage = 1;
+  hero.branch = branch.id;
+  hero.name = state.playerName || hero.name;
+  hero.icon = hero.jobBase.icon || hero.icon;
+  hero.attackType = hero.jobBase.attackType || hero.attackType;
+  hero.rarity = 'common';
+  hero.rarityMult = 1;
+  const meta = JOB_META[branch.id];
+  const nextStageName = meta?.stages[1]?.name || branch.name;
+  closeModal();
+  addLog(`${hero.icon} ${hero.name} 選擇${meta?.line || branch.name}，成為${nextStageName}；HP/攻擊/防禦依分支成長。`);
+  afterChange();
+}
+
+function openAdminJobChoice() {
+  const hero = heroById(state.selectedHero) || state.roster[0];
+  if (!hero) { addLog('管理員測試：目前沒有可調整的同伴。'); render(); return; }
+  state.selectedHero = hero.uid;
+  const choices = PROTAGONIST_BRANCHES.map(branchId => {
+    const job = JOBS.find(j => j.id === branchId);
+    const meta = JOB_META[branchId];
+    if (!job || !meta) return '';
+    const active = hero.job === branchId;
+    return `<button type="button" class="branch-choice ${active ? 'preview-job' : ''}" data-action="admin-choose-job" data-id="${branchId}" data-hero="${hero.uid}">
+      <div class="item-top"><strong>${job.icon} ${meta.line}</strong>${active ? '<span class="muted">目前職業</span>' : ''}</div>
+      <div class="muted">${meta.chain.join(' → ')}</div>
+    </button>`;
+  }).join('');
+  openModal(`<h2>🛠️ 自由轉職（除錯）</h2><p class="muted">選中同伴：${hero.name}；不受等級、結晶、金幣或解鎖前置限制，只影響本機測試存檔。</p><div class="branch-grid">${choices}</div><div class="unit-actions"><button data-close>關閉</button></div>`);
+}
+
+function expBarHtml(hero) {
+  const threshold = hero.level * 20;
+  const exp = hero.exp || 0;
+  const pct = Math.max(0, Math.min(100, Math.round(exp / threshold * 100)));
+  return `<div class="exp-bar" title="EXP ${exp}/${threshold}"><span class="exp-label">Lv.${hero.level} · EXP ${exp}/${threshold}</span><i style="width:${pct}%"></i></div>`;
+}
+
+function promoteHero(heroId) {
+  const hero = heroById(Number(heroId));
+  if (!hero) return;
+  if (hero.isPlayer && hero.job === 'traveler') return openBranchChoice(heroId);
+  const info = stageInfo(hero);
+  if (!info.canPromote) { addLog('這個角色已完成目前原型可見的進階階段。'); return afterChange(); }
+  if (hero.level < info.nextLevel) { addLog(`${hero.name} 需要 Lv.${info.nextLevel} 才能晉升為${info.nextName}。`); return afterChange(); }
+  const materialKey = hero.isPlayer ? 'traveler' : hero.job;
+  const material = state.advancement[materialKey] || 0;
+  const cost = { coin: 20 + info.next * 15, essence: info.next };
+  if (material < 1) { addLog(`缺少${hero.name}的轉職結晶，可挑戰區域首領取得。`); return afterChange(); }
+  if (!payCost(cost)) return;
+  state.advancement[materialKey] = material - 1;
+  hero.advanceStage = info.next;
+  const promotedStage = info.stages[info.next] || {};
+  if (hero.isPlayer) {
+    hero.name = state.playerName || hero.name;
+  } else {
+    hero.name = info.nextName;
+  }
+  if (promotedStage.icon) hero.icon = promotedStage.icon;
+  addLog(`${hero.icon} ${hero.name} 晉升為 ${info.nextName}，HP/攻擊/防禦提升 12%。`);
+  afterChange();
+}
+
+function combatPower(hero) {
+  const s = heroStats(hero);
+  const barracksBonus = state.defense.barracks.plot ? 1 + (state.defense.barracks.level - 1) * 0.05 : 1;
+  const racePower = Object.values(s.raceBonus || {}).reduce((sum, v) => sum + v * 25, 0);
+  const traitPower = s.dodge * 1.1 + s.crit * 1.6 + Math.max(0, s.critDmg - 150) * 0.15 + Math.max(0, s.hit - 90) * 0.25 + racePower;
+  return Math.round((s.hp / 20 + s.atk * 2.2 + s.def * 1.8 + s.heal * 1.2 + traitPower) * barracksBonus);
+}
+
+const POSITIONS = {
+  front: { name: '前排城門', icon: '🛡️', order: 0 },
+  tower: { name: '箭塔', icon: '🏹', order: 1 },
+  back: { name: '後排', icon: '✨', order: 2 }
+};
+
+const EQUIP_SLOTS = [
+  { id: 'weapon', name: '武器', icon: '⚔️' },
+  { id: 'shield', name: '盾牌', icon: '🛡️' },
+  { id: 'armor', name: '鎧甲', icon: '🧥' },
+  { id: 'headgear', name: '頭飾', icon: '🎩' },
+  { id: 'garment', name: '披風', icon: '🧣' },
+  { id: 'boots', name: '靴子', icon: '👢' },
+  { id: 'trinket', name: '飾品', icon: '💍' },
+  { id: 'accessory', name: '第二飾品', icon: '🔗' }
+];
+
+function defaultPosition(job) {
+  if (job === 'knight' || job === 'berserker' || job === 'beastrider') return 'front';
+  if (job === 'archer' || job === 'rogue' || job === 'shadowblade') return 'tower';
+  return 'back';
+}
+
+function defenders() { return state.roster.filter(h => h.assignment === 'defense' && !h.injured); }
+function worldDefenders() { return state.roster.filter(h => h.assignment === 'world' && !h.injured); }
+
+function defensePower() {
+  const towerBonus = state.defense.tower.plot ? state.defense.tower.power : 0;
+  return defenders().reduce((sum, h) => sum + combatPower(h), 0) + towerBonus;
+}
+
+function worldSkillBarHtml() {
+  const heroes = worldDefenders();
+  if (!heroes.length) return '<span class="muted">尚未指派大世界角色</span>';
+  return heroes.map(h => {
+    const job = JOBS.find(j => j.id === h.job);
+    const cd = h.worldSkillCooldown || 0;
+    if (!job || !job.skill) return `<span class="chip">${h.icon} ${h.name} 支援</span>`;
+    return `<button type="button" data-action="world-skill" data-id="${h.uid}" ${cd > 0 ? 'disabled' : ''}>${job.icon} ${job.skill.name}${cd > 0 ? `（${cd}）` : ''}</button>`;
+  }).join('');
+}
+
+function worldPower() {
+  return worldDefenders().reduce((sum, h) => sum + combatPower(h), 0);
+}
+
+function zoneById(id) {
+  return WORLD_ZONES.find(z => z.id === id) || WORLD_ZONES[0];
+}
+
+function currentZone() {
+  return zoneById(state.world && state.world.zoneId);
+}
+
+function zoneUnlocked(zone) {
+  const clearedCount = Object.keys(state.stats?.clearedZones || {}).length;
+  return state.day >= zone.unlockDay && clearedCount >= (zone.requiresCleared || 0);
+}
+
+function zoneLockReasonText(targetZone) {
+  const clearedCount = Object.keys(state.stats?.clearedZones || {}).length;
+  const reasons = [];
+  if (state.day < targetZone.unlockDay) reasons.push(`第 ${targetZone.unlockDay} 天解鎖`);
+  if (targetZone.requiresCleared && clearedCount < targetZone.requiresCleared) reasons.push(`需攻略 ${targetZone.requiresCleared} 區（${clearedCount}/${targetZone.requiresCleared}）`);
+  return reasons.join('｜');
+}
+
+function worldExpGain(zone, isBoss = false) {
+  return 3 + Math.floor((zone?.minLevel || 1) / 10) + (isBoss ? 4 : 0);
+}
+
+function targetEnemy() {
+  const w = state.world;
+  return w.enemies.find(e => e.eid === w.targetEid && e.hp > 0) || w.enemies.find(e => e.hp > 0);
+}
+
+function beginWorldCombat(eid) {
+  const w = state.world;
+  const enemy = w.enemies.find(e => e.eid === Number(eid));
+  if (!enemy || enemy.hp <= 0) return;
+  if (w.mode === 'combat') {
+    w.targetEid = enemy.eid;
+    w.report = `切換目標：${enemy.name}。`;
+    afterChange();
+    return;
+  }
+  w.mode = 'combat';
+  w.active = true;
+  w.targetEid = enemy.eid;
+  w.approaching = true;
+  w.defenders.forEach((defender, index) => {
+    const visual = ensureUnitVisual(defender, 'def', index, w.defenders.length);
+    const lane = w.defenders.length <= 1 ? 0 : index - (w.defenders.length - 1) / 2;
+    visual.state = 'walk';
+    visual.walkAt = performance.now();
+    visual.tx = 40 + lane * 4;
+    visual.ty = 50 + lane * 12;
+  });
+  w.enemies.forEach((monster, index) => {
+    const visual = ensureUnitVisual(monster, 'enemy', index, w.enemies.length);
+    const lane = w.enemies.length <= 1 ? 0 : index - (w.enemies.length - 1) / 2;
+    visual.state = 'walk';
+    visual.walkAt = performance.now();
+    visual.tx = 60 - lane * 4;
+    visual.ty = 50 + lane * 12;
+  });
+  w.report = `我方小隊選中${enemy.name}，走近交鋒線後即時開戰。`;
+  addLog(`大世界戰鬥：目標 ${enemy.name}，正在靠近交鋒。`);
+  afterChange();
+  window.setTimeout(() => {
+    if (state.world.active && state.world.mode === 'combat') {
+      state.world.approaching = false;
+      render();
+    }
+  }, 780);
+}
+
+function partyLevel() {
+  const heroes = worldDefenders().length ? worldDefenders() : state.roster;
+  if (!heroes.length) return 1;
+  return Math.max(1, Math.round(heroes.reduce((sum, h) => sum + (h.level || 1), 0) / heroes.length));
+}
+
+function worldReadinessHtml() {
+  const squad = worldDefenders();
+  const home = defenders();
+  const zone = currentZone();
+  const avgLevel = squad.length ? Math.round(squad.reduce((sum, h) => sum + (h.level || 1), 0) / squad.length) : 0;
+  const counter = squad.filter(h => zone.boss.weakness.includes(h.attackType || h.jobBase.attackType)).length;
+  const injured = state.roster.filter(h => h.injured).length;
+  const companionCount = worldCompanions().length;
+  const companionCap = worldCompanionCap();
+  const levelText = !squad.length
+    ? '尚未編制遠征小隊'
+    : partyLevel() >= zone.minLevel
+      ? `等級符合 Lv.${zone.minLevel} 建議`
+      : `建議提升至 Lv.${zone.minLevel} 以上`;
+  const chips = [
+    `<span class="chip">遠征 ${squad.length} 人｜平均 Lv.${avgLevel}</span>`,
+    `<span class="chip">家園駐守 ${home.length} 人${home.length ? '' : '（首領戰需要）'}</span>`,
+    `<span class="chip">隨隊同伴 ${companionCount}/${companionCap}（${protagonistStageLabel(companionCap)}）</span>`,
+    `<span class="chip">首領對策 ${counter} 名</span>`,
+    `<span class="chip">${levelText}</span>`
+  ];
+  if (injured > 0) chips.push(`<span class="chip">受傷 ${injured} 名（未列入）</span>`);
+  return `<div class="world-readiness-title">遠征準備</div><div class="chips">${chips.join('')}</div>`;
+}
+
+function snapshotDefender(hero) {
+  const stats = heroStats(hero);
+  return {
+    uid: hero.uid,
+    name: hero.name,
+    icon: hero.icon,
+    job: hero.job,
+    rarity: hero.rarity,
+    position: hero.position || defaultPosition(hero.job),
+    attackType: hero.jobBase.attackType || 'physical',
+    skill: hero.jobBase.skill || null,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    atk: stats.atk,
+    def: stats.def,
+    heal: stats.heal,
+    crit: stats.crit,
+    dodge: stats.dodge,
+    critDmg: stats.critDmg,
+    hit: stats.hit,
+    raceBonus: { ...stats.raceBonus },
+    power: combatPower(hero),
+    dead: false,
+    lastDamage: 0,
+    skillCooldown: 0,
+    shieldTurns: 0
+  };
+}
+
+function unitVisualKey(unit, isEnemy) {
+  return isEnemy ? `e-${unit.eid}` : `d-${unit.uid}`;
+}
+
+function ensureVisualFields(unit, side) {
+  if (!unit.visual) unit.visual = {};
+  const v = unit.visual;
+  Object.assign(v, {
+    side,
+    facing: side === 'def' ? 'right' : 'left',
+    state: v.state || 'idle',
+    frame: v.frame || 0,
+    attackAt: v.attackAt || 0,
+    hitAt: v.hitAt || 0,
+    walkAt: v.walkAt || 0,
+    deadAt: v.deadAt || 0,
+    castAt: v.castAt || 0,
+    kbx: v.kbx || 0,
+    attackPhase: v.attackPhase || ''
+  });
+  return v;
+}
+
+function ensureUnitVisual(unit, side, index, total) {
+  const lane = total <= 1 ? 0 : index - (total - 1) / 2;
+  const homeX = side === 'def' ? 22 : 78;
+  const homeY = 50 + lane * 14;
+  const v = ensureVisualFields(unit, side);
+  if (typeof v.x !== 'number' || typeof v.y !== 'number') {
+    v.x = v.tx = homeX;
+    v.y = v.ty = homeY;
+  }
+  return v;
+}
+
+function markAttackVisual(unit, side) {
+  const v = ensureVisualFields(unit, side);
+  v.attackAt = performance.now();
+}
+
+function markHitVisual(unit, targetSide) {
+  const v = ensureVisualFields(unit, targetSide);
+  v.hitAt = performance.now();
+  v.kbx = targetSide === 'def' ? -1.8 : 1.8;
+}
+
+function markCastVisual(unit) {
+  const v = ensureVisualFields(unit, 'def');
+  v.castAt = performance.now();
+}
+
+function worldSpriteFrame(state, now, visual) {
+  if (state === 'dead') return 0;
+  if (state === 'walk') return Math.floor((now - visual.walkAt) / 130) % 4;
+  if (state === 'attack') return Math.floor((now - visual.attackAt) / 150) % 3;
+  if (state === 'cast') return Math.floor((now - visual.castAt) / 170) % 2;
+  if (state === 'hit') return 1;
+  return Math.floor(now / 700) % 2;
+}
+
+let worldVisualRaf = 0;
+
+function updateWorldVisuals() {
+  const box = document.getElementById('worldUnits');
+  if (!box || state.page !== 'world') return;
+  const w = state.world;
+  if (!w) return;
+
+  const defenderList = w.defenders || [];
+  const enemyList = w.enemies || [];
+  const units = [
+    ...defenderList.map(u => ({ u, side: 'def' })),
+    ...enemyList.map(u => ({ u, side: 'enemy' }))
+  ];
+  const now = performance.now();
+
+  units.forEach((entry, index) => {
+    const { u, side } = entry;
+    const v = ensureUnitVisual(u, side, index, units.length);
+    const deadUnit = Boolean(u.dead) || u.hp <= 0;
+    if (deadUnit) {
+      v.state = 'dead';
+      v.deadAt = v.deadAt || now;
+      v.kbx = 0;
+      v.attackPhase = '';
+      v.x += (v.tx - v.x) * 0.06;
+      v.y += (v.ty - v.y) * 0.06;
+    } else if (w.mode === 'combat') {
+      const approaching = Boolean(w.approaching);
+      const attackRecent = now - v.attackAt < 450;
+      const hitRecent = now - v.hitAt < 260;
+      const castRecent = now - v.castAt < 520;
+      v.state = approaching ? 'walk' : attackRecent ? 'attack' : hitRecent ? 'hit' : castRecent ? 'cast' : 'idle';
+      v.attackPhase = attackRecent ? (now - v.attackAt < 150 ? 'windup' : now - v.attackAt < 300 ? 'strike' : 'recover') : '';
+      v.kbx = (v.kbx || 0) * 0.84;
+      if (Math.abs(v.kbx) < 0.06) v.kbx = 0;
+      if (approaching) {
+        v.walkAt = v.walkAt || now;
+        v.x += Math.max(-1.6, Math.min(1.6, v.tx - v.x));
+        v.y += Math.max(-1.1, Math.min(1.1, v.ty - v.y));
+      } else {
+        v.x += (v.tx - v.x) * 0.08;
+        v.y += (v.ty - v.y) * 0.08;
+      }
+      if (side === 'def') v.x = Math.min(v.x, 47);
+      else v.x = Math.max(v.x, 53);
+    } else {
+      v.state = 'idle';
+      const lane = units.length <= 1 ? 0 : index - (units.length - 1) / 2;
+      v.tx = side === 'def' ? 22 : 78;
+      v.ty = 50 + lane * 14;
+      v.x += (v.tx - v.x) * 0.12;
+      v.y += (v.ty - v.y) * 0.12;
+    }
+    v.x = Math.max(10, Math.min(90, v.x));
+    v.y = Math.max(28, Math.min(72, v.y));
+    v.frame = worldSpriteFrame(v.state, now, v);
+  });
+
+  for (let i = 0; i < units.length; i += 1) {
+    for (let j = i + 1; j < units.length; j += 1) {
+      const a = units[i].u.visual;
+      const b = units[j].u.visual;
+      if (!a || !b || a.side !== b.side || a.state === 'dead' || b.state === 'dead') continue;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 15) {
+        const push = (15 - Math.abs(dy)) / 2;
+        const dir = dy >= 0 ? 1 : -1;
+        a.y += dir * push;
+        b.y -= dir * push;
+        const xDir = dx >= 0 ? 1 : -1;
+        a.x += xDir * 0.8;
+        b.x -= xDir * 0.8;
+      }
+    }
+  }
+
+  units.forEach(entry => {
+    const { u, side } = entry;
+    const v = u.visual;
+    const el = box.querySelector(`[data-unit-key="${CSS.escape(unitVisualKey(u, side === 'enemy'))}"]`);
+    if (!el) return;
+    el.style.left = `${v.x + (v.kbx || 0)}%`;
+    el.style.top = `${v.y}%`;
+    el.dataset.spriteState = v.state;
+    el.dataset.facing = v.facing || (side === 'enemy' ? 'left' : 'right');
+    el.dataset.attackPhase = v.attackPhase || '';
+    el.dataset.frame = String(v.frame);
+  });
+}
+
+function startWorldVisualLoop() {
+  if (worldVisualRaf) return;
+  const loop = () => {
+    updateWorldVisuals();
+    worldVisualRaf = requestAnimationFrame(loop);
+  };
+  worldVisualRaf = requestAnimationFrame(loop);
+}
+
+function resourceCap() {
+  return 120 + (state.facilities.warehouse.plot ? state.facilities.warehouse.level * 80 : 0);
+}
+function homeBuildingState(id) { return state.buildings[id] || state.defense[id] || state.facilities[id] || null; }
+function buildingAtPlot(plot, excludeId) {
+  return HOME_BUILDING_DEFS.find(def => def.id !== excludeId && homeBuildingState(def.id)?.plot === plot);
+}
+function setHomePlot(id, plot) {
+  const current = homeBuildingState(id);
+  if (!current) return false;
+  const isNew = !current.plot;
+  if (isNew && !payCost(PLOT_BUILD_COSTS[id] || {})) return false;
+  const occupant = buildingAtPlot(plot, id);
+  if (occupant) homeBuildingState(occupant.id).plot = null;
+  current.plot = plot;
+  return true;
+}
+function plotLabel(plotId) { return `空地 ${PLOT_IDS.indexOf(plotId) + 1}`; }
+
+function isUnlocked(key) {
+  if (key === 'trap') return state.stats.wins >= 1;
+  if (key === 'holo-craft') return state.stats.wins >= 5;
+  return true;
+}
+
+function clampResources() {
+  const cap = resourceCap();
+  Object.keys(state.resources).forEach(k => {
+    if (k === 'coin') return;
+    state.resources[k] = Math.min(cap, Math.max(0, Math.floor(state.resources[k] || 0)));
+  });
+}
+
+function productionTick() {
+  const reward = {
+    source: 'production',
+    win: true,
+    day: state.day,
+    title: '本次生產收穫',
+    resources: {},
+    equipment: [],
+    cards: [],
+    crystals: [],
+    bonuses: [],
+    expGain: 0,
+    members: [],
+    detail: '目前營運週期：已配置建築生產資源，指派角色獲得少量 EXP。'
+  };
+  Object.entries(state.buildings).forEach(([buildingId, building]) => {
+    const def = BUILDINGS[buildingId];
+    const hero = heroById(building.worker);
+    if (!building.plot || !hero || hero.assignment !== buildingId) return;
+    const before = { level: hero.level, exp: hero.exp, threshold: hero.level * 20 };
+    const prod = productionOf(hero, def.resource);
+    const amount = prod > 0 ? Math.max(1, Math.round((def.base + building.level) * 0.35 + prod * (1 + building.level * 0.12))) : Math.max(1, Math.round(def.base * 0.15));
+    state.resources[def.resource] = (state.resources[def.resource] || 0) + amount;
+    reward.resources[def.resource] = (reward.resources[def.resource] || 0) + amount;
+    gainExp(hero, 1);
+    reward.expGain += 1;
+    reward.members.push({
+      name: hero.name,
+      level: hero.level,
+      beforeLevel: before.level,
+      exp: hero.exp,
+      expGain: 1,
+      threshold: hero.level * 20,
+      leveledUp: hero.level > before.level
+    });
+  });
+  if (reward.members.length) state.homeReward = reward;
+}
+
+function staminaReminderEnabled() {
+  return state.settings.staminaReminder && !state.staminaReminderSnoozed;
+}
+
+function enterSiegeStandby(openPrompt = true) {
+  if (state.siegeStandby || state.phase !== 'day' || state.world.mode !== 'idle') return;
+  state.siegeStandby = true;
+  state.prepareLeft = SIEGE_PREPARE_SECONDS;
+  addLog('偵測到怪物接近，進入攻城準備階段：可先指派守城角色、檢查裝備與站位。');
+  if (openPrompt) openSiegeWarning();
+}
+
+function openSiegeWarning() {
+  const defenseList = defenders();
+  const enemyCount = Math.min(3 + state.day, 10);
+  const reminder = state.settings.staminaReminder && !state.staminaReminderSnoozed ? '之後體力不足仍會提醒' : '下次體力不足不會彈窗提醒';
+  const autoNote = defensePower() <= 0 ? '尚未配置守城戰力，準備時間會先等待；配置防守後才會自動入夜。' : '準備時間結束後自動開戰。';
+  openModal(`<h2>⚠ 體力不足，怪物即將攻城</h2><div class="stat-line">目前守城角色：<strong>${defenseList.length}</strong>｜防守戰力：<strong>${defensePower()}</strong></div><p class="muted">第 ${state.day} 晚約有 ${enemyCount} 隻怪物來犯。準備時間剩 <strong>${state.prepareLeft}</strong> 秒；你可以先關閉視窗布置。${autoNote}</p><p class="muted">提醒偏好：${reminder}</p><div class="unit-actions"><button data-action="start-night" ${defensePower() <= 0 ? 'disabled' : ''}>立即守城</button><button data-action="extend-siege">延長 10 秒</button><button data-action="remind-always">之後都提醒</button><button data-action="remind-snooze-next">下次不用提醒</button><button data-close>繼續準備</button></div>`);
+}
+
+function standbyTick() {
+  state.prepareLeft -= 1;
+  if (state.prepareLeft <= 0 && defensePower() <= 0) {
+    state.prepareLeft = 10;
+    addLog('尚未配置守城戰力：請先指派同伴防守，或放置箭塔；準備階段會先等待，不會自動失守。');
+  } else if (state.prepareLeft <= 0) {
+    state.siegeStandby = false;
+    state.prepareLeft = 0;
+    startNight();
+  }
+}
+
+function startNight() {
+  state.siegeStandby = false;
+  state.prepareLeft = 0;
+  const wave = state.day;
+  const count = Math.min(3 + wave, 10);
+  const hpScale = 1 + wave * 0.22;
+  const combatScale = 1 + wave * 0.16;
+  const available = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
+  const siegeBossPool = ['siege-rhino', 'siege-octopus', 'boss'].map(id => MONSTERS.find(m => m.id === id));
+  const units = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const isBoss = wave % 5 === 0 && i === 0;
+    const template = isBoss ? siegeBossPool[Math.floor((wave - 1) / 5) % siegeBossPool.length] : available[Math.floor(Math.random() * available.length)];
+    units.push({
+      id: template.id,
+      name: template.name,
+      icon: template.icon,
+      race: template.race,
+      weakness: [...template.weakness],
+      hp: Math.round(template.hp * 1.85 * hpScale),
+      maxHp: Math.round(template.hp * 1.85 * hpScale),
+      atk: Math.round(template.atk * combatScale),
+      power: Math.round(template.power * combatScale),
+      dodge: template.dodge ?? 5,
+      crit: template.crit ?? 5,
+      critDmg: template.critDmg ?? 150,
+      hit: template.hit ?? 100,
+      boss: isBoss,
+      lastDamage: 0
+    });
+  }
+
+  const trapDamage = state.facilities.trap.plot ? state.facilities.trap.level * 8 : 0;
+  if (trapDamage > 0) {
+    units.forEach(u => {
+      u.hp = Math.max(0, u.hp - trapDamage);
+      u.lastDamage = trapDamage;
+    });
+    addLog(`守備陷阱啟動，對所有怪物造成 ${trapDamage} 點開場傷害。`);
+  }
+
+  state.enemy = {
+    count,
+    wave,
+    units,
+    hp: units.reduce((sum, u) => sum + u.hp, 0),
+    maxHp: units.reduce((sum, u) => sum + u.maxHp, 0),
+    power: units.reduce((sum, u) => sum + u.power, 0),
+    attack: units.reduce((sum, u) => sum + u.atk, 0),
+    lastDamage: 0,
+    lastWallDamage: 0
+  };
+  state.battle = { defenders: [] };
+  state.phase = 'night';
+  state.timeLeft = 18;
+  addLog(`第 ${wave} 晚：${count} 隻怪物接近家園！`);
+}
+
+function spawnNightReinforcement() {
+  if (!state.enemy) return;
+  const wave = state.day;
+  const available = MONSTERS.filter(m => !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
+  const count = Math.min(2 + Math.floor(wave / 3), available.length);
+  const scale = 1 + wave * 0.12;
+  const units = state.enemy.units.filter(u => u.hp > 0);
+  for (let i = 0; i < count; i += 1) {
+    const template = available[Math.floor(Math.random() * available.length)];
+    const hp = Math.round(template.hp * 1.25 * scale);
+    units.push({
+      id: template.id,
+      name: template.name,
+      icon: template.icon,
+      race: template.race,
+      weakness: [...template.weakness],
+      hp,
+      maxHp: hp,
+      atk: Math.round(template.atk * scale),
+      power: Math.round(template.power * scale),
+      dodge: template.dodge ?? 5,
+      crit: template.crit ?? 5,
+      critDmg: template.critDmg ?? 150,
+      hit: template.hit ?? 100,
+      lastDamage: 0
+    });
+  }
+  state.enemy.units = units;
+  state.enemy.count = units.length;
+  state.enemy.hp = units.reduce((sum, u) => sum + u.hp, 0);
+  state.enemy.maxHp = units.reduce((sum, u) => sum + u.maxHp, 0);
+  state.enemy.power = units.reduce((sum, u) => sum + u.power, 0);
+  state.enemy.attack = units.reduce((sum, u) => sum + u.atk, 0);
+  state.enemy.lastDamage = 0;
+  addLog('城門外又湧出一批怪物，守城繼續！');
+}
+
+function setupDefenders() {
+  state.battle.defenders = defenders().map(snapshotDefender);
+  state.battle.defenders.forEach(defender => {
+    const passive = jobPassive(defender.job);
+    defender.shieldTurns = passive.shieldTurns || 0;
+  });
+}
+
+function battleTick() {
+  if (!state.enemy) return;
+  if (!state.battle || !state.battle.defenders.length) setupDefenders();
+  state.battle.round = (state.battle.round || 0) + 1;
+
+  const defenders = state.battle.defenders;
+  const aliveDefenders = defenders.filter(d => !d.dead);
+  const aliveEnemies = state.enemy.units.filter(u => u.hp > 0);
+  defenders.forEach(defender => { if (defender.shieldTurns > 0) defender.shieldTurns -= 1; });
+
+  aliveDefenders.forEach(defender => {
+    if (defender.job === 'priest' || defender.job === 'smith') {
+      const wounded = aliveDefenders.filter(d => !d.dead).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (wounded) {
+        const passive = jobPassive(defender.job);
+        const healBonus = (defender.position === 'back' ? 1.1 : 1) * passive.healMult;
+        const healBase = defender.job === 'priest' ? defender.atk * 0.8 + 8 : defender.heal * 1.5 + 4;
+        const heal = Math.max(4, Math.round(healBase * healBonus));
+        wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+        wounded.lastDamage = 0;
+        defender.lastHeal = heal;
+        defender.lastDamage = 0;
+      }
+      return;
+    }
+
+    if (defender.job === 'mage') {
+      const mageBonus = defender.position === 'back' ? 1.1 : 1;
+      const magePassive = jobPassive(defender.job);
+      aliveEnemies.forEach(enemy => {
+        if (enemy.hp <= 0) return;
+        enemy.lastMiss = false;
+        if (!attackHits(defender, enemy)) { enemy.lastDamage = 0; enemy.lastMiss = true; enemy.lastWeak = false; return; }
+        const exploited = exploitsWeakness(defender, enemy);
+        const weakness = exploited ? magePassive.weaknessMult : 1;
+        const raceMult = raceDamageMult(defender, enemy);
+        const isCrit = criticalStrike(defender);
+        const damage = Math.max(1, Math.round(defender.atk * 0.42 * weakness * raceMult * mageBonus * (isCrit ? critMultiplier(defender) : 1)));
+        enemy.hp -= damage;
+        enemy.lastDamage = damage;
+        enemy.lastCrit = isCrit;
+        enemy.lastWeak = exploited;
+        defender.lastAttack = (defender.lastAttack || 0) + damage;
+        defender.lastAttackCrit = isCrit;
+        defender.lastDamage = 0;
+        defender.lastCrit = false;
+      });
+      return;
+    }
+
+    const target = aliveEnemies.sort((a, b) => a.hp - b.hp)[0];
+    if (!target) return;
+    target.lastMiss = false;
+    if (!attackHits(defender, target)) { target.lastDamage = 0; target.lastMiss = true; target.lastWeak = false; defender.lastDamage = 0; defender.lastAttack = 0; return; }
+    const passive = jobPassive(defender.job);
+    const exploited = exploitsWeakness(defender, target);
+    const weakness = exploited ? passive.weaknessMult : 1;
+    const raceMult = raceDamageMult(defender, target);
+    const isCrit = criticalStrike(defender);
+    const towerBonus = defender.position === 'tower' ? 1 + state.defense.tower.level * 0.05 : 1;
+    const damage = Math.max(2, Math.round((defender.atk * 0.9 + Math.random() * 4 - target.power * 0.08) * weakness * raceMult * (isCrit ? critMultiplier(defender) : 1) * towerBonus));
+    target.hp -= damage;
+    target.lastDamage = damage;
+    target.lastCrit = isCrit;
+    target.lastWeak = exploited;
+    defender.lastAttack = damage;
+    defender.lastAttackCrit = isCrit;
+    defender.lastDamage = 0;
+    defender.lastCrit = false;
+    defender.attackAt = performance.now();
+    target.hitAt = performance.now();
+  });
+
+  aliveEnemies.forEach(enemy => {
+    if (enemy.hp <= 0) return;
+    const target = state.battle.defenders
+      .filter(d => !d.dead)
+      .sort((a, b) => POSITIONS[a.position].order - POSITIONS[b.position].order || a.hp - b.hp)[0];
+    if (target) {
+      target.lastMiss = false;
+      if (!attackHits(enemy, target)) { target.lastDamage = 0; target.lastMiss = true; enemy.lastAttack = 0; return; }
+      const isCrit = criticalStrike(enemy);
+      let damage = Math.max(1, Math.round((enemy.atk - target.def * 0.5) * (isCrit ? critMultiplier(enemy) : 1)));
+      if (target.shieldTurns > 0) damage = Math.max(1, Math.round(damage * 0.65));
+      else if (target.job === 'knight') damage = Math.max(1, Math.round(damage * 0.7));
+      if (target.position === 'front') damage = Math.max(1, Math.round(damage * 0.9));
+      target.hp -= damage;
+      target.lastDamage = damage;
+      target.lastCrit = isCrit;
+      enemy.lastAttack = damage;
+      enemy.lastAttackCrit = isCrit;
+      if (target.hp <= 0) {
+        target.hp = 0;
+        target.dead = true;
+      }
+    } else {
+      const wallDamage = Math.max(1, Math.round(enemy.atk - defensePower() * 0.04));
+      state.defense.wall.hp -= wallDamage;
+      state.enemy.lastWallDamage = wallDamage;
+      if (state.defense.wall.hp < 0) state.defense.wall.hp = 0;
+    }
+  });
+
+  state.enemy.hp = state.enemy.units.filter(u => u.hp > 0).reduce((sum, u) => sum + u.hp, 0);
+  state.enemy.power = state.enemy.units.filter(u => u.hp > 0).reduce((sum, u) => sum + u.power, 0);
+  state.enemy.lastDamage = aliveDefenders.reduce((sum, d) => sum + (d.lastDamage || 0), 0);
+
+  if (state.enemy.hp <= 0) {
+    if (state.battle.round < NIGHT_MIN_ROUNDS) spawnNightReinforcement();
+    else return settleNight(true);
+  }
+  if (state.defense.wall.hp <= 0) {
+    if (state.battle.round < NIGHT_MIN_ROUNDS) {
+      state.defense.wall.hp = 1;
+      if (!state.battle.wallHolding) {
+        state.battle.wallHolding = true;
+        addLog('城牆已瀕臨崩潰，但防守仍會撐過最少守城回合，不會立刻結算入夜。');
+      }
+    } else {
+      return settleNight(false);
+    }
+  }
+}
+
+function rollLootQuality(wave, isBoss) {
+  if (isBoss) return 'holo';
+  const pool = ['common', 'common'];
+  if (wave >= 2) pool.push('rare', 'rare');
+  if (wave >= 4) pool.push('holo');
+  if (wave >= 6) pool.push('rare', 'holo');
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function dropLoot(wave, isBoss, reward = null) {
+  const equipChance = isBoss ? 1 : Math.min(0.35 + wave * 0.02, 0.55);
+  if (Math.random() < equipChance) {
+    const template = EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+    const eq = makeEquipment(template.id);
+    eq.quality = rollLootQuality(wave, isBoss);
+    state.equipment.push(eq);
+    reward?.equipment.push(`${eq.name}（${EQUIP_QUALITY[eq.quality].name}${isBoss ? '・首領' : ''}）`);
+    addLog(`戰利品：${isBoss ? 'Boss 保底' : '夜戰'}裝備「${eq.name}」（${EQUIP_QUALITY[eq.quality].name}）。`);
+  }
+
+  const cardChance = isBoss ? 1 : Math.min(0.3 + wave * 0.015, 0.45);
+  if (Math.random() < cardChance) {
+    const t = SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+    const level = isBoss || (wave >= 3 && Math.random() < 0.3) ? 2 : 1;
+    state.socketCards.push({ ...t, uid: state.uid++, level, boundEquip: null });
+    reward?.cards.push(`${t.name} Lv.${level}${isBoss ? '（首領）' : ''}`);
+    addLog(`戰利品：${isBoss ? 'Boss 保底' : '夜戰'}鑲嵌卡「${t.name}」Lv.${level}。`);
+  }
+
+  if (isBoss) {
+    state.resources.essence += 2;
+    state.resources.scrap += 4;
+    state.resources.shard += 3;
+    if (reward) {
+      reward.resources.essence = (reward.resources.essence || 0) + 2;
+      reward.resources.scrap = (reward.resources.scrap || 0) + 4;
+      reward.resources.shard = (reward.resources.shard || 0) + 3;
+      reward.bonuses.push('首領高階材料：結晶 2、裝備碎片 4、卡片碎片 3');
+    }
+    addLog('守城首領已被擊退，額外獲得高階材料。');
+  }
+}
+
+function clearBattleFeedback() {
+  [...(state.battle?.defenders || []), ...(state.world?.defenders || []), ...(state.world?.enemies || [])].forEach(d => {
+    d.lastDamage = 0;
+    d.lastCrit = false;
+    d.lastMiss = false;
+    d.lastWeak = false;
+    d.lastHeal = 0;
+    d.lastAttack = 0;
+    d.lastAttackCrit = false;
+  });
+}
+
+function settleNight(win) {
+  const wave = state.day;
+  const isBoss = wave % 5 === 0;
+  const beforeMembers = defenders().map(h => ({ uid: h.uid, name: h.name, level: h.level, exp: h.exp, threshold: h.level * 20 }));
+  const reward = {
+    source: 'defense',
+    win,
+    day: state.day,
+    title: win ? '守城成功獎勵' : '守城撤退紀錄',
+    resources: {},
+    equipment: [],
+    cards: [],
+    crystals: [],
+    bonuses: [],
+    expGain: 0,
+    members: [],
+    injured: 0,
+    detail: win ? '本次守城成功的補給、掉落與防守成員 EXP。' : '防守失敗：倉庫資源減少兩成，受傷角色已撤退休養，本次未獲守城 EXP 與戰利品。'
+  };
+  if (win) {
+    const awardResource = (key, amount) => {
+      state.resources[key] = (state.resources[key] || 0) + amount;
+      reward.resources[key] = (reward.resources[key] || 0) + amount;
+    };
+    awardResource('food', 10 + wave * 2);
+    awardResource('wood', 8 + wave * 2);
+    awardResource('stone', 8 + wave * 2);
+    awardResource('iron', 3 + wave);
+    awardResource('leather', 2 + Math.floor(wave / 2));
+    awardResource('dust', 1 + Math.floor(wave / 2));
+    awardResource('shard', 1);
+    awardResource('scrap', 2);
+    awardResource('coin', 15 + wave * 3);
+    state.defense.wall.hp = state.defense.wall.maxHp;
+    if (wave % 3 === 1) {
+      awardResource('essence', 1);
+      reward.bonuses.push('週期結晶獎勵：結晶 1');
+    }
+    state.stats.wins += 1;
+    dropLoot(wave, isBoss, reward);
+    defenders().forEach(h => gainExp(h, 6));
+    reward.expGain = 6;
+    reward.members = defenders().map(h => {
+      const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: h.level * 20 };
+      return {
+        name: h.name,
+        level: h.level,
+        beforeLevel: before.level,
+        exp: h.exp,
+        expGain: 6,
+        threshold: h.level * 20,
+        leveledUp: h.level > before.level
+      };
+    });
+    reward.bonuses.push(isBoss ? '守城首領討伐成功' : '夜戰防守補給');
+    state.homeReward = reward;
+    addLog(`防守成功！來犯怪物已被擊退，獲得補給與材料。`);
+  } else {
+    const injured = new Set(beforeMembers.map(m => m.uid));
+    (state.battle?.defenders || []).filter(d => d.dead).forEach(d => injured.add(d.uid));
+    Object.keys(state.resources).forEach(k => { state.resources[k] = Math.max(0, Math.floor(state.resources[k] * 0.8)); });
+    state.defense.wall.hp = Math.round(state.defense.wall.maxHp * 0.35);
+    defenders().forEach(h => { h.injured = true; h.assignment = 'idle'; });
+    (state.battle?.defenders || []).filter(d => d.dead).forEach(d => {
+      const hero = heroById(d.uid);
+      if (hero) { hero.injured = true; hero.assignment = 'idle'; }
+    });
+    reward.injured = injured.size;
+    state.homeReward = reward;
+    addLog(`防守失敗！倉庫損失兩成資源，受傷角色需要食物治療。`);
+  }
+  state.enemy = null;
+  clearBattleFeedback();
+  state.phase = 'night';
+  state.postNight = true;
+  state.siegeStandby = false;
+  state.prepareLeft = 0;
+}
+
+function finalizeMorning() {
+  if (!state.postNight) return;
+  state.postNight = false;
+  state.phase = 'day';
+  state.day += 1;
+  state.timeLeft = 45;
+  state.stamina = 100;
+  state.staminaReminderSnoozed = false;
+  afterChange();
+}
+
+function startWorldSkirmish(autoEngage = true, isBoss = false) {
+  const w = state.world;
+  if (state.phase !== 'day') { addLog('夜晚怪物攻城時，無法派出大世界遠征。'); render(); return; }
+  const squad = worldDefenders();
+  if (!squad.length) { addLog('先從角色清單指派一名角色到大世界探索。'); render(); return; }
+  if (isBoss && !defenders().length) { addLog('挑戰區域首領前，先派一名角色駐守家園；首領會考驗守城與遠征雙線培養。'); render(); return; }
+  if (w.mode === 'combat') { addLog('大世界遭遇戰進行中。'); render(); return; }
+  if (w.mode === 'roam') { addLog('野外怪物已出現，點選怪物開始戰鬥。'); render(); return; }
+  if (w.cooldown > 0) { addLog(`遠征小隊尚未回營，冷卻 ${w.cooldown} 秒。`); render(); return; }
+  if (!spendStamina(isBoss ? 25 : 15, isBoss ? '首領挑戰' : '野外探索')) return;
+
+  const zone = currentZone();
+  const scale = Math.max(0.7, 0.8 + zone.minLevel * 0.035 + state.day * 0.02);
+  const zoneNormalPool = ZONE_NORMAL_POOL[zone.id] || [];
+  const preferred = MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss' && (zoneNormalPool.includes(m.id) || (!zoneNormalPool.length && zone.enemyRaces.includes(m.race))));
+  const available = preferred.length ? preferred : MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss');
+  const count = isBoss ? 2 : Math.min(2 + Math.floor(zone.minLevel / 10), 5);
+  const enemies = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const template = available[Math.floor(Math.random() * available.length)];
+    const elite = !isBoss && Math.random() < 0.25;
+    const monsterLevel = zone.minLevel + Math.floor(Math.random() * Math.max(1, zone.maxLevel - zone.minLevel + 1));
+    const levelScale = scale * (1 + (monsterLevel - zone.minLevel) * 0.03);
+    const eliteHpScale = levelScale * (elite ? 1.28 : 1);
+    const eliteAtkScale = levelScale * (elite ? 1.12 : 1);
+    const elitePowerScale = levelScale * (elite ? 1.25 : 1);
+    enemies.push({
+      id: template.id,
+      name: elite ? `◆ ${template.name}` : template.name,
+      icon: template.icon,
+      race: template.race,
+      level: monsterLevel,
+      weakness: [...template.weakness],
+      hp: Math.round(template.hp * eliteHpScale),
+      maxHp: Math.round(template.hp * eliteHpScale),
+      atk: Math.round(template.atk * eliteAtkScale),
+      power: Math.round(template.power * elitePowerScale),
+      dodge: Math.min(18, (template.dodge ?? 5) + (elite ? 3 : 0)),
+      crit: Math.min(25, (template.crit ?? 5) + (elite ? 3 : 0)),
+      critDmg: template.critDmg ?? 150,
+      hit: template.hit ?? 100,
+      elite,
+      lastDamage: 0,
+      eid: state.uid++
+    });
+  }
+
+  if (!isBoss && zone.elite) {
+    const eliteProfile = BOSS_PROFILES[zone.elite.profile]?.world;
+    const miniScale = Math.max(1.1, 1 + zone.minLevel * 0.035 + state.day * 0.02);
+    enemies.push({
+      id: 'zone-elite',
+      name: `◆ ${zone.elite.name}`,
+      icon: zone.elite.icon,
+      race: zone.elite.race,
+      level: zone.bossLevel - 1,
+      weakness: [...zone.elite.weakness],
+      hp: Math.round((eliteProfile?.hp ?? 180) * miniScale),
+      maxHp: Math.round((eliteProfile?.hp ?? 180) * miniScale),
+      atk: Math.round((eliteProfile?.atk ?? 14) * miniScale),
+      power: Math.round((eliteProfile?.power ?? 38) * miniScale),
+      dodge: eliteProfile?.dodge ?? 6,
+      crit: eliteProfile?.crit ?? 8,
+      critDmg: eliteProfile?.critDmg ?? 155,
+      hit: 100,
+      elite: true,
+      miniBoss: true,
+      trait: zone.elite.trait || '',
+      lastDamage: 0,
+      eid: state.uid++
+    });
+  }
+
+  if (isBoss) {
+    const apocalypse = zone.boss.tier === 'apocalypse';
+    const bossScale = apocalypse
+      ? Math.max(1.35, 1.35 + zone.minLevel * 0.045 + state.day * 0.025)
+      : Math.max(1.25, 1 + zone.minLevel * 0.05 + state.day * 0.03);
+    const bossProfile = zone.boss.profile ? BOSS_PROFILES[zone.boss.profile]?.world : null;
+    enemies.unshift({
+      id: 'zone-boss',
+      name: zone.boss.name,
+      icon: zone.boss.icon,
+      race: zone.boss.race,
+      level: zone.bossLevel,
+      weakness: [...zone.boss.weakness],
+      hp: Math.round((bossProfile?.hp ?? 320) * bossScale),
+      maxHp: Math.round((bossProfile?.hp ?? 320) * bossScale),
+      atk: Math.round((bossProfile?.atk ?? 16) * bossScale),
+      power: Math.round((bossProfile?.power ?? 48) * bossScale),
+      dodge: bossProfile?.dodge ?? 8,
+      crit: bossProfile?.crit ?? 12,
+      critDmg: bossProfile?.critDmg ?? 160,
+      hit: 100,
+      boss: true,
+      apocalypse,
+      trait: zone.boss.trait || '',
+      lastDamage: 0,
+      eid: state.uid++
+    });
+  }
+
+  const homeSupport = isBoss ? Math.min(0.35, defensePower() / 600) : 0;
+  w.homeSupport = homeSupport;
+  w.enemies = enemies;
+  w.defenders = squad.map(hero => {
+    const snap = snapshotDefender(hero);
+    snap.hp = Math.round(snap.hp * (1 + homeSupport));
+    snap.maxHp = snap.hp;
+    snap.atk = Math.round(snap.atk * (1 + homeSupport));
+    snap.def = Math.round(snap.def * (1 + homeSupport));
+    snap.heal = Math.round(snap.heal * (1 + homeSupport));
+    snap.shieldTurns = jobPassive(snap.job).shieldTurns || 0;
+    return snap;
+  });
+  w.defenders.forEach((defender, index) => ensureUnitVisual(defender, 'def', index, w.defenders.length));
+  enemies.forEach((monster, index) => ensureUnitVisual(monster, 'enemy', index, enemies.length));
+  w.mode = 'roam';
+  w.active = false;
+  w.targetEid = null;
+  w.isBoss = isBoss;
+  w.zoneId = zone.id;
+  w.zone = zone.name;
+  w.zoneLevel = zone.level;
+  w.zoneDesc = zone.desc;
+  w.power = worldPower();
+  w.enemyPower = enemies.reduce((sum, u) => sum + u.power, 0);
+  w.lastDamage = 0;
+  w.lastDefenderDamage = 0;
+  w.report = isBoss
+    ? `已遭遇${zone.boss.name}（Lv.${zone.bossLevel}）與隨從；家園防守支援 +${Math.round(homeSupport * 100)}%，點選首領或隨從開始戰鬥。`
+    : `已在${zone.name}（${zone.level}）遭遇 ${enemies.length} 隻${zone.enemyRaces.join('／')}怪物，點選怪物開始戰鬥。`;
+  addLog(isBoss ? `區域首領戰：${zone.name} ${zone.boss.name}（Lv.${zone.bossLevel}）。` : `大世界探索：${zone.name}（${zone.level}），${enemies.length} 隻${zone.enemyRaces.join('／')}怪物等待點選。`);
+  afterChange();
+  if (autoEngage && enemies.length) beginWorldCombat(enemies[0].eid);
+}
+
+function castWorldSkill(heroId) {
+  const w = state.world;
+  if (w.mode !== 'combat') { addLog('要先點選怪物進入戰鬥才能施放技能。'); return afterChange(); }
+  const hero = heroById(Number(heroId));
+  const defender = w.defenders.find(d => d.uid === Number(heroId));
+  if (!hero || !defender || defender.dead || defender.skillCooldown > 0) return afterChange();
+
+  const enemies = w.enemies.filter(e => e.hp > 0);
+  const alive = w.defenders.filter(d => !d.dead);
+  const skillName = defender.skill?.name || '職業技能';
+  const passive = jobPassive(defender.job);
+  markCastVisual(defender);
+  if (!enemies.length) return afterChange();
+
+  if (defender.job === 'knight') {
+    defender.shieldTurns = 2;
+    addLog(`${hero.name}展開${skillName}，短時間受到傷害降低。`);
+  } else if (defender.job === 'priest' || defender.job === 'smith') {
+    const wounded = alive.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (wounded) {
+      const heal = Math.max(6, Math.round((defender.heal || defender.atk * 0.6 + 6) * 1.4 * passive.healMult));
+      wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+      wounded.lastDamage = 0;
+      addLog(`${hero.name}使用${skillName}，治療 ${wounded.name} ${heal} 點。`);
+    }
+  } else if (defender.job === 'mage') {
+    enemies.forEach(enemy => {
+      const exploited = exploitsWeakness(defender, enemy);
+      const weakness = exploited ? passive.weaknessMult : 1;
+      const raceMult = raceDamageMult(defender, enemy);
+      const isCrit = criticalStrike(defender);
+      const damage = Math.max(2, Math.round(defender.atk * 0.75 * weakness * raceMult * (isCrit ? critMultiplier(defender) : 1)));
+      enemy.hp -= damage;
+      enemy.lastDamage = damage;
+      enemy.lastCrit = isCrit;
+      enemy.lastWeak = exploited;
+      defender.lastAttack = (defender.lastAttack || 0) + damage;
+      defender.lastAttackCrit = isCrit;
+      defender.lastDamage = 0;
+      defender.lastCrit = false;
+      markHitVisual(enemy, 'enemy');
+    });
+    addLog(`${hero.name}施放${skillName}，攻擊所有野外怪物。`);
+  } else {
+    const target = defender.job === 'archer' ? enemies.sort((a, b) => a.hp - b.hp)[0] : (targetEnemy() || enemies[0]);
+    const exploited = exploitsWeakness(defender, target);
+    const weakness = exploited ? passive.weaknessMult : 1;
+    const raceMult = raceDamageMult(defender, target);
+    const rogueProc = defender.job === 'rogue' ? Math.random() < 0.35 : true;
+    const mult = defender.job === 'rogue' ? (rogueProc ? 1.8 : 1.2) : 1.8;
+    const isCrit = criticalStrike(defender);
+    const damage = Math.max(3, Math.round(defender.atk * mult * weakness * raceMult * (isCrit ? critMultiplier(defender) : 1)));
+    target.hp -= damage;
+    target.lastDamage = damage;
+    target.lastCrit = isCrit;
+    target.lastWeak = exploited;
+    defender.lastAttack = damage;
+    defender.lastAttackCrit = isCrit;
+    defender.lastDamage = 0;
+    defender.lastCrit = false;
+    markAttackVisual(defender, 'def');
+    markHitVisual(target, 'enemy');
+    addLog(`${hero.name}使用${skillName}，對 ${target.name} 造成 ${damage} 傷害。`);
+  }
+
+  defender.skillCooldown = SKILL_COOLDOWNS[defender.job] || 3;
+  hero.worldSkillCooldown = defender.skillCooldown;
+  afterChange();
+}
+
+function worldTick() {
+  const w = state.world;
+  if (!w.active) return;
+
+  const defenders = w.defenders;
+  const aliveDefenders = defenders.filter(d => !d.dead);
+  const aliveEnemies = w.enemies.filter(u => u.hp > 0);
+
+  aliveDefenders.forEach(defender => {
+    if (defender.skillCooldown > 0) defender.skillCooldown -= 1;
+    if (defender.shieldTurns > 0) defender.shieldTurns -= 1;
+    const linkedHero = heroById(defender.uid);
+    if (linkedHero) linkedHero.worldSkillCooldown = defender.skillCooldown;
+
+    if (defender.job === 'priest' || defender.job === 'smith') {
+      const wounded = aliveDefenders.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (wounded) {
+        const passive = jobPassive(defender.job);
+        const healBonus = (defender.position === 'back' ? 1.1 : 1) * passive.healMult;
+        const healBase = defender.job === 'priest' ? defender.atk * 0.8 + 8 : defender.heal * 1.5 + 4;
+        const heal = Math.max(4, Math.round(healBase * healBonus));
+        wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+        wounded.lastDamage = 0;
+        defender.lastHeal = heal;
+      }
+      return;
+    }
+
+    const target = defender.job === 'archer'
+      ? aliveEnemies.sort((a, b) => a.hp - b.hp)[0]
+      : targetEnemy();
+    if (!target) return;
+
+    target.lastMiss = false;
+    if (!attackHits(defender, target)) { target.lastDamage = 0; target.lastMiss = true; target.lastWeak = false; defender.lastDamage = 0; defender.lastAttack = 0; return; }
+    const passive = jobPassive(defender.job);
+    const exploited = exploitsWeakness(defender, target);
+    const weakness = exploited ? passive.weaknessMult : 1;
+    const raceMult = raceDamageMult(defender, target);
+    const isCrit = criticalStrike(defender);
+    const base = defender.job === 'priest' || defender.job === 'smith' ? defender.atk * 0.7 + 2 : defender.atk * 1.15 + Math.random() * 4;
+    const damage = Math.max(1, Math.round((base - target.power * 0.08) * weakness * raceMult * (isCrit ? critMultiplier(defender) : 1)));
+    target.hp -= damage;
+    target.lastDamage = damage;
+    target.lastCrit = isCrit;
+    target.lastWeak = exploited;
+    defender.lastAttack = damage;
+    defender.lastAttackCrit = isCrit;
+    defender.lastDamage = 0;
+    defender.lastCrit = false;
+    markAttackVisual(defender, 'def');
+    markHitVisual(target, 'enemy');
+  });
+
+  aliveEnemies.forEach(enemy => {
+    if (enemy.hp <= 0) return;
+    const target = defenders
+      .filter(d => !d.dead)
+      .sort((a, b) => POSITIONS[a.position].order - POSITIONS[b.position].order || a.hp - b.hp)[0];
+    if (target) {
+      target.lastMiss = false;
+      if (!attackHits(enemy, target)) { target.lastDamage = 0; target.lastMiss = true; enemy.lastAttack = 0; return; }
+      const isCrit = criticalStrike(enemy);
+      let damage = Math.max(1, Math.round((enemy.atk - target.def * 0.5) * (isCrit ? critMultiplier(enemy) : 1)));
+      if (target.shieldTurns > 0) damage = Math.max(1, Math.round(damage * 0.65));
+      else if (target.job === 'knight') damage = Math.max(1, Math.round(damage * 0.7));
+      target.hp -= damage;
+      target.lastDamage = damage;
+      target.lastCrit = isCrit;
+      enemy.lastAttack = damage;
+      enemy.lastAttackCrit = isCrit;
+      markAttackVisual(enemy, 'enemy');
+      markHitVisual(target, 'def');
+      w.lastDefenderDamage += damage;
+      if (target.hp <= 0) {
+        target.hp = 0;
+        target.dead = true;
+      }
+    }
+  });
+
+  w.enemyPower = w.enemies.filter(u => u.hp > 0).reduce((sum, u) => sum + u.power, 0);
+  w.lastDamage = aliveDefenders.reduce((sum, d) => sum + (d.lastDamage || 0), 0);
+  w.report = `大世界戰鬥：我方造成 ${w.lastDamage} 傷害，小隊承受 ${w.lastDefenderDamage} 傷害。`;
+
+  if (w.enemies.every(u => u.hp <= 0)) return settleWorld(true);
+  if (defenders.every(d => d.dead)) return settleWorld(false);
+}
+
+function settleWorld(win) {
+  const w = state.world;
+  const squad = worldDefenders();
+  const zone = zoneById(w.zoneId);
+  const enemyCount = w.enemies.length;
+  const worldTarget = w.isBoss
+    ? (w.enemies.some(enemy => enemy.apocalypse) ? '滅世級首領' : '區域首領')
+    : w.enemies.some(enemy => enemy.miniBoss) ? '菁英小王' : '一般野外怪物';
+  const staminaCost = w.isBoss ? 25 : 15;
+  const homeSupport = Math.round((w.homeSupport || 0) * 100);
+  const beforeMembers = squad.map(h => ({ uid: h.uid, level: h.level, exp: h.exp, threshold: h.level * 20 }));
+
+  if (win) {
+    state.stats.worldWins += 1;
+    const firstClear = !state.stats.clearedZones[zone.id];
+    state.stats.clearedZones[zone.id] = true;
+    const loot = {
+      win: true,
+      zoneId: zone.id,
+      zoneName: zone.name,
+      zoneLevel: zone.level,
+      target: worldTarget,
+      expGain: 0,
+      squadCount: squad.length,
+      staminaCost,
+      homeSupport,
+      enemyCount,
+      resources: {},
+      equipment: [],
+      cards: [],
+      crystals: [],
+      bonuses: [],
+      members: []
+    };
+    const awardResource = (key, amount) => {
+      state.resources[key] = (state.resources[key] || 0) + amount;
+      loot.resources[key] = (loot.resources[key] || 0) + amount;
+    };
+    if (firstClear) {
+      awardResource('essence', 1);
+      awardResource('shard', 2);
+      loot.bonuses.push('首次攻略：結晶 1、卡片碎片 2');
+      addLog(`首次攻略${zone.name}，額外獲得結晶 1、卡片碎片 2。`);
+    }
+    awardResource('food', 8 + state.day);
+    awardResource('wood', 6 + state.day);
+    awardResource('stone', 4 + Math.floor(state.day / 2));
+    awardResource('leather', 2 + Math.floor(state.day / 3));
+    awardResource('dust', 1 + Math.floor(state.day / 3));
+    awardResource('coin', 12 + state.day * 2);
+    Object.entries(zone.loot).forEach(([k, v]) => awardResource(k, v));
+    const expGain = worldExpGain(zone, w.isBoss);
+    squad.forEach(h => gainExp(h, expGain));
+    loot.expGain = expGain;
+    loot.members = squad.map(h => {
+      const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: h.level * 20 };
+      return {
+        name: h.name,
+        level: h.level,
+        beforeLevel: before.level,
+        exp: h.exp,
+        expGain,
+        threshold: h.level * 20,
+        leveledUp: h.level > before.level
+      };
+    });
+
+    const equipChance = Math.min(0.22 + zone.minLevel * 0.004, 0.35);
+    const cardChance = Math.min(0.18 + zone.minLevel * 0.003, 0.3);
+    if (Math.random() < equipChance) {
+      const template = EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+      const eq = makeEquipment(template.id);
+      eq.quality = Math.random() < 0.25 ? 'rare' : 'common';
+      state.equipment.push(eq);
+      loot.equipment.push(`${eq.name}（${EQUIP_QUALITY[eq.quality].name}）`);
+      addLog(`野外戰利品：裝備「${eq.name}」（${EQUIP_QUALITY[eq.quality].name}）。`);
+    }
+    if (Math.random() < cardChance) {
+      const t = SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+      state.socketCards.push({ ...t, uid: state.uid++, level: 1, boundEquip: null });
+      loot.cards.push(t.name);
+      addLog(`野外戰利品：鑲嵌卡「${t.name}」。`);
+    }
+    if (w.isBoss) {
+      state.stats.bossKills += 1;
+      awardResource('essence', 2);
+      awardResource('ore', 1);
+      loot.bonuses.push('首領討伐：結晶 2、強化礦石 1');
+      const heroSquad = squad.filter(h => h.type === 'hero' || h.isPlayer);
+      const dropHero = heroSquad[Math.floor(Math.random() * heroSquad.length)];
+      if (dropHero && Math.random() < 0.55) {
+        const advanceKey = dropHero.isPlayer ? 'traveler' : dropHero.job;
+        state.advancement[advanceKey] = (state.advancement[advanceKey] || 0) + 1;
+        loot.crystals.push(`${dropHero.icon} ${dropHero.name} 轉職結晶`);
+        addLog(`首領掉落 ${dropHero.icon} ${dropHero.name} 對應的轉職結晶。`);
+      } else if (Math.random() < 0.35) {
+        awardResource('essence', 1);
+        loot.crystals.push('通用轉職結晶碎片 → 結晶 1');
+        addLog('首領掉落通用轉職結晶碎片，已轉化為結晶 1。');
+      }
+      if (Math.random() < 0.5) {
+        const cardTemplate = SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+        state.socketCards.push({ ...cardTemplate, uid: state.uid++, level: 1, boundEquip: null });
+        loot.cards.push(`${cardTemplate.name}（首領）`);
+        addLog(`首領掉落鑲嵌卡「${cardTemplate.name}」（機率 50%）。`);
+      }
+      if (Math.random() < 0.5) {
+        const template = EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+        const eq = makeEquipment(template.id);
+        eq.quality = Math.random() < 0.35 ? 'holo' : 'rare';
+        state.equipment.push(eq);
+        loot.equipment.push(`${eq.name}（${EQUIP_QUALITY[eq.quality].name}・首領）`);
+        addLog(`首領保底裝備「${eq.name}」（${EQUIP_QUALITY[eq.quality].name}）。`);
+      }
+    }
+    loot.firstClear = firstClear;
+    loot.bossKill = Boolean(w.isBoss);
+    w.lastLoot = loot;
+    const lootText = resourceEntriesText(loot.resources);
+    clampResources();
+    w.report = `遠征小隊擊退${zone.name}的野外怪物，已帶回區域材料。`;
+    w.cooldown = 4;
+    addLog(`大世界遭遇戰勝利：${zone.name}，區域收穫 ${lootText}，小隊 EXP +${expGain}。`);
+  } else {
+    state.stats.worldDefeats += 1;
+    w.defenders.filter(d => d.dead).forEach(d => {
+      const hero = heroById(d.uid);
+      if (hero) { hero.injured = true; hero.assignment = 'idle'; }
+    });
+    worldDefenders().forEach(h => { h.assignment = 'idle'; });
+    w.lastLoot = {
+      win: false,
+      zoneId: zone.id,
+      zoneName: zone.name,
+      zoneLevel: zone.level,
+      target: worldTarget,
+      staminaCost,
+      homeSupport,
+      enemyCount,
+      injured: w.defenders.filter(d => d.dead).length,
+      members: squad.map(h => {
+        const defender = w.defenders.find(d => d.uid === h.uid);
+        return { name: h.name, level: h.level, exp: h.exp, threshold: h.level * 20, dead: Boolean(defender?.dead) };
+      })
+    };
+    w.report = '遠征小隊撤退，受傷角色需要治療。';
+    w.cooldown = 6;
+    addLog('大世界遭遇戰失敗，小隊撤回家園休養。');
+  }
+
+  w.active = false;
+  w.mode = 'idle';
+  w.targetEid = null;
+  w.approaching = false;
+  w.isBoss = false;
+  w.homeSupport = 0;
+  w.defenders = [];
+  w.enemies = [];
+  state.roster.forEach(h => { h.worldSkillCooldown = 0; });
+}
+
+function addLog(text) {
+  state.log.unshift(text);
+  state.log = state.log.slice(0, 30);
+}
+
+function upgradeBuilding(id) {
+  const b = state.buildings[id];
+  const cost = { wood: 18 * b.level, stone: 12 * b.level, iron: 4 * b.level };
+  if (!payCost(cost)) return;
+  b.level += 1;
+  addLog(`${BUILDINGS[id].name} 升到 ${b.level} 級。`);
+  afterChange();
+}
+
+function upgradeDefense(type) {
+  const d = state.defense[type];
+  const costs = {
+    wall: { stone: 20 * d.level, iron: 8 * d.level },
+    tower: { wood: 20 * d.level, stone: 10 * d.level, iron: 4 * d.level },
+    barracks: { iron: 10 * d.level, coin: 20 * d.level }
+  };
+  if (!payCost(costs[type])) return;
+  d.level += 1;
+  if (type === 'wall') { d.maxHp += 40; d.hp += 40; }
+  if (type === 'tower') d.power += 8;
+  addLog(`${type === 'wall' ? '城牆' : type === 'tower' ? '箭塔' : '兵營'}升到 ${d.level} 級。`);
+  afterChange();
+}
+
+function upgradeFacility(type) {
+  const facility = state.facilities[type];
+  if (type === 'trap' && !isUnlocked('trap')) { addLog('守住第 1 晚後，才能升級守備陷阱。'); render(); return; }
+  const costs = {
+    warehouse: { wood: 15 * facility.level, stone: 10 * facility.level, coin: 20 * facility.level },
+    trap: { wood: 12 * facility.level, iron: 6 * facility.level, scrap: 2 * facility.level }
+  };
+  if (!payCost(costs[type])) return;
+  facility.level += 1;
+  addLog(type === 'warehouse' ? `倉庫升到 ${facility.level} 級，資源上限提高。` : `陷阱升到 ${facility.level} 級，開場傷害提高。`);
+  afterChange();
+}
+
+function spendStamina(amount, reason) {
+  if (state.stamina < amount) { addLog(`體力不足：${reason}需要 ${amount} 體力。`); render(); return false; }
+  state.stamina -= amount;
+  return true;
+}
+
+function payCost(cost) {
+  for (const [k, v] of Object.entries(cost)) {
+    if ((state.resources[k] || 0) < v) { addLog(`資源不足：需要 ${RESOURCE_LABELS[k]} ${v}。`); render(); return false; }
+  }
+  Object.entries(cost).forEach(([k, v]) => state.resources[k] -= v);
+  return true;
+}
+
+function assignHero(heroId, assignment, buildingId) {
+  const hero = heroById(heroId);
+  if (!hero || hero.injured) return;
+  if (assignment === 'world' && !canJoinWorld(hero)) {
+    const cap = worldCompanionCap();
+    addLog(`大世界隨隊同伴上限 ${cap} 名（${protagonistStageLabel(worldCompanionCap())}）；提升轉職階段後才能再帶同伴。`);
+    render();
+    return;
+  }
+  Object.entries(state.buildings).forEach(([id, b]) => { if (b.worker === hero.uid) b.worker = null; });
+  hero.assignment = assignment;
+  if (assignment === 'defense' || assignment === 'world') hero.position = hero.position || defaultPosition(hero.job);
+  if (buildingId) state.buildings[buildingId].worker = hero.uid;
+  afterChange();
+}
+
+function protagonistHero() {
+  return state.roster.find(h => h.isPlayer) || null;
+}
+
+function protagonistStage() {
+  return protagonistHero()?.advanceStage || 0;
+}
+
+function protagonistStageLabel(stage) {
+  return ['未轉職', '一轉', '二轉', '三轉', '四轉規劃中', '限定規劃中'][stage] || `第 ${stage} 轉`;
+}
+
+function worldCompanionCap() {
+  return Math.max(0, protagonistStage());
+}
+
+function worldCompanions() {
+  return state.roster.filter(hero => hero.assignment === 'world' && !hero.isPlayer);
+}
+
+function canJoinWorld(hero) {
+  if (!hero || hero.isPlayer || hero.assignment === 'world') return true;
+  return worldCompanions().length < worldCompanionCap();
+}
+
+function jobUnlocked(job) {
+  return (job.unlockStage || 0) <= protagonistStage();
+}
+
+function availableRecruitJobs() {
+  return JOBS.filter(j => (j.type === 'npc' || j.pool === 'special' || j.pool === 'ultra-recruit') && j.pool !== 'reward-only' && j.pool !== 'ultra-future' && j.pool !== 'ultra-limited' && jobUnlocked(j));
+}
+
+function homePoolPreviewJobs() {
+  const rarityOrder = { common: 0, rare: 1, holo: 2, ultra: 3, secret: 4, eventEpic: 5, mythic: 6 };
+  return JOBS
+    .filter(j => (j.type === 'npc' || j.pool === 'special' || j.pool === 'ultra-recruit') && j.pool !== 'reward-only' && j.pool !== 'ultra-future' && j.pool !== 'ultra-limited')
+    .map((job, index) => ({ job, index }))
+    .sort((a, b) => {
+      const rarityA = rarityOrder[a.job.tierRarity || a.job.rarity || 'common'] ?? 9;
+      const rarityB = rarityOrder[b.job.tierRarity || b.job.rarity || 'common'] ?? 9;
+      return rarityA - rarityB || (a.job.unlockStage || 0) - (b.job.unlockStage || 0) || a.index - b.index;
+    })
+    .map(entry => entry.job);
+}
+
+function recruitJobWeight(job) {
+  const currentStage = protagonistStage();
+  const unlockStage = job.unlockStage || 0;
+  const stageFactor = [1, 0.65, 0.45, 0.25][unlockStage] || 0.25;
+  const rarityFactor = job.tierRarity === 'holo' ? 0.7 : job.tierRarity === 'rare' ? 0.75 : 1;
+  const promotionRamp = job.tierRarity === 'common'
+    ? Math.max(0.72, 1 - currentStage * 0.08)
+    : Math.min(1.15, 1 + Math.max(0, currentStage - unlockStage) * 0.12);
+  if (typeof job.poolWeight === 'number') return Math.max(1, Math.round(job.poolWeight * stageFactor * rarityFactor * promotionRamp));
+  if (job.tierRarity && RARITIES[job.tierRarity]) return Math.max(1, Math.round(RARITIES[job.tierRarity].weight * stageFactor * rarityFactor * promotionRamp));
+  return Math.max(1, Math.round(100 * stageFactor * rarityFactor * promotionRamp));
+}
+
+function weightedRecruitJob(pool) {
+  const total = pool.reduce((sum, job) => sum + recruitJobWeight(job), 0);
+  let roll = Math.random() * total;
+  for (const job of pool) {
+    roll -= recruitJobWeight(job);
+    if (roll < 0) return job;
+  }
+  return pool[pool.length - 1];
+}
+
+let pendingRecruit = null;
+let ritualAudio = null;
+
+function ritualSound(kind, rarityId) {
+  try {
+    if (state.settings?.soundMuted) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (window.navigator?.userActivation && !window.navigator.userActivation.hasBeenActive) return;
+    ritualAudio = ritualAudio || new AudioCtx();
+    const ctx = ritualAudio;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.value = kind === 'reveal' ? 0.1 : 0.07;
+    master.connect(ctx.destination);
+    const tone = (freq, delay, duration, wave = 'triangle', level = 1) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(level, now + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+      osc.connect(gain).connect(master);
+      osc.start(now + delay);
+      osc.stop(now + delay + duration + 0.05);
+    };
+    if (kind === 'ready') {
+      tone(120, 0, 0.46, 'sine', 0.5);
+      tone(240, 0, 0.28, 'sine', 0.7);
+      tone(480, 0.12, 0.32, 'triangle', 0.65);
+      tone(640, 0.18, 0.3, 'sine', 0.32);
+    } else if (kind === 'tear') {
+      tone(72, 0, 0.26, 'sine', 0.8);
+      const length = Math.floor(ctx.sampleRate * 0.18);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      noise.buffer = buffer;
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1100, now);
+      filter.frequency.exponentialRampToValueAtTime(360, now + 0.18);
+      gain.gain.setValueAtTime(0.8, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      noise.connect(filter).connect(gain).connect(master);
+      noise.start(now);
+    } else {
+      const chords = {
+        common: [392],
+        rare: [392, 494],
+        holo: [523, 659, 784],
+        ultra: [523, 659, 784, 988],
+        secret: [523, 659, 784, 1047],
+        eventEpic: [659, 784, 988, 1175]
+      };
+      (chords[rarityId] || chords.rare).forEach((freq, i) => tone(freq, i * 0.06, 0.5, 'sine', 0.8 - i * 0.08));
+      if (['ultra', 'secret', 'eventEpic'].includes(rarityId)) tone(1568, 0.18, 0.42, 'sine', 0.35);
+    }
+  } catch {
+    /* 離線原型不強制音效；靜音或不支援 AudioContext 時保持流程可用。 */
+  }
+}
+
+let titleSceneRaf = 0;
+let titleSceneBooted = false;
+let titleLoop = null;
+let titleAudio = null;
+
+function menuSound(kind) {
+  try {
+    if (state.settings?.soundMuted) return;
+    if (window.navigator?.userActivation && !window.navigator.userActivation.hasBeenActive) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    titleAudio = titleAudio || new AudioCtx();
+    const ctx = titleAudio;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.value = kind === 'hover' ? 0.045 : 0.085;
+    master.connect(ctx.destination);
+    const tone = (freq, delay, duration, wave = 'sine', level = 1) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(level, now + delay + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+      osc.connect(gain).connect(master);
+      osc.start(now + delay);
+      osc.stop(now + delay + duration + 0.05);
+    };
+    if (kind === 'hover') {
+      tone(1240, 0, 0.055, 'triangle', 0.55);
+      tone(1860, 0.018, 0.045, 'sine', 0.28);
+    } else {
+      tone(196, 0, 0.16, 'sine', 0.85);
+      tone(294, 0.055, 0.18, 'triangle', 0.42);
+      const length = Math.floor(ctx.sampleRate * 0.08);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      noise.buffer = buffer;
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(260, now);
+      filter.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+      gain.gain.setValueAtTime(0.55, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      noise.connect(filter).connect(gain).connect(master);
+      noise.start(now);
+    }
+  } catch {
+    /* 離線原型不強制音效；AudioContext 不可用時保持流程可用。 */
+  }
+}
+
+function setupTitleScene() {
+  const canvas = document.getElementById('titleScene');
+  if (!canvas || !canvas.getContext) return;
+  if (!titleSceneBooted) {
+  const ctx = canvas.getContext('2d');
+  let cssWidth = 0;
+  let cssHeight = 0;
+  let dpr = 1;
+  const resize = () => {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = canvas.getBoundingClientRect();
+    cssWidth = Math.max(1, rect.width);
+    cssHeight = Math.max(1, rect.height);
+    canvas.width = Math.floor(cssWidth * dpr);
+    canvas.height = Math.floor(cssHeight * dpr);
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  const fireflies = Array.from({ length: 28 }, (_, i) => ({
+    x: (i * 0.37 + 0.13) % 1,
+    y: 0.35 + ((i * 0.21) % 0.5),
+    phase: i * 0.71,
+    speed: 0.5 + ((i * 0.13) % 0.9),
+    size: 1.5 + ((i * 0.29) % 2.2)
+  }));
+  const clouds = Array.from({ length: 5 }, (_, i) => ({
+    x: (i * 0.23 + 0.08) % 1,
+    y: 0.12 + ((i * 0.17) % 0.22),
+    speed: 0.006 + ((i * 0.11) % 0.01),
+    scale: 0.7 + ((i * 0.19) % 0.7)
+  }));
+
+  const draw = (now) => {
+    const t = now / 1000;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const zoom = 1.08 + Math.min(0.12, t / 14);
+    ctx.translate(cssWidth / 2, cssHeight / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-cssWidth / 2, -cssHeight / 2);
+
+    const sky = ctx.createLinearGradient(0, 0, 0, cssHeight);
+    sky.addColorStop(0, '#17334a');
+    sky.addColorStop(0.55, '#2d5b58');
+    sky.addColorStop(1, '#243f2e');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    const glow = ctx.createRadialGradient(cssWidth * 0.74, cssHeight * 0.24, 8, cssWidth * 0.74, cssHeight * 0.24, 150);
+    glow.addColorStop(0, 'rgba(255, 238, 178, 0.55)');
+    glow.addColorStop(1, 'rgba(255, 238, 178, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    ctx.fillStyle = 'rgba(45, 78, 78, 0.82)';
+    ctx.beginPath();
+    ctx.moveTo(0, cssHeight * 0.72);
+    for (let x = 0; x <= cssWidth; x += 40) {
+      const y = cssHeight * 0.5 + Math.sin(x * 0.012 + t * 0.03) * 26;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(cssWidth, cssHeight * 0.72);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(31, 58, 49, 0.92)';
+    ctx.beginPath();
+    ctx.moveTo(0, cssHeight * 0.78);
+    for (let x = 0; x <= cssWidth; x += 36) {
+      const y = cssHeight * 0.62 + Math.cos(x * 0.015 + t * 0.02) * 18;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(cssWidth, cssHeight * 0.78);
+    ctx.closePath();
+    ctx.fill();
+
+    const ground = cssHeight * 0.76;
+    const groundGrad = ctx.createLinearGradient(0, ground, 0, cssHeight);
+    groundGrad.addColorStop(0, '#284f33');
+    groundGrad.addColorStop(1, '#102418');
+    ctx.fillStyle = groundGrad;
+    ctx.fillRect(0, ground, cssWidth, cssHeight - ground);
+
+    ctx.globalAlpha = 0.34;
+    ctx.fillStyle = '#dceff0';
+    clouds.forEach(cloud => {
+      const x = ((cloud.x + t * cloud.speed / 60) % 1.25 - 0.12) * cssWidth;
+      const y = cloud.y * cssHeight;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 44 * cloud.scale, 12 * cloud.scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 22 * cloud.scale, y + 5, 30 * cloud.scale, 10 * cloud.scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '46px serif';
+    ctx.fillText('🌳', cssWidth * 0.18, ground + 12);
+    ctx.fillText('🏰', cssWidth * 0.56, ground + 8);
+    ctx.fillText('🌲', cssWidth * 0.84, ground + 14);
+
+    const heroY = ground - 16 + Math.sin(t * 2.3) * 3;
+    const slimeY = ground - 10 + Math.sin(t * 1.8 + 1) * 3;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cssWidth * 0.34, ground + 10, 26, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(cssWidth * 0.68, ground + 8, 24, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '42px serif';
+    ctx.fillText('🧭', cssWidth * 0.34, heroY);
+    ctx.font = '34px serif';
+    ctx.fillText('🐌', cssWidth * 0.68, slimeY);
+
+    fireflies.forEach(fly => {
+      const x = (fly.x * cssWidth + Math.sin(t * fly.speed + fly.phase) * 24 + cssWidth) % cssWidth;
+      const y = ground + fly.y * cssHeight * 0.18 + Math.cos(t * 0.9 + fly.phase) * 12;
+      const alpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 + fly.phase));
+      ctx.fillStyle = `rgba(255, 224, 112, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, fly.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  };
+
+  const loop = (now) => {
+    draw(now);
+    titleSceneRaf = requestAnimationFrame(loop);
+  };
+  titleLoop = loop;
+  titleSceneBooted = true;
+  }
+  if (!titleSceneRaf && titleLoop) titleSceneRaf = requestAnimationFrame(titleLoop);
+}
+
+function stopTitleScene() {
+  if (titleSceneRaf) {
+    cancelAnimationFrame(titleSceneRaf);
+    titleSceneRaf = 0;
+  }
+}
+
+function closeTitleMenu() {
+  const menu = document.getElementById('titleMenu');
+  if (menu) menu.classList.add('hidden');
+  closeSelectScreen();
+  document.body.classList.remove('title-open');
+  stopTitleScene();
+}
+
+function openSelectScreen() {
+  const screen = document.getElementById('selectScreen');
+  if (screen) screen.classList.remove('hidden');
+}
+
+function closeSelectScreen() {
+  const screen = document.getElementById('selectScreen');
+  if (screen) screen.classList.add('hidden');
+}
+
+function openTitleMenu() {
+  const menu = document.getElementById('titleMenu');
+  if (!menu) return;
+  menu.classList.remove('hidden');
+  document.body.classList.add('title-open');
+  const hasSave = state.roster.length > 0;
+  const continueBtn = document.getElementById('menuContinue');
+  const loadBtn = document.getElementById('menuLoad');
+  if (continueBtn) continueBtn.disabled = !hasSave;
+  if (loadBtn) loadBtn.disabled = !hasSave;
+  setupTitleScene();
+}
+
+const SUMMON_SINGLE_COST = 80;
+const SUMMON_TEN_COST = 720;
+const SUMMON_SINGLE_STAMINA = 10;
+const SUMMON_TEN_STAMINA = 100;
+
+function scheduleRitualOpening(pending) {
+  ritualSound('ready', pending.rarityId);
+  afterChange();
+  window.setTimeout(() => {
+    if (pendingRecruit === pending && pending.phase === 'summon-charge') {
+      pending.phase = 'pack-tearing';
+      pending.stage = '卡包封印正在裂開，星靈光線從撕裂縫隙透出…';
+      ritualSound('tear');
+      afterChange();
+      window.setTimeout(() => {
+        if (pendingRecruit === pending && pending.phase === 'pack-tearing') {
+          pending.phase = 'card-ready';
+          pending.stage = '卡包已化作星光散去，星靈卡片漂浮在召喚台前；點擊卡片揭示結果。';
+          afterChange();
+        }
+      }, 1050);
+    }
+  }, 820);
+}
+
+function recruit(count = 1) {
+  const summonCount = count === 10 ? 10 : 1;
+  const coinCost = summonCount === 10 ? SUMMON_TEN_COST : SUMMON_SINGLE_COST;
+  const staminaCost = summonCount === 10 ? SUMMON_TEN_STAMINA : SUMMON_SINGLE_STAMINA;
+  if (state.roster.length >= rosterCap()) { addLog(`同伴名額已滿 ${state.roster.length}/${rosterCap()}，升級兵營可增加名額。`); render(); return; }
+  const recruitPool = availableRecruitJobs();
+  if (!recruitPool.length) { addLog('目前沒有可召喚的家園支援角色；戰鬥職業池後續等級解鎖。'); afterChange(); return; }
+  if (state.resources.coin < coinCost) { addLog('金幣不足，無法召喚。'); render(); return; }
+  if (!spendStamina(staminaCost, '召喚同伴')) return;
+  state.resources.coin -= coinCost;
+
+  const rarityOrder = Object.keys(RARITIES);
+  const results = [];
+  for (let draw = 0; draw < summonCount; draw += 1) {
+    const job = weightedRecruitJob(recruitPool);
+    const rarityId = job.tierRarity || job.rarity || rollRarity();
+    const owned = state.roster.some(h => h.job === job.id);
+    const duplicate = owned || state.roster.length >= rosterCap();
+    const typeLabel = job.type === 'special' ? '特殊召喚角色' : job.type === 'final' ? '最終職業' : job.type === 'hero' ? '戰鬥英雄' : '家園支援 NPC';
+    let hero = null;
+    let prodText = '無生產加成';
+    let bonusShard = 0;
+    let bonusEssence = 0;
+    if (duplicate) {
+      bonusShard = 2 + rarityOrder.indexOf(rarityId);
+      bonusEssence = rarityId === 'holo' ? 1 : rarityId === 'ultra' ? 1 : rarityId === 'secret' ? 2 : 0;
+      state.resources.shard += bonusShard;
+      state.resources.essence += bonusEssence;
+    } else {
+      hero = makeCharacter(job.id, rarityId, state);
+      state.roster.push(hero);
+      prodText = Object.entries(job.production || {}).map(([k, v]) => resourceText(k, Math.max(1, Math.round(v * hero.rarityMult)), '+')).join('、') || '無生產加成';
+    }
+    results.push({
+      jobId: job.id,
+      jobName: job.name,
+      icon: job.icon,
+      typeLabel,
+      rarityId,
+      duplicate,
+      hero,
+      prodText,
+      bonusShard,
+      bonusEssence
+    });
+  }
+
+  const highest = results.reduce((best, result) => rarityOrder.indexOf(result.rarityId) > rarityOrder.indexOf(best.rarityId) ? result : best, results[0]);
+  const cardHtml = results.map(result => `
+    <div class="recruit-result-card rarity-${result.rarityId}">
+      ${avatarHtml(result.jobId, result.rarityId)}
+      <div>
+        <strong class="rarity-${result.rarityId}">${result.icon} ${result.jobName}</strong>
+        <p>稀有度：${RARITIES[result.rarityId].name}｜${result.typeLabel}${result.duplicate ? '｜重複轉換' : ''}</p>
+        <p>${result.duplicate ? `轉換 ${result.bonusShard} 張卡片碎片${result.bonusEssence ? ` 與 ${result.bonusEssence} 結晶` : ''}` : `生產：${result.prodText}｜數值 ×${result.hero.rarityMult}`}</p>
+      </div>
+    </div>`).join('');
+  const newCount = results.filter(result => !result.duplicate).length;
+  const resultHtml = results.length === 1 && !results[0].duplicate
+    ? `<div class="modal-hero reveal-result rarity-${results[0].rarityId}">${avatarHtml(results[0].jobId, results[0].rarityId)}<div><h2 class="rarity-${results[0].rarityId}">${results[0].icon} ${results[0].jobName}</h2><p>職業：${results[0].typeLabel}</p><p>稀有度：${RARITIES[results[0].rarityId].name}｜運氣加成：生產或戰鬥數值 ×${results[0].hero.rarityMult}</p><p>生產：${results[0].prodText}</p><button data-close>繼續</button></div></div>`
+    : results.length === 1
+      ? `<h2>重複角色轉換</h2><p>重複的 ${results[0].icon} ${results[0].jobName}（${RARITIES[results[0].rarityId].name}）轉換成 ${results[0].bonusShard} 張卡片碎片${results[0].bonusEssence ? ` 與 ${results[0].bonusEssence} 結晶` : ''}。</p><div class="unit-actions"><button data-close>繼續</button></div>`
+      : `<div class="modal-hero reveal-result recruit-result-modal"><h2>十連召喚結果｜${newCount} 名新同伴</h2><div class="recruit-result-grid">${cardHtml}</div><div class="unit-actions"><button data-close>繼續</button></div></div>`;
+
+  pendingRecruit = {
+    count: results.length,
+    results,
+    html: resultHtml,
+    jobId: highest.jobId,
+    rarityId: highest.rarityId,
+    jobName: highest.jobName,
+    duplicate: results.every(result => result.duplicate),
+    phase: 'summon-charge',
+    progress: 0,
+    stage: '召喚陣正在匯集星靈：星塵、星光與軌跡向卡包集中…'
+  };
+  scheduleRitualOpening(pendingRecruit);
+}
+
+function revealPendingCard() {
+  if (!pendingRecruit || pendingRecruit.phase !== 'card-ready') return;
+  pendingRecruit.phase = 'revealing';
+  pendingRecruit.progress = 1;
+  pendingRecruit.stage = '卡片翻轉中，星靈軌跡與稀有度光環正在顯現…';
+  const resultHtml = pendingRecruit.html;
+  const rarityId = pendingRecruit.rarityId;
+  ritualSound('tear');
+  afterChange();
+  setTimeout(() => {
+    ritualSound('reveal', rarityId);
+    pendingRecruit = null;
+    openModal(resultHtml);
+    afterChange();
+  }, 1250);
+}
+
+function previewRitual(rarityId) {
+  if (!RARITIES[rarityId]) return;
+  const rarity = RARITIES[rarityId];
+  const job = JOBS.find(j => (j.tierRarity || j.rarity) === rarityId) || JOBS.find(j => (j.tierRarity || j.rarity) === 'common') || JOBS[0];
+  pendingRecruit = {
+    count: 1,
+    results: [{
+      jobId: job.id,
+      jobName: job.name,
+      icon: job.icon,
+      typeLabel: '特效預覽',
+      rarityId,
+      duplicate: false,
+      hero: { rarityMult: rarity.mult },
+      prodText: '未實際加入隊伍',
+      bonusShard: 0,
+      bonusEssence: 0
+    }],
+    html: `<div class="modal-hero reveal-result rarity-${rarityId}">${avatarHtml(job.id, rarityId)}<div><h2 class="rarity-${rarityId}">${job.icon} ${job.name}</h2><p>稀有度：${rarity.name}｜完整開卡特效預覽</p><p class="muted">這只是視覺測試，不會消耗金幣或體力，也不會把角色加入隊伍或寫入存檔。</p><div class="unit-actions"><button data-close>繼續</button></div></div></div>`,
+    jobId: job.id,
+    rarityId,
+    jobName: job.name,
+    duplicate: false,
+    previewOnly: true,
+    phase: 'summon-charge',
+    progress: 0,
+    stage: `${rarity.name}召喚特效預覽：星塵先向卡包集結，封印撕裂後再點擊漂浮卡揭示。`
+  };
+  scheduleRitualOpening(pendingRecruit);
+}
+
+function equipItem(equipId, heroId) {
+  const eq = equipById(equipId);
+  const hero = heroById(heroId || state.selectedHero);
+  if (!eq || !hero) return;
+  state.equipment.filter(e => e.boundHero === hero.uid && e.slot === eq.slot).forEach(e => e.boundHero = null);
+  eq.boundHero = hero.uid;
+  afterChange();
+  refreshRelatedModal();
+}
+
+function insertSocket(cardUid, equipUid) {
+  const card = cardById(cardUid);
+  const eq = equipById(equipUid);
+  if (!card || !eq || card.boundEquip) return;
+  const empty = eq.slots.indexOf(null);
+  if (empty < 0) return;
+  eq.slots[empty] = card.uid;
+  card.boundEquip = eq.uid;
+  state.stats.socketed += 1;
+  addLog(`${card.name} 已鑲入 ${eq.name}。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+function punchMaxSlots(eq) { return eq.quality === 'holo' || eq.quality === 'ultra' || eq.quality === 'secret' ? 3 : 2; }
+function punchChance(eq) { return [0.88, 0.7, 0.5][eq.slots.length] || 0.4; }
+function punchCost(eq) { return { ore: 1 + eq.slots.length, scrap: 2 + eq.slots.length * 2, coin: 15 + eq.slots.length * 15 }; }
+
+function punchSocket(equipId) {
+  const eq = equipById(equipId);
+  if (!eq) return;
+  if (eq.slots.length >= punchMaxSlots(eq)) { addLog('這件裝備已經到目前原型可鑲的孔位上限。'); return afterChange(); }
+  const cost = punchCost(eq);
+  if (!payCost(cost)) return;
+  const destroyChance = 0.08;
+  if (Math.random() < punchChance(eq)) {
+    eq.slots.push(null);
+    state.stats.punched = (state.stats.punched || 0) + 1;
+    addLog(`打孔成功：${eq.name} 新增一個鑲嵌孔。`);
+  } else if (Math.random() < destroyChance) {
+    eq.slots.filter(Boolean).forEach(uid => {
+      const card = cardById(uid);
+      if (card) card.boundEquip = null;
+    });
+    state.equipment = state.equipment.filter(e => e.uid !== eq.uid);
+    addLog(`打孔失敗並炸裂：${eq.name} 毀損消失，已鑲卡片退回背包。`);
+  } else {
+    addLog(`打孔失敗：${eq.name} 沒有新增孔位，材料已損耗。`);
+  }
+  afterChange();
+  refreshRelatedModal();
+}
+
+function healHero(heroId) {
+  const hero = heroById(heroId);
+  if (!hero || !hero.injured) return;
+  if (state.resources.food < 10) { addLog('治療需要 10 食物。'); render(); return; }
+  state.resources.food -= 10;
+  hero.injured = false;
+  afterChange();
+}
+
+function refineEquipment(equipId) {
+  const eq = equipById(equipId);
+  if (!eq || eq.refine >= 10) return;
+  const cost = { ore: 1 + eq.refine, iron: 2 + eq.refine * 2, coin: 10 + eq.refine * 5 };
+  if (!payCost(cost)) return;
+  eq.refine += 1;
+  state.stats.refined += 1;
+  addLog(`${eq.name} 強化至 +${eq.refine}。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+function decomposeEquipment(equipId) {
+  const eq = equipById(equipId);
+  if (!eq) return;
+  if (eq.boundHero) { addLog('請先卸下這件裝備，才能分解。'); render(); return; }
+  eq.slots.filter(Boolean).forEach(cardUid => {
+    const card = cardById(cardUid);
+    if (card) card.boundEquip = null;
+  });
+  const base = DECOMPOSE_REWARDS[eq.quality] || DECOMPOSE_REWARDS.common;
+  const reward = { ...base, ore: (base.ore || 0) + eq.refine };
+  Object.entries(reward).forEach(([k, v]) => state.resources[k] = (state.resources[k] || 0) + v);
+  state.equipment = state.equipment.filter(x => x.uid !== eq.uid);
+  const rewardText = resourceEntriesText(reward);
+  addLog(`分解「${eq.name}」，獲得 ${rewardText}。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+function reforgeEquipment(equipId) {
+  const eq = equipById(equipId);
+  if (!eq) return;
+  const cost = { scrap: 2, coin: 20 };
+  if (!payCost(cost)) return;
+  eq.subStats = rollSubStats(eq.slot);
+  addLog(`重新鍛造「${eq.name}」的副屬性。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+function upgradeEquipment(equipId) {
+  const eq = equipById(equipId);
+  if (!eq) return;
+  if (eq.boundHero) { addLog('請先卸下這件裝備，再進行升階。'); render(); return; }
+  const next = EQUIP_QUALITY[eq.quality]?.next;
+  if (!next) { addLog('這件裝備已是最高品質。'); render(); return; }
+  const dup = state.equipment.find(x => x.uid !== eq.uid && x.templateId === eq.templateId && !x.boundHero);
+  if (!dup) { addLog('升階需要一件同名的未裝備裝備作為素材。'); render(); return; }
+  const rank = Object.keys(EQUIP_QUALITY).indexOf(eq.quality);
+  const cost = { scrap: 3 + rank * 3, coin: 20 + rank * 20, essence: Math.max(0, rank) };
+  if (!payCost(cost)) return;
+  dup.slots.filter(Boolean).forEach(cardUid => {
+    const card = cardById(cardUid);
+    if (card) card.boundEquip = null;
+  });
+  state.equipment = state.equipment.filter(x => x.uid !== dup.uid);
+  eq.quality = next;
+  addLog(`裝備「${eq.name}」升階為${EQUIP_QUALITY[next].name}品質。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+function upgradeSocketCard(cardId) {
+  const card = cardById(cardId);
+  if (!card) return;
+  const cost = { shard: 3 + card.level * 2 };
+  if (!payCost(cost)) return;
+  card.level += 1;
+  addLog(`${card.name} 升到 ${card.level} 級，效果提升。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+function craft(recipeId) {
+  const recipe = RECIPES.find(r => r.id === recipeId) || EQUIP_CRAFT.find(r => r.id === recipeId);
+  if (!recipe) return;
+  const equipTemplate = EQUIPMENT_POOL.find(e => e.id === recipe.equip);
+  if (equipTemplate?.quality === 'holo' && !isUnlocked('holo-craft')) { addLog('擊退 5 波怪物後，才能鍛造菁英裝備。'); render(); return; }
+  if (!payCost(recipe.cost)) return;
+  if (recipe.equip) {
+    const eq = makeEquipment(recipe.equip);
+    state.equipment.push(eq);
+    addLog(`鍛造獲得裝備「${eq.name}」。`);
+  }
+  if (recipeId === 'ore') state.resources.ore += 1;
+  if (recipeId === 'repair-kit') state.defense.wall.hp = state.defense.wall.maxHp;
+  if (recipeId === 'potion') state.roster.forEach(h => { h.injured = false; });
+  if (recipeId === 'socket-pack') {
+    const t = SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+    state.socketCards.push({ ...t, uid: state.uid++, level: 1, boundEquip: null });
+    addLog(`合成獲得鑲嵌卡「${t.name}」。`);
+  }
+  addLog(`完成製作：${recipe.name}。`);
+  afterChange();
+}
+
+function claimMilestone(id) {
+  const milestone = MILESTONES.find(m => m.id === id);
+  if (!milestone || state.milestones.claimed[id] || !milestone.check(state)) return;
+  if (milestone.requires && !state.milestones.claimed[milestone.requires]) return;
+  Object.entries(milestone.reward).forEach(([k, v]) => state.resources[k] = (state.resources[k] || 0) + v);
+  const granted = (milestone.grant || []).map(grantCompanion).filter(Boolean);
+  if (milestone.grantAdvance) state.advancement[milestone.grantAdvance] = (state.advancement[milestone.grantAdvance] || 0) + 1;
+  state.milestones.claimed[id] = true;
+  const rewardText = resourceEntriesText(milestone.reward);
+  const advanceText = milestone.grantAdvance ? '主角轉職結晶 ×1' : '';
+  const grantText = [granted.map(c => `${c.icon} ${c.name}`).join('、'), advanceText].filter(Boolean).join('、');
+  state.homeReward = {
+    source: 'milestone',
+    win: true,
+    day: state.day,
+    title: `家園任務：${milestone.name}`,
+    resources: { ...milestone.reward },
+    equipment: [],
+    cards: [],
+    crystals: milestone.grantAdvance ? ['主角轉職結晶 ×1'] : [],
+    bonuses: granted.map(c => `同伴 ${c.icon} ${c.name}`),
+    expGain: 0,
+    members: [],
+    detail: '任務獎勵已入包；結晶用於主角或職業晉升，同伴會加入家園 roster。'
+  };
+  addLog(`任務「${milestone.name}」達成，獲得 ${[rewardText, grantText].filter(Boolean).join('、')}。`);
+  afterChange();
+}
+
+function worldQuestProgress(quest) {
+  const current = quest.metric === 'wins'
+    ? (state.stats.worldWins || 0)
+    : quest.metric === 'boss'
+      ? (state.stats.bossKills || 0)
+      : Object.keys(state.stats.clearedZones || {}).length;
+  return { current: Math.min(current, quest.target), target: quest.target };
+}
+
+function renderWorldQuests() {
+  const cards = WORLD_QUESTS.map(quest => {
+    const claimed = Boolean(state.worldQuests[quest.id]);
+    const done = quest.check(state);
+    const progress = worldQuestProgress(quest);
+    const rewardText = resourceEntriesText(quest.reward);
+    const action = claimed
+      ? '<span class="muted">已領取</span>'
+      : done
+        ? `<button data-action="claim-world-quest" data-id="${quest.id}">領取獎勵</button>`
+        : `<button disabled>進行中 ${progress.current}/${progress.target}</button>`;
+    return `<div class="building-card world-quest-card"><div class="building-head"><strong>${quest.icon} ${quest.name}</strong><span class="muted">${progress.current}/${progress.target}</span></div><div class="muted">${quest.desc}</div><div class="muted">獎勵：${rewardText}</div><div class="building-actions">${action}</div></div>`;
+  }).join('');
+  return `<div class="card-row world-quests">${cards}</div>`;
+}
+
+function claimWorldQuest(id) {
+  const quest = WORLD_QUESTS.find(item => item.id === id);
+  if (!quest || state.worldQuests[id] || !quest.check(state)) return;
+  Object.entries(quest.reward).forEach(([k, v]) => { state.resources[k] = (state.resources[k] || 0) + v; });
+  state.worldQuests[id] = true;
+  const rewardText = resourceEntriesText(quest.reward);
+  addLog(`大世界任務「${quest.name}」完成，獲得 ${rewardText}。`);
+  afterChange();
+}
+
+function afterChange() { clampResources(); saveState(); render(); }
+
+function render() {
+  const standby = state.siegeStandby && state.phase === 'day';
+  const postNight = state.postNight;
+  document.getElementById('dayNo').textContent = state.day;
+  document.getElementById('phaseName').textContent = postNight ? '戰後整頓' : (state.phase === 'day' ? (standby ? '攻城準備' : '白天') : '夜晚');
+  const timerEl = document.getElementById('timer');
+  if (timerEl) {
+    timerEl.textContent = standby ? `${state.prepareLeft} 秒準備` : '';
+    timerEl.classList.toggle('hidden', !standby);
+  }
+  const versionBadge = document.getElementById('appVersion');
+  if (versionBadge) versionBadge.textContent = APP_VERSION;
+  document.getElementById('phaseBanner').textContent = postNight
+    ? '守城已結束：可先整理家園、裝備與同伴，準備好後迎接早晨'
+    : (standby ? '怪物即將攻城：檢查守城角色、裝備與站位，準備好後可立即開戰' : (state.phase === 'day' ? '白天：指派角色生產資源、升級建築與防守設施' : '夜晚：怪物攻城，防守戰力對抗敵方戰力'));
+  const siegeWarning = document.getElementById('siegeWarning');
+  if (siegeWarning) {
+    siegeWarning.classList.toggle('hidden', !standby);
+    if (standby) siegeWarning.innerHTML = `⚠ 怪物將在 <strong>${state.prepareLeft}</strong> 秒後攻城　<button data-action="start-night">立即守城</button> <button data-action="extend-siege">延長 10 秒</button>`;
+  }
+
+  renderResources();
+  renderBuildings();
+  renderHomeRewardPanel();
+  renderBattle();
+  renderRoster();
+  renderWorldSidebar();
+  renderGacha();
+}
+
+function jobDisplayRarityId(job) {
+  return job.tierRarity || job.rarity || 'common';
+}
+
+function jobDisplayRarity(job) {
+  return RARITIES[jobDisplayRarityId(job)] || RARITIES.common;
+}
+
+function openRecruitJobPreview(jobId) {
+  const job = JOBS.find(j => j.id === jobId);
+  if (!job) return;
+  const rarityId = jobDisplayRarityId(job);
+  const rarity = RARITIES[rarityId] || RARITIES.common;
+  const lockedNote = job.preview === 'event'
+    ? '活動限定：活動開放前無法抽取，本視窗只供瀏覽完整參考圖。'
+    : job.preview === 'mythic'
+      ? '神話預覽：尚未開放抽取，本視窗只供瀏覽完整參考圖。'
+      : job.pool === 'special'
+        ? '低機率現身：本期已納入召喚池，職業權重為全卡池最低。'
+        : job.pool === 'ultra-recruit'
+          ? '三轉傳說：已納入一般召喚池，權重維持傳說低機率。'
+          : job.pool === 'ultra-future'
+            ? '四轉規劃：後續主角四轉內容開放後再納入常駐傳說池，目前無法抽取。'
+            : job.pool === 'ultra-limited'
+              ? '限定預告：目前規劃為未來活動或限定傳說池，一般招募不會開放。'
+              : '傳說預告：目前尚未進入一般召喚池，後續依對應卡池解鎖規劃開放。';
+  const combat = job.combat ? `血 ${job.combat.hp}｜攻 ${job.combat.atk}｜防 ${job.combat.def}${job.combat.heal ? `｜治療 ${job.combat.heal}` : ''}｜屬性 ${attackTypeLabel(job.attackType)}` : '無戰鬥定位';
+  openModal(`
+    <div class="job-preview-modal rarity-border-${rarityId}">
+      <div class="preview-hero-card">
+        <div class="preview-avatar">${avatarHtml(job.id, rarityId)}</div>
+        <div>
+          <h2 class="rarity-${rarityId}">${job.icon} ${job.name}</h2>
+          <p>定位：${job.line || (job.type === 'special' ? '特殊召喚角色' : '生活生產系')}｜稀有度：<span class="preview-rarity-text rarity-${rarityId}">${rarity.name}</span></p>
+          <p>技能：${job.skill ? `${job.skill.name}：${job.skill.desc}` : '無主動技能'}</p>
+          <p class="muted">被動：${jobPassive(job.id).desc || '一般作戰單位'}</p>
+          <p class="muted">${combat}</p>
+          <p class="muted">${lockedNote}</p>
+        </div>
+      </div>
+      ${job.reference ? `<img class="preview-ref-large" src="${job.reference}" alt="${job.name}完整參考圖" loading="lazy"/>` : ''}
+      <div class="unit-actions"><button data-close>關閉預覽</button></div>
+    </div>`, { hideClosePreview: true });
+}
+
+function openEventBossPreview(bossId) {
+  const boss = EVENT_BOSSES.find(b => b.id === bossId);
+  if (!boss) return;
+  const combat = `預計血量 ${boss.plannedHp}｜預計攻擊 ${boss.plannedAtk}｜預計戰力 ${boss.plannedPower}｜弱點：${boss.weakness.map(attackTypeLabel).join('、')}`;
+  openModal(`
+    <div class="job-preview-modal rarity-border-eventEpic">
+      <div class="preview-hero-card">
+        <div class="preview-avatar">${monsterAvatarHtml(boss)}</div>
+        <div>
+          <h2 class="rarity-eventEpic">${boss.icon} ${boss.name}</h2>
+          <p>定位：${boss.title}｜狀態：活動未開放</p>
+          <p>技能：${boss.skills.join('、')}</p>
+          <p class="muted">${combat}</p>
+          <p class="muted">${boss.desc}</p>
+          <p class="muted">${boss.unlock}</p>
+        </div>
+      </div>
+      ${boss.reference ? `<img class="preview-ref-large" src="${boss.reference}" alt="${boss.name}完整參考圖" loading="eager"/>` : ''}
+      <div class="unit-actions"><button data-close>關閉預覽</button></div>
+    </div>`, { hideClosePreview: true });
+}
+
+function renderGacha() {
+  const box = document.getElementById('gachaContent');
+  if (!box) return;
+  if (pendingRecruit) {
+    const rarityId = pendingRecruit.rarityId;
+    const auraClass = rarityId ? `ritual-aura-${rarityId}` : '';
+    const rarityClass = rarityId ? `rarity-${rarityId}` : '';
+    const particleClass = rarityId === 'secret' ? 'violet-particles' : rarityId === 'eventEpic' || rarityId === 'mythic' ? 'red-particles' : rarityId === 'ultra' ? 'gold-particles' : rarityId === 'holo' ? 'tea-particles' : '';
+    const revealing = pendingRecruit.phase === 'revealing';
+    const shards = revealing
+      ? `<div class="ritual-shards ${particleClass}" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => { const angle = (i / 14) * Math.PI * 2; const dx = Math.cos(angle) * (76 + (i % 3) * 18); const dy = Math.sin(angle) * (58 + (i % 4) * 14); const rot = i * 26; return `<span style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot}deg"></span>`; }).join('')}</div>`
+      : '';
+    const starField = `<div class="ritual-starfield" aria-hidden="true">${Array.from({ length: 32 }, (_, i) => { const x = 4 + (i * 37.7) % 92; const y = 8 + (i * 23.9) % 78; const delay = (i % 7) * 0.28; const size = 2 + (i % 3); return `<span style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--delay:${delay.toFixed(2)}s;--size:${size}px;--twinkle:${(0.8 + (i % 4) * 0.18).toFixed(2)}"></span>`; }).join('')}</div>`;
+    const motes = `<div class="ritual-motes" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => { const x = 8 + (i * 17.3) % 84; const y = 14 + (i * 29.7) % 68; const delay = (i % 5) * 0.32; const size = 3 + (i % 3); return `<span style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--delay:${delay.toFixed(2)}s;--size:${size}px"></span>`; }).join('')}</div>`;
+    const dust = pendingRecruit.phase === 'summon-charge' || pendingRecruit.phase === 'pack-tearing' ? `<div class="ritual-dust" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => { const angle = (i / 16) * Math.PI * 2; const dx = (Math.cos(angle) * (120 + (i % 3) * 18)).toFixed(1); const dy = (Math.sin(angle) * (78 + (i % 4) * 14)).toFixed(1); const delay = ((i % 5) * 0.12).toFixed(2); return `<span style="--dx:${dx}px;--dy:${dy}px;--delay:${delay}s"></span>`; }).join('')}</div>` : '';
+    const shockwave = revealing ? '<i class="ritual-shockwave" aria-hidden="true"></i><i class="ritual-shockwave second" aria-hidden="true"></i>' : '';
+    const flash = revealing ? '<i class="ritual-flash" aria-hidden="true"></i>' : '';
+    const packVisible = pendingRecruit.phase === 'summon-charge' || pendingRecruit.phase === 'pack-tearing';
+    const packHtml = packVisible ? `<div class="tear-pack ritual-pack cosmic-pack ${pendingRecruit.phase}" aria-hidden="true" style="--tear-p:${pendingRecruit.progress}">
+        <div class="pack-halo" aria-hidden="true"></div>
+        <div class="pack-foil" aria-hidden="true"></div>
+        <div class="tear-card-back">✦<small>星界召喚</small><em>星塵集結中</em></div>
+        <div class="pack-seal" aria-hidden="true">✦</div>
+        <div class="pack-title" aria-hidden="true">星界卡包</div>
+        <div class="tear-pack-top"></div>
+        <div class="tear-pack-bottom"></div>
+        <div class="tear-seam"></div>
+      </div>` : '';
+    const floatingCards = pendingRecruit.count === 1
+      ? `<button type="button" class="summon-float-card ${auraClass} ${rarityClass}" data-action="reveal-card" role="button" aria-label="點擊揭示星靈卡片"><span class="float-runestars">✦ ◇ ✧ ◈</span><strong>✦ ${RARITIES[rarityId]?.name || '星靈'}卡</strong><small>1 張${RARITIES[rarityId]?.name || ''}卡片等待揭示</small><em>點擊打開召喚結果</em></button>`
+      : `<div class="float-card-row">${Array.from({ length: pendingRecruit.count }, (_, i) => { const resultRarityId = pendingRecruit.results[i]?.rarityId || rarityId; return `<button type="button" class="summon-float-card float-card-slot ${auraClass} rarity-${resultRarityId}" data-action="reveal-card" role="button" aria-label="點擊揭示十連召喚結果" style="--i:${i};--delay:${(i % 5) * 0.18}s"><span class="float-runestars">✦</span><strong>第 ${i + 1} 張</strong><small>星靈卡</small><em>點擊揭示</em></button>`; }).join('')}</div>`;
+    const helpText = pendingRecruit.phase === 'summon-charge'
+      ? '召喚陣集結中，星塵與星光會先向卡包匯聚。'
+      : pendingRecruit.phase === 'pack-tearing'
+        ? '封印裂開的瞬間，卡包上下層會沿著撕裂縫隙分開，星光先從中央透出。'
+        : pendingRecruit.phase === 'card-ready'
+          ? '卡包已化作星空粒子散去，星靈卡片漂浮在召喚台前；點擊卡片才會打開揭示結果。'
+          : '卡片翻轉中，正在確認星靈軌跡、稀有度光環與碎片特效…';
+    const rarityColor = { rare: '#6db7ff', holo: '#e6b87f', ultra: '#ffd454', secret: '#b78cff', eventEpic: '#ff5a6e' }[rarityId] || '#ffd454';
+    box.innerHTML = `<section class="gacha-hero gacha-reveal-stage ritual-stage ritual-active ${auraClass} ${pendingRecruit.phase}" style="--rarity:${rarityColor}" aria-live="polite">
+      ${starField}
+      <div class="ritual-nebula" aria-hidden="true"></div>
+      <div class="ritual-pillars" aria-hidden="true"></div>
+      <i class="ritual-spotlight" aria-hidden="true"></i>
+      <i class="ritual-rune ritual-rune-a" aria-hidden="true"></i>
+      <i class="ritual-rune ritual-rune-b" aria-hidden="true"></i>
+      <div class="ritual-orbit" aria-hidden="true"><span>✦</span><span>◇</span><span>✧</span><span>◈</span></div>
+      ${motes}
+      ${dust}
+      <div class="ritual-pedestal" aria-hidden="true"></div>
+      ${shards}
+      ${shockwave}
+      ${flash}
+      ${packHtml}
+      ${floatingCards}
+      <div class="ritual-vignette" aria-hidden="true"></div>
+      <p class="ritual-status">${pendingRecruit.stage}</p>
+      <p class="muted">${helpText}</p>
+    </section>`;
+    return;
+  }
+  const entries = Object.entries(RARITIES);
+  const unlocked = entries.filter(([, r]) => !r.pool && (!Number.isInteger(r.minStage) || protagonistStage() >= r.minStage));
+  const total = unlocked.reduce((sum, [, r]) => sum + r.weight, 0) || 1;
+  const rarityHtml = entries.map(([id, r]) => {
+    const locked = !r.pool && Number.isInteger(r.minStage) && protagonistStage() < r.minStage;
+    const chance = locked ? 0 : r.weight / total * 100;
+    const lockedText = r.pool === 'event' ? '活動限定｜尚未開放抽取' : r.pool === 'locked' ? '神話限定｜尚未開放抽取' : locked ? `主角${protagonistStageLabel(r.minStage)}解鎖` : `機率 ${chance.toFixed(1)}%｜基礎權重 ${r.weight}`;
+    return `<div class="gacha-rarity rarity-${id}">
+      <div class="item-top"><strong>${r.name}</strong><span>數值 ×${r.mult}</span></div>
+      <div class="muted">${lockedText}</div>
+    </div>`;
+  }).join('');
+
+  const poolJobs = availableRecruitJobs();
+  const homeJobs = homePoolPreviewJobs();
+  const poolTotal = poolJobs.reduce((sum, job) => sum + recruitJobWeight(job), 0) || 1;
+  const previewJobs = JOBS.filter(j => j.preview);
+  const previewHtml = previewJobs.map(job => {
+    const rarityId = jobDisplayRarityId(job);
+    const rarity = RARITIES[rarityId] || RARITIES.secret;
+    const eventOnly = job.preview === 'event';
+    const status = eventOnly
+      ? '活動限定｜目前未開放'
+      : job.preview === 'mythic'
+        ? '神話｜目前未開放'
+        : job.pool === 'ultra-future'
+          ? '四轉規劃｜常駐傳說預告'
+          : job.pool === 'ultra-limited'
+            ? '限定規劃｜未來活動傳說'
+            : '未來卡池預告';
+    const combat = job.combat ? `血 ${job.combat.hp}｜攻 ${job.combat.atk}｜防 ${job.combat.def}${job.combat.heal ? `｜治療 ${job.combat.heal}` : ''}` : '無戰鬥定位';
+    return `<button type="button" class="gacha-job preview-job rarity-border-${rarityId}" data-action="preview-job" data-id="${job.id}">
+      <img class="preview-thumb" src="${job.reference}" alt="${job.name}完整參考圖" loading="lazy"/>
+      <span class="job-copy">
+        <span class="item-top"><strong class="rarity-${rarityId}">${job.icon} ${job.name}</strong><span class="muted"><span class="preview-rarity-text rarity-${rarityId}">${rarity.name}</span>｜${status}</span></span>
+        <span class="muted">${job.line}｜${attackTypeLabel(job.attackType)}｜${combat}</span>
+        <span class="muted">${job.skill ? `${job.skill.name}：${job.skill.desc}` : ''}</span>
+        <span class="preview-open">✦ 打開完整瀏覽圖</span>
+      </span>
+    </button>`;
+  }).join('');
+  const eventBossHtml = EVENT_BOSSES.map(boss => {
+    const combat = `預計血 ${boss.plannedHp}｜攻 ${boss.plannedAtk}｜戰力 ${boss.plannedPower}｜弱點 ${boss.weakness.map(attackTypeLabel).join('、')}`;
+    return `<button type="button" class="gacha-job preview-job rarity-border-eventEpic" data-action="preview-event-boss" data-id="${boss.id}">
+      <img class="preview-thumb" src="${boss.reference}" alt="${boss.name}完整參考圖" loading="eager"/>
+      <span class="job-copy">
+        <span class="item-top"><strong class="rarity-eventEpic">${boss.icon} ${boss.name}</strong><span class="muted">活動 BOSS｜${boss.unlock}</span></span>
+        <span class="muted">${boss.title}｜${combat}</span>
+        <span class="muted">技能：${boss.skills.join('、')}</span>
+        <span class="preview-open">✦ 打開完整瀏覽圖</span>
+      </span>
+    </button>`;
+  }).join('');
+  const jobHtml = homeJobs.map(job => {
+    const owned = state.roster.some(h => h.job === job.id);
+    const locked = !jobUnlocked(job);
+    const rarity = jobDisplayRarity(job);
+    const rarityId = jobDisplayRarityId(job);
+    const weight = recruitJobWeight(job);
+    const chance = locked ? 0 : weight / poolTotal * 100;
+    const typeLabel = job.type === 'special' ? '特殊召喚角色' : job.type === 'hero' ? '戰鬥英雄' : job.type === 'final' ? '最終職業' : '家園支援 NPC';
+    const prod = Object.entries(job.production || {}).map(([k, v]) => resourceText(k, Math.max(1, Math.round(v * 1.25)), '+')).join('、') || '無生產加成';
+    const attackLabel = attackTypeLabel(job.attackType);
+    const combat = job.combat ? `屬性：${attackLabel}｜血 ${job.combat.hp}｜攻 ${job.combat.atk}｜防 ${job.combat.def}${job.combat.heal ? `｜治療 ${job.combat.heal}` : ''}` : `屬性：${attackLabel}｜無戰鬥定位`;
+    const guardianText = job.type === 'final' && !job.draft ? '<div class="muted">守城特化：駐守時獲生命與防禦強化；大世界不保留額外加成。</div>' : job.draft ? '<div class="muted">草稿規劃：前置轉職鏈與守城定位待後續規劃。</div>' : '';
+    const referenceThumb = job.reference ? `<img class="preview-thumb" src="${job.reference}" alt="${job.name}參考圖" loading="lazy"/>` : '';
+    const cardClass = `gacha-job ${owned ? 'owned' : ''} ${job.type}${job.reference ? ' preview-job' : ''} rarity-border-${rarityId}${locked ? ' preview-job' : ''}`;
+    const cardOpen = job.reference ? `data-action="preview-job" data-id="${job.id}"` : '';
+    const statusText = owned ? '已擁有' : locked ? `未開放｜主角${protagonistStageLabel(job.unlockStage || 0)}解鎖` : `機率 ${chance.toFixed(1)}%`;
+    return `<button type="button" class="${cardClass}" ${cardOpen}>
+      ${referenceThumb}
+      <span class="job-copy">
+        <span class="job-stars" aria-hidden="true">✦ ◇ ✦</span>
+        <div class="item-top"><strong class="rarity-${rarityId}">${job.icon} ${job.name}</strong><span class="muted">${typeLabel}｜<span class="preview-rarity-text rarity-${rarityId}">${rarity.name}</span>｜${statusText}</span></div>
+        <div class="muted">${prod}</div>
+        <div class="muted">${combat}${job.skill ? `｜${job.skill.name}` : ''}</div>
+        ${job.desc ? `<div class="muted">${job.desc}</div>` : ''}
+        ${guardianText}
+      </span>
+    </button>`;
+  }).join('');
+
+  const full = state.roster.length >= rosterCap();
+  const poorSingle = state.resources.coin < SUMMON_SINGLE_COST || state.stamina < SUMMON_SINGLE_STAMINA;
+  const poorTen = state.resources.coin < SUMMON_TEN_COST || state.stamina < SUMMON_TEN_STAMINA;
+  const disabledSingle = full || poorSingle;
+  const disabledTen = full || poorTen;
+  const reasonSingle = full ? `同伴名額已滿 ${state.roster.length}/${rosterCap()}` : poorSingle ? '單次召喚金幣或體力不足' : '單次召喚';
+  const reasonTen = full ? `同伴名額已滿 ${state.roster.length}/${rosterCap()}` : poorTen ? '十連召喚金幣或體力不足' : '十連召喚｜金幣 9 折';
+
+  box.innerHTML = `
+    <section class="gacha-hero">
+      <div>
+        <span class="gacha-kicker">STAR REALM SUMMON ARCHIVE</span>
+        <h2>✦ 星界召喚台</h2>
+        <p class="muted">召喚台會先展開星空召喚陣與星塵卡包；卡包集結完成後會化為漂浮的星靈卡片，點擊卡片才會打開揭示結果。卡池包含基礎、資深、稀有、菁英與里程碑支援家園 NPC，以及低機率特殊角色；傳說、史詩、神話與活動神話保留給未來戰鬥預覽或活動角色。主角未來戰鬥分支與草稿最終職業暫不進入抽取，後續依主角轉職階段或家園進度規劃對應開放。單次召喚消耗 ${SUMMON_SINGLE_COST} 金幣與 ${SUMMON_SINGLE_STAMINA} 體力；十連召喚金幣 9 折為 ${SUMMON_TEN_COST}，體力 ${SUMMON_TEN_STAMINA}。重複職業會依稀有度轉成卡片碎片，高稀有度額外給結晶。</p>
+      </div>
+      <div class="gacha-status"><span>同伴 ${state.roster.length}/${rosterCap()}</span><span>金幣 ${Math.floor(state.resources.coin)}</span><span>體力 ${state.stamina}</span></div>
+      <div class="summon-button-row">
+        <button class="primary ritual-summon-btn" data-action="recruit" ${disabledSingle ? 'disabled' : ''}>${disabledSingle ? reasonSingle : `✦ 單次召喚｜${SUMMON_SINGLE_COST} 金幣・${SUMMON_SINGLE_STAMINA} 體力`}</button>
+        <button class="secondary ritual-summon-btn" data-action="recruit-ten" ${disabledTen ? 'disabled' : ''}>${disabledTen ? reasonTen : `✦ 十連召喚｜${SUMMON_TEN_COST} 金幣・${SUMMON_TEN_STAMINA} 體力（9 折）`}</button>
+      </div>
+      <div class="effect-preview-row ritual-preview-panel">
+        <span class="muted">完整開卡流程測試：集結 → 撕裂 → 卡片揭示；不消耗資源、不加入隊伍、不寫入存檔。</span>
+        <button class="secondary rarity-common" data-action="preview-rarity" data-id="common">普通星光預覽</button>
+        <button class="secondary rarity-rare" data-action="preview-rarity" data-id="rare">稀有藍光預覽</button>
+        <button class="secondary rarity-holo" data-action="preview-rarity" data-id="holo">☕ 菁英奶茶光暈預覽</button>
+        <button class="secondary rarity-ultra" data-action="preview-rarity" data-id="ultra">✦ 傳說金輝預覽</button>
+        <button class="secondary rarity-secret" data-action="preview-rarity" data-id="secret">✧ 史詩紫曜預覽</button>
+        <button class="secondary rarity-eventEpic" data-action="preview-rarity" data-id="eventEpic">活動神話赤光預覽</button>
+      </div>
+    </section>
+    <section class="gacha-columns">
+      <div class="gacha-side"><h3>稀有度與機率</h3><div class="gacha-rarity-grid">${rarityHtml}</div></div>
+      <div class="gacha-pool"><h3>本期家園建設與特殊角色</h3><div class="card-row">${jobHtml}</div></div>
+    </section>
+    <section class="gacha-preview">
+      <h3>✦ 傳說、神話與活動限定戰鬥 NPC 預覽</h3>
+      <p class="muted">八名傳說角色與兩名神話角色為未開放戰鬥預覽；深淵女皇為活動神話戰鬥 NPC，活動開放前無法抽取。點選卡片可查看完整角色參考圖與定位。</p>
+      <div class="preview-grid">${previewHtml}</div>
+    </section>
+    <section class="gacha-preview">
+      <h3>✦ 活動 BOSS 預覽（尚未開放）</h3>
+      <p class="muted">暴食暴君已列入未來活動 BOSS 檔案；活動何時開啟稍後規劃，目前不會進入常駐掉落、夜戰序列或一般區域首領戰。</p>
+      <div class="preview-grid">${eventBossHtml}</div>
+    </section>`;
+}
+
+function resourceChip(key, value, cap = 0) {
+  const icon = RESOURCE_ICONS[key] || '📦';
+  const amount = Math.floor(value || 0);
+  const capText = cap > 0 && key !== 'coin' ? `/${cap}` : '';
+  return `<span class="resource res-${key}"><span class="res-icon" aria-hidden="true">${icon}</span><span class="res-copy">${RESOURCE_LABELS[key]}</span><b>${amount}${capText}</b></span>`;
+}
+
+function resourceText(key, amount, prefix = '') {
+  const icon = RESOURCE_ICONS[key] || '📦';
+  const amountText = amount === '' || amount == null ? '' : ` ${prefix}${amount}`;
+  return `${icon} ${RESOURCE_LABELS[key]}${amountText}`;
+}
+
+function resourceEntriesText(map, options = {}) {
+  const sep = options.sep || '、';
+  const prefix = options.prefix || '';
+  return Object.entries(map || {}).map(([key, value]) => resourceText(key, value, prefix)).join(sep);
+}
+
+function renderResources() {
+  const cap = resourceCap();
+  document.getElementById('resources').innerHTML = Object.entries(state.resources)
+    .filter(([k, v]) => v > 0 || ['food', 'wood', 'stone', 'iron', 'coin'].includes(k))
+    .map(([k, v]) => resourceChip(k, v, cap)).join('');
+}
+
+function renderBuildings() {
+  const list = document.getElementById('buildingList');
+  const trapUnlocked = isUnlocked('trap');
+  let homeGrid = '', workshop = '', quest = '';
+  const claimable = MILESTONES.filter(m => !state.milestones.claimed[m.id] && m.check(state)).length;
+
+  PLOT_IDS.forEach(plotId => {
+    const occupant = buildingAtPlot(plotId);
+    if (!occupant) {
+      homeGrid += `<button class="home-plot empty" data-action="place-building" data-plot="${plotId}"><span>＋ ${plotLabel(plotId)}</span></button>`;
+      return;
+    }
+    const b = homeBuildingState(occupant.id);
+    const hero = occupant.kind === 'production' ? heroById(b.worker) : null;
+    let meta = '';
+    if (occupant.kind === 'production') meta = hero ? `生產 ${productionDisplay(hero, BUILDINGS[occupant.id].resource)}/tick` : '尚未指派';
+    else if (occupant.id === 'wall') meta = `耐久 ${Math.max(0, Math.round(b.hp))}/${b.maxHp}`;
+    else if (occupant.id === 'tower') meta = `戰力 ${b.power}`;
+    else if (occupant.id === 'barracks') meta = `名額 ${rosterCap()}｜戰力 +${(b.level - 1) * 5}%`;
+    else if (occupant.id === 'warehouse') meta = `資源上限 ${resourceCap()}`;
+    else meta = `陷阱傷害 ${b.level * 8}${trapUnlocked ? '' : ' · 未解鎖'}`;
+    homeGrid += `<button class="home-plot occupied" data-action="building-detail" data-id="${occupant.id}" title="點開查看配置、升級與移動">
+      <div class="plot-card">
+        <div class="plot-icon">${occupant.icon}</div>
+        <strong>${occupant.name}</strong>
+        <span class="plot-meta">Lv.${b.level}｜${meta}</span>
+      </div>
+    </button>`;
+  });
+
+  const unplaced = HOME_BUILDING_DEFS.filter(d => !homeBuildingState(d.id).plot);
+  const unplacedText = unplaced.length ? `未放置：${unplaced.map(d => `${d.icon}${d.name}`).join('、')}` : '所有建設都已配置。';
+
+  RECIPES.forEach(recipe => {
+    const costText = resourceEntriesText(recipe.cost, { sep: ' / ' });
+    workshop += `<div class="building-card">
+      <div class="building-head"><strong>${recipe.icon} ${recipe.name}</strong><span class="building-meta">${costText}</span></div>
+      <div class="muted">${recipe.desc}</div>
+      <div class="building-actions"><button data-action="craft" data-id="${recipe.id}">製作</button></div>
+    </div>`;
+  });
+
+  EQUIP_CRAFT.forEach(recipe => {
+    const costText = resourceEntriesText(recipe.cost, { sep: ' / ' });
+    const equipTemplate = EQUIPMENT_POOL.find(e => e.id === recipe.equip);
+    const locked = equipTemplate?.quality === 'holo' && !isUnlocked('holo-craft');
+    workshop += `<div class="building-card">
+      <div class="building-head"><strong>${recipe.icon} ${recipe.name}</strong><span class="building-meta">${locked ? '未解鎖' : costText}</span></div>
+      <div class="muted">${recipe.desc}${locked ? '（擊退 5 波怪物後解鎖）' : ''}</div>
+      <div class="building-actions"><button data-action="craft" data-id="${recipe.id}" ${locked ? 'disabled' : ''}>${locked ? '尚未解鎖' : '鍛造'}</button></div>
+    </div>`;
+  });
+
+  const guideId = activeGuideMilestoneId();
+  MILESTONES.forEach(milestone => {
+    const claimed = Boolean(state.milestones.claimed[milestone.id]);
+    const prev = milestone.requires ? MILESTONES.find(m => m.id === milestone.requires) : null;
+    const unlocked = !prev || Boolean(state.milestones.claimed[prev.id]);
+    const done = unlocked && milestone.check(state);
+    const rewardText = resourceEntriesText(milestone.reward);
+    const grantText = (milestone.grant || []).map(jobId => {
+      const job = JOBS.find(j => j.id === jobId);
+      return job ? `同伴 ${job.icon} ${job.name}` : '';
+    }).filter(Boolean).join('、');
+    const guideStep = guideId === milestone.id ? GUIDE_STEPS[milestone.id] : '';
+    const status = claimed ? '已完成' : !unlocked ? `未解鎖：先完成「${prev?.name || ''}」` : done ? '可領取' : '進行中';
+    quest += `<div class="building-card quest-card${unlocked ? '' : ' locked'}${guideStep ? ' guide-quest' : ''}">
+      <div class="building-head"><strong>${milestone.icon} ${milestone.name}</strong><span class="building-meta">${status}</span></div>
+      <div class="muted">${milestone.desc}</div>
+      <div class="quest-hint">${milestone.hint || ''}</div>
+      ${guideStep ? `<div class="guide-step">${guideStep}</div>` : ''}
+      <div class="muted">獎勵：${[rewardText, grantText].filter(Boolean).join('、')}</div>
+      <div class="building-actions"><button data-action="claim-milestone" data-id="${milestone.id}" ${claimed || !done ? 'disabled' : ''}>${claimed ? '已領取' : !unlocked ? '等待前一任務' : done ? '領取獎勵' : '未達成'}</button></div>
+    </div>`;
+  });
+
+  list.innerHTML = `
+    <section class="home-group">
+      <h3>🏠 我的家園配置</h3>
+      <div class="panel-note">點擊空地放置建設；未放置的建設不提供生產、陷阱、箭塔、兵營或倉庫加成。${unplacedText}</div>
+      <div class="home-grid">${homeGrid}</div>
+    </section>
+    <details class="home-group home-craft" ${state.ui.homeCraftOpen ? 'open' : ''}>
+      <summary>⚒️ 製作與鍛造</summary>
+      <div class="group-grid">${workshop}</div>
+    </details>
+    <details class="home-group home-quest" ${state.ui.homeQuestOpen ? 'open' : ''}>
+      <summary>📜 引導任務${guideId ? '（引導中）' : ''}${claimable ? `（${claimable} 可領取）` : ''}</summary>
+      <div class="group-grid">${quest}</div>
+    </details>`;
+
+  const craftBox = typeof list.querySelector === 'function' ? list.querySelector('.home-craft') : null;
+  if (craftBox?.addEventListener) craftBox.addEventListener('toggle', () => { state.ui.homeCraftOpen = craftBox.open; saveState(); });
+  const questBox = typeof list.querySelector === 'function' ? list.querySelector('.home-quest') : null;
+  if (questBox?.addEventListener) questBox.addEventListener('toggle', () => { state.ui.homeQuestOpen = questBox.open; saveState(); });
+}
+
+function openPlaceModal(plotId) {
+  const unplaced = HOME_BUILDING_DEFS.filter(d => !homeBuildingState(d.id).plot);
+  const options = unplaced.length
+    ? unplaced.map(d => `<button data-action="place-building" data-id="${d.id}" data-plot="${plotId}">${d.icon} ${d.name}</button>`).join('')
+    : '<p class="muted">目前沒有未放置的建設。</p>';
+  openModal(`<h2>放置到 ${plotLabel(plotId)}</h2><div class="card-row">${options}</div><div class="unit-actions"><button data-close>關閉</button></div>`);
+}
+
+function openMoveBuildingModal(buildingId) {
+  const def = HOME_BUILDING_DEFS.find(d => d.id === buildingId);
+  if (!def) return;
+  const current = homeBuildingState(buildingId).plot;
+  const options = PLOT_IDS.filter(p => p === current || !buildingAtPlot(p, buildingId))
+    .map(p => `<button data-action="place-building" data-id="${buildingId}" data-plot="${p}">${plotLabel(p)}${p === current ? '（目前）' : ''}</button>`).join('');
+  openModal(`<h2>移動 ${def.icon} ${def.name}</h2><div class="card-row">${options}</div><div class="unit-actions"><button data-close>關閉</button></div>`);
+}
+
+function openBuildingModal(buildingId) {
+  const def = HOME_BUILDING_DEFS.find(d => d.id === buildingId);
+  const b = def && homeBuildingState(def.id);
+  if (!def || !b) return;
+  const hero = def.kind === 'production' ? heroById(b.worker) : null;
+  const options = ['<option value="">空閒</option>'].concat(
+    state.roster.filter(h => h.assignment === 'idle' || h.uid === b.worker)
+      .map(h => `<option value="${h.uid}" ${h.uid === b.worker ? 'selected' : ''}>${h.isPlayer ? `🧭 主角：${h.name}` : `${h.icon} ${h.name}`}</option>`)
+  ).join('');
+  const upgradeAction = def.kind === 'production' ? 'upgrade-building' : def.kind === 'defense' ? 'upgrade-defense' : 'upgrade-facility';
+  const upgradeDisabled = def.id === 'trap' && !isUnlocked('trap') ? 'disabled' : '';
+  let meta = '';
+  if (def.kind === 'production') meta = hero ? `生產 ${productionDisplay(hero, BUILDINGS[def.id].resource)}/tick` : '尚未指派主角或同伴。';
+  else if (def.id === 'wall') meta = `耐久 ${Math.max(0, Math.round(b.hp))}/${b.maxHp}`;
+  else if (def.id === 'tower') meta = `戰力 ${b.power}；未放置時不提供塔戰力。`;
+  else if (def.id === 'barracks') meta = `同伴名額 ${rosterCap()}；英雄戰力 +${(b.level - 1) * 5}%。`;
+  else if (def.id === 'warehouse') meta = `資源上限 ${resourceCap()}；未放置時使用基礎上限。`;
+  else meta = `陷阱傷害 ${b.level * 8}${isUnlocked('trap') ? '' : '，守住第 1 晚後解鎖'}。`;
+  const workerSelect = def.kind === 'production'
+    ? `<label class="muted">指派工作者（主角或同伴）<select data-action="assign-building" data-building="${def.id}">${options}</select></label>`
+    : '';
+  openModal(`<h2>${def.icon} ${def.name}</h2>
+    <div class="muted">${meta}</div>
+    ${workerSelect}
+    <div class="unit-actions">
+      <button data-action="${upgradeAction}" data-id="${def.id}" ${upgradeDisabled}>升級</button>
+      <button data-action="move-building" data-id="${def.id}">移動位置</button>
+      <button data-close>關閉</button>
+    </div>`);
+}
+
+function renderBattle() {
+  const mode = state.page === 'gacha' ? 'gacha' : state.page === 'world' ? 'world' : 'home';
+  state.worldMode = mode === 'gacha' ? state.worldMode : mode;
+  document.body?.classList?.toggle('home-layout', mode === 'home');
+  const homePage = document.getElementById('homePage');
+  const worldPage = document.getElementById('worldPage');
+  const gachaPage = document.getElementById('gachaPage');
+  if (homePage) homePage.classList?.toggle('hidden', mode !== 'home');
+  if (worldPage) worldPage.classList?.toggle('hidden', mode !== 'world');
+  if (gachaPage) gachaPage.classList?.toggle('hidden', mode !== 'gacha');
+  document.querySelectorAll('[data-action="switch-page"]').forEach(btn => btn.classList?.toggle('active', btn.dataset.page === mode));
+
+  const wall = state.defense.wall;
+  document.getElementById('wallBar').style.width = `${Math.max(0, wall.hp / wall.maxHp * 100)}%`;
+  document.getElementById('defPower').textContent = defensePower();
+  document.getElementById('defenders').innerHTML = defenders().map(h => {
+    const pos = POSITIONS[h.position] || POSITIONS.back;
+    return `<span class="chip">${pos.icon} ${h.icon} ${h.name} · ${pos.name}</span>`;
+  }).join('') || '<span class="muted">無駐守英雄</span>';
+
+  const enemy = state.enemy;
+  document.getElementById('enemyBar').style.width = enemy ? `${Math.max(0, enemy.hp / enemy.maxHp * 100)}%` : '0%';
+  document.getElementById('enemyPower').textContent = enemy ? enemy.power : 0;
+  document.getElementById('enemyInfo').textContent = enemy ? `${enemy.count} 隻來犯怪物` : '夜晚結束後才會出現';
+  document.getElementById('combatReport').textContent = enemy && enemy.lastDamage ? `本輪我方造成 ${enemy.lastDamage} 傷害，城牆承受 ${enemy.lastWallDamage || 0} 傷害` : '';
+
+  const world = state.world;
+  const zone = currentZone();
+  document.getElementById('worldPower').textContent = worldPower();
+  document.getElementById('worldSquad').innerHTML = worldDefenders().map(h => {
+    const pos = POSITIONS[h.position] || POSITIONS.back;
+    return `<span class="chip">${pos.icon} ${h.icon} ${h.name} · ${pos.name}</span>`;
+  }).join('') || '<span class="muted">尚未指派遠征角色</span>';
+  const skillBar = document.getElementById('worldSkillBar');
+  if (skillBar) skillBar.innerHTML = worldSkillBarHtml();
+  const zoneSelect = document.getElementById('worldZoneSelect');
+  if (zoneSelect) {
+    zoneSelect.innerHTML = WORLD_ZONES.map(z => {
+      const unlocked = zoneUnlocked(z);
+      const lockReason = !unlocked ? ` · ${zoneLockReasonText(z)}` : '';
+      return `<option value="${z.id}" ${z.id === zone.id ? 'selected' : ''} ${unlocked ? '' : 'disabled'}>${z.name} · ${z.level}${lockReason}</option>`;
+    }).join('');
+  }
+  const zoneInfo = document.getElementById('worldZoneInfo');
+  if (zoneInfo) {
+    const lockText = zoneUnlocked(zone) ? '' : `｜${zoneLockReasonText(zone)}`;
+    zoneInfo.textContent = `${zone.biome}${lockText}｜${zone.desc}｜據點：${zone.nodes.slice(0, 6).join('、')} 等`;
+  }
+  const record = document.getElementById('worldRecord');
+  if (record) {
+    const clearedCount = Object.keys(state.stats.clearedZones || {}).length;
+    record.textContent = `大世界戰績：勝 ${state.stats.worldWins || 0} / 敗 ${state.stats.worldDefeats || 0}｜首領 ${state.stats.bossKills || 0}｜已探索區域 ${clearedCount}/${WORLD_ZONES.length}`;
+  }
+  const readiness = document.getElementById('worldReadiness');
+  if (readiness) readiness.innerHTML = worldReadinessHtml();
+  document.getElementById('worldEnemyPower').textContent = world.active || world.mode === 'roam' ? world.enemyPower : 0;
+  document.getElementById('worldEnemyInfo').textContent = world.mode === 'roam' ? `${world.enemies.length} 隻野外怪物，點選目標開戰` : world.active ? `${world.enemies.length} 隻野外怪物` : (world.cooldown > 0 ? `整頓中（${world.cooldown} 秒）` : '等待派出遠征小隊');
+  document.getElementById('worldReport').textContent = world.report;
+  renderWorldLootPanel();
+  const staminaNo = document.getElementById('staminaNo');
+  if (staminaNo) staminaNo.textContent = state.stamina;
+  const earlyNight = document.getElementById('earlyNight');
+  if (earlyNight) earlyNight.disabled = state.phase !== 'day' || state.postNight || state.world.mode !== 'idle' || defensePower() <= 0;
+  const morningBtn = document.getElementById('morningBtn');
+  if (morningBtn) morningBtn.classList.toggle('hidden', !state.postNight);
+  const worldStart = document.getElementById('worldStart');
+  if (worldStart) {
+    worldStart.disabled = state.phase !== 'day' || !worldDefenders().length || world.mode !== 'idle' || world.cooldown > 0 || state.stamina < 15;
+    worldStart.textContent = world.mode === 'combat' ? '遭遇戰進行中' : world.mode === 'roam' ? '點選怪物開始戰鬥' : world.cooldown > 0 ? `整頓中（${world.cooldown} 秒）` : '探索野外（15 體力）';
+  }
+  const worldBoss = document.getElementById('worldBoss');
+  if (worldBoss) {
+    worldBoss.disabled = state.phase !== 'day' || !worldDefenders().length || !defenders().length || world.mode !== 'idle' || world.cooldown > 0 || state.stamina < 25;
+    worldBoss.textContent = defenders().length ? '挑戰區域首領（25 體力）' : '首領需先派家園防守角色';
+  }
+
+  const homeUnits = document.getElementById('units');
+  if (homeUnits) homeUnits.className = `units ${state.phase}-scene big-world`;
+  const worldUnits = document.getElementById('worldUnits');
+  if (worldUnits) worldUnits.className = `units world-scene big-world`;
+  renderUnits();
+  const homeLog = document.getElementById('log');
+  if (homeLog) homeLog.innerHTML = state.log.map(l => `<div>• ${l}</div>`).join('');
+  const worldLog = document.getElementById('worldLog');
+  if (worldLog) worldLog.innerHTML = state.log.slice(-10).map(l => `<div>• ${l}</div>`).join('');
+}
+
+function renderUnits() {
+  const mode = state.page === 'gacha' ? 'gacha' : state.page === 'world' ? 'world' : (state.worldMode || 'home');
+  if (mode === 'gacha') return;
+  const box = document.getElementById(mode === 'world' ? 'worldUnits' : 'units');
+  if (!box) return;
+  let lineDefenders = [];
+  let enemies = [];
+  let defenderLabel = '駐守單位';
+  let enemyLabel = '怪物單位';
+  let emptyEnemy = '夜晚才會出現';
+
+  if (mode === 'world') {
+    defenderLabel = '遠征小隊';
+    enemyLabel = '野外怪物';
+    emptyEnemy = '等待派出遠征小隊';
+    lineDefenders = state.world.mode === 'idle' ? worldDefenders().map(snapshotDefender) : state.world.defenders;
+    enemies = state.world.enemies || [];
+  } else {
+    lineDefenders = state.battle?.defenders || [];
+    if (!lineDefenders.length) lineDefenders = defenders().map(snapshotDefender);
+    enemies = state.enemy?.units || [];
+  }
+
+  if (!lineDefenders.length && !enemies.length) { box.innerHTML = ''; return; }
+  if (mode === 'world') box.className = `units world-scene big-world ${state.world.mode === 'combat' ? 'combat-active' : 'roam'}`;
+
+  const unitHtml = (unit, isEnemy, index = 0, total = 0) => {
+    const hp = Math.max(0, unit.hp);
+    const pct = Math.max(0, Math.round(hp / unit.maxHp * 100));
+    const dead = hp <= 0;
+    const skill = unit.skill?.name ? `<span class="skill-bubble">${unit.skill.name}</span>` : '';
+    const shield = unit.shieldTurns > 0 ? '<span class="skill-bubble shield">聖盾</span>' : '';
+    const damage = unit.lastDamage
+      ? `<span class="damage-number ${unit.lastCrit ? 'crit' : ''} ${unit.lastWeak ? 'weak' : ''}">${unit.lastDamage}${unit.lastWeak ? ' 克制' : ''}</span>`
+      : (unit.lastMiss ? '<span class="damage-number miss">閃避</span>' : '');
+    const critLabel = unit.lastDamage && unit.lastCrit ? '<span class="crit-float">Critical!</span>' : '';
+    const heal = unit.lastHeal ? `<span class="damage-number heal">+${unit.lastHeal}</span>` : '';
+    const feedback = unit.lastHeal ? heal : unit.lastAttack ? '' : `${damage}${critLabel}`;
+    const weaknessText = isEnemy ? weaknessLabelText(unit.weakness) : '';
+    const attackText = !isEnemy && unit.attackType ? (ATTACK_TYPE_LABELS[unit.attackType] || unit.attackType) : '';
+    const counterReady = !isEnemy && enemies.some(enemy => enemy.hp > 0 && exploitsWeakness(unit, enemy));
+    const attackLine = attackText
+      ? `<div class="unit-attack">屬性：${attackText}${counterReady ? '｜<strong>克制</strong>' : ''}</div>`
+      : '';
+    const portrait = isEnemy ? monsterAvatarHtml(unit) : avatarHtml(unit.job || 'knight', unit.rarity || 'common');
+    const targeted = mode === 'world' && isEnemy && unit.eid === state.world.targetEid;
+    const rankY = unit.position === 'front' ? 10 : unit.position === 'back' ? -10 : (index % 3 - 1) * 6;
+    const approachClass = mode === 'world' && state.world.mode === 'combat' && state.world.approaching && !dead ? ' approaching' : '';
+    const hitClass = !dead && unit.lastDamage ? ' recent-hit' : '';
+    const critClass = !dead && unit.lastDamage && unit.lastCrit ? ' recent-crit' : '';
+    const weakClass = !dead && unit.lastDamage && unit.lastWeak ? ' recent-weak' : '';
+    const missClass = !dead && unit.lastMiss ? ' recent-miss' : '';
+    const attackClass = !dead && unit.lastAttack ? ' recent-attack' : '';
+    const spriteSheetJob = mode === 'world' && !isEnemy && (unit.job === 'knight' || unit.job === 'rogue') ? unit.job : '';
+    const knightSheet = spriteSheetJob === 'knight' ? '<span class="ro-knight-sheet" aria-hidden="true"></span>' : '';
+    const rogueSheet = spriteSheetJob === 'rogue' ? '<span class="ro-rogue-sheet" aria-hidden="true"></span>' : '';
+    const spriteSheetClass = spriteSheetJob === 'knight' ? 'knight-sheet-on' : spriteSheetJob === 'rogue' ? 'rogue-sheet-on' : '';
+    const visual = mode === 'world' ? ensureUnitVisual(unit, isEnemy ? 'enemy' : 'def', index, total || (isEnemy ? enemies.length : lineDefenders.length)) : null;
+    const visualKey = mode === 'world' ? unitVisualKey(unit, isEnemy) : '';
+    const spriteClass = mode === 'world' ? ' sprite-unit' : '';
+    const rankZ = unit.position === 'front' ? 5 : unit.position === 'back' ? 2 : 4;
+    const visualAttrs = mode === 'world' ? `data-unit-key="${visualKey}" data-sprite-state="${visual?.state || 'idle'}" data-frame="${visual?.frame || 0}" data-job="${unit.job || ''}" data-race="${unit.race || ''}"` : '';
+    const unitLeft = visual ? `${visual.x}%` : '50%';
+    const unitTop = visual ? `${visual.y}%` : '50%';
+    const targetAttr = mode === 'world' && isEnemy ? `data-action="world-target" data-eid="${unit.eid}"` : '';
+    return `<div class="battle-unit${spriteClass} ${dead ? 'dead' : ''} ${isEnemy ? 'enemy-unit' : 'defender-unit'} ${unit.elite ? 'elite-unit' : ''} ${targeted ? 'targeted' : ''}${spriteSheetClass ? ` ${spriteSheetClass}` : ''}${approachClass}${hitClass}${critClass}${weakClass}${missClass}${attackClass}" style="left:${unitLeft};top:${unitTop};z-index:${rankZ};--rank-y:${rankY}px" ${targetAttr} ${visualAttrs}>
+      <span class="unit-portrait">${portrait}<span class="ro-pixel-sprite" aria-hidden="true"><i class="px-leg px-leg-a"></i><i class="px-leg px-leg-b"></i><i class="px-torso"></i><i class="px-arm px-arm-a"></i><i class="px-arm px-arm-b"></i><i class="px-head"></i><i class="px-cloak"></i><i class="px-shield"></i><i class="px-weapon"></i></span>${knightSheet}${rogueSheet}${feedback}<span class="ro-weapon-slash" aria-hidden="true"></span><span class="ro-particles" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ro-foot-dust" aria-hidden="true"><i></i><i></i></span></span>
+      <div class="unit-info">${skill}${shield}<div class="unit-name">${unit.boss ? '👑 ' : ''}${unit.name}${unit.level ? ` Lv.${unit.level}` : ''}${unit.race ? ` · ${unit.race}` : ''}</div>${weaknessText ? `<div class="unit-weak">弱點：${weaknessText}</div>` : ''}${unit.trait ? `<div class="unit-trait">${unit.trait}</div>` : ''}${attackLine}<div class="mini-bar"><i style="width:${pct}%"></i></div></div>
+    </div>`;
+  };
+
+  box.innerHTML = `
+    <div class="unit-group"><h4>${defenderLabel}</h4><div class="unit-row">${lineDefenders.map((d, i) => unitHtml(d, false, i, lineDefenders.length)).join('') || '<span class="muted">無</span>'}</div></div>
+    <div class="unit-group"><h4>${enemyLabel}</h4><div class="unit-row">${enemies.map((e, i) => unitHtml(e, true, i, enemies.length)).join('') || `<span class="muted">${emptyEnemy}</span>`}</div></div>`;
+}
+
+function renderRoster() {
+  const tab = state.selectedTab;
+  const box = document.getElementById('tabContent');
+  if (tab === 'roster') {
+    box.innerHTML = `<div class="panel-note">同伴 ${state.roster.length}/${rosterCap()}｜兵營等級決定名額，任務會逐步介紹生產、守城、裝備、卡片與大世界。</div><div class="card-row">${state.roster.map(heroCard).join('')}</div>`;
+  } else if (tab === 'gear') {
+    box.innerHTML = `<div class="card-row">${state.equipment.map(equipmentCard).join('') || '<p class="muted">尚無裝備，守住夜晚怪物可獲得戰利品。</p>'}</div>`;
+  } else {
+    box.innerHTML = `<div class="card-row">${state.socketCards.map(socketCardHtml).join('') || '<p class="muted">尚無鑲嵌卡。</p>'}</div>`;
+  }
+}
+
+function renderWorldMap() {
+  const zone = currentZone();
+  const level = partyLevel();
+  const unlocked = zoneUnlocked(zone);
+  const clearedCount = Object.keys(state.stats.clearedZones || {}).length;
+  const cleared = state.stats.clearedZones[zone.id] ? '｜已攻略' : '';
+  const advice = unlocked
+    ? (level >= zone.minLevel ? `隊伍平均 Lv.${level}，符合 ${zone.name} 的建議等級。` : `隊伍平均 Lv.${level}，建議先提升到 Lv.${zone.minLevel} 再深入 ${zone.name}。`)
+    : `${zone.name} 尚未開放：${zoneLockReasonText(zone)}。`;
+  const progressSummary = `已攻略 ${clearedCount}/${WORLD_ZONES.length}｜野外勝場 ${state.stats.worldWins || 0}｜敗場 ${state.stats.worldDefeats || 0}｜首領討伐 ${state.stats.bossKills || 0}｜隊伍平均 Lv.${level}`;
+  const bossWeaknessText = weaknessLabelText(zone.boss.weakness);
+  const counterJobs = JOBS.filter(job => (job.type === 'hero' || job.type === 'final') && !job.draft && zone.boss.weakness.includes(job.attackType));
+  const counterText = counterJobs.length ? `｜對策：${counterJobs.map(job => `${job.icon}${job.name}`).join('、')}` : '';
+  const eliteWeaknessText = zone.elite ? weaknessLabelText(zone.elite.weakness) : '';
+  const fieldMonsters = (ZONE_NORMAL_POOL[zone.id] || []).map(id => MONSTERS.find(monster => monster.id === id)).filter(Boolean);
+  const fieldMonsterText = fieldMonsters.length ? fieldMonsters.map(monster => `${monster.icon}${monster.name}`).join('、') : '依區域種族隨機遭遇';
+  const fieldWeaknesses = [...new Set(fieldMonsters.flatMap(monster => monster.weakness || []))];
+  const fieldWeaknessText = fieldWeaknesses.length ? weaknessLabelText(fieldWeaknesses) : '未知';
+  const fieldExp = worldExpGain(zone, false);
+  const bossExp = worldExpGain(zone, true);
+  const zoneProgress = WORLD_ZONES.map(targetZone => {
+    const unlockedNow = zoneUnlocked(targetZone);
+    const clearedNow = Boolean(state.stats.clearedZones[targetZone.id]);
+    const status = clearedNow ? '已攻略' : unlockedNow ? '可探索' : zoneLockReasonText(targetZone);
+    const eliteText = targetZone.elite ? `｜菁英 ${targetZone.elite.icon} ${targetZone.elite.name}` : '';
+    const tierText = targetZone.boss.tier === 'apocalypse' ? '滅世級首領' : '區域首領';
+    const current = targetZone.id === zone.id;
+    return `<div class="zone-progress-item ${clearedNow ? 'cleared' : unlockedNow ? 'open' : 'locked'}${current ? ' current' : ''}">
+      <strong>${targetZone.name}${current ? ' · 目前' : ''}</strong>
+      <span class="muted">${targetZone.level}｜${tierText} ${targetZone.boss.icon} ${targetZone.boss.name}${eliteText}｜${status}</span>
+    </div>`;
+  }).join('');
+  return `<div class="zone-map-card">
+    <div class="zone-map-title"><strong>${zone.name}${cleared}</strong><span>${zone.level} · ${zone.biome}</span></div>
+    <img class="zone-map-img" src="${zone.map}" alt="${zone.name}地圖" loading="lazy" onerror="this.remove()">
+    <p class="muted">${zone.desc}</p>
+    <div class="stat-line">${advice}</div>
+    <div class="stat-line muted">大世界進度：${progressSummary}</div>
+    <div class="stat-line muted">主要威脅：${zone.enemyRaces.join('、')}｜區域材料：${resourceEntriesText(zone.loot)}</div>
+    <div class="stat-line muted">野外遭遇：${fieldMonsterText}</div>
+    <div class="stat-line muted">野外弱點：${fieldWeaknessText}</div>
+    <div class="stat-line muted">預估 EXP：一般戰 +${fieldExp}｜首領戰 +${bossExp}；額外掉落依既有規則整理為裝備、鑲嵌卡、首領結晶與礦石。</div>
+    <div class="stat-line muted">${zone.boss.tier === 'apocalypse' ? '滅世級首領' : '區域首領'}：${zone.boss.icon} ${zone.boss.name} Lv.${zone.bossLevel}｜弱點：${bossWeaknessText}${counterText}${zone.boss.trait ? `｜特性：${zone.boss.trait}` : ''}｜建議同時編制家園防守角色。</div>
+    ${zone.elite ? `<div class="stat-line muted">菁英小王：${zone.elite.icon} ${zone.elite.name} Lv.${zone.bossLevel - 1}｜弱點：${eliteWeaknessText}${zone.elite.trait ? `｜特性：${zone.elite.trait}` : ''}</div>` : ''}
+    <div class="chips">${zone.nodes.map(node => `<span class="chip">${node}</span>`).join('')}</div>
+    <div class="zone-progress">
+      <div class="zone-progress-title">區域探索進度</div>
+      ${zoneProgress}
+    </div>
+  </div>`;
+}
+
+function ensureMarket() {
+  if (state.market.day === state.day && state.market.listings.length) return;
+  const resKeys = ['food', 'wood', 'stone', 'iron', 'leather', 'dust'];
+  const pick = resKeys[Math.floor(Math.random() * resKeys.length)];
+  const swapTo = resKeys.filter(k => k !== pick)[Math.floor(Math.random() * 4)];
+  const advJob = 'traveler';
+  state.market = {
+    day: state.day,
+    listings: [
+      { id: state.uid++, kind: 'resource', resource: pick, amount: 4 + Math.floor(Math.random() * 4), cost: { coin: 12 + state.day * 2 } },
+      { id: state.uid++, kind: 'equipment', quality: state.day >= 4 ? 'rare' : 'common', cost: { coin: 20 + state.day * 3, scrap: 2 } },
+      { id: state.uid++, kind: 'card', cost: { shard: 2, coin: 14 } },
+      { id: state.uid++, kind: 'exchange', from: pick, to: swapTo, amount: 4, cost: { [pick]: 4 } },
+      { id: state.uid++, kind: 'adv', job: advJob, cost: { essence: 1, coin: 18 } }
+    ]
+  };
+}
+
+function listingText(listing) {
+  if (listing.kind === 'resource') return resourceText(listing.resource, listing.amount, '×');
+  if (listing.kind === 'equipment') return `隨機${EQUIP_QUALITY[listing.quality]?.name || '普通'}裝備`;
+  if (listing.kind === 'card') return '隨機鑲嵌卡 ×1';
+  if (listing.kind === 'exchange') return `${resourceText(listing.from, listing.amount, '×')} → ${resourceText(listing.to, listing.amount, '×')}`;
+  if (listing.job === 'traveler') return '主角轉職結晶 ×1';
+  const jobName = JOB_META[listing.job]?.chain?.at(-1) || listing.job;
+  return `${jobName} 轉職結晶 ×1`;
+}
+
+function buyListing(listingId) {
+  const listing = state.market.listings.find(l => l.id === Number(listingId));
+  if (!listing || listing.sold) return;
+  if (!payCost(listing.cost)) return;
+  if (listing.kind === 'resource') state.resources[listing.resource] = (state.resources[listing.resource] || 0) + listing.amount;
+  else if (listing.kind === 'equipment') {
+    const eq = makeEquipment(EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)].id);
+    eq.quality = listing.quality;
+    state.equipment.push(eq);
+  } else if (listing.kind === 'card') {
+    const t = SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+    state.socketCards.push({ ...t, uid: state.uid++, level: 1, boundEquip: null });
+  } else if (listing.kind === 'exchange') state.resources[listing.to] = (state.resources[listing.to] || 0) + listing.amount;
+  else if (listing.kind === 'adv') state.advancement[listing.job] = (state.advancement[listing.job] || 0) + 1;
+  listing.sold = true;
+  addLog(`交易所成交：${listingText(listing)}。`);
+  afterChange();
+}
+
+function sellEquipment(equipId) {
+  const eq = equipById(equipId);
+  if (!eq || eq.boundHero) return;
+  const price = ({ common: 8, rare: 18, holo: 35, ultra: 50, secret: 70 }[eq.quality] || 10) + eq.refine * 5;
+  state.equipment = state.equipment.filter(e => e.uid !== eq.uid);
+  state.resources.coin += price;
+  addLog(`出售裝備「${eq.name}」，獲得 ${price} 金幣。`);
+  afterChange();
+}
+
+function sellCard(cardId) {
+  const card = cardById(cardId);
+  if (!card || card.boundEquip) return;
+  const price = 8 + card.level * 3;
+  state.socketCards = state.socketCards.filter(c => c.uid !== card.uid);
+  state.resources.coin += price;
+  addLog(`出售鑲嵌卡「${card.name}」，獲得 ${price} 金幣。`);
+  afterChange();
+}
+
+function renderMarket() {
+  ensureMarket();
+  const listings = state.market.listings.map(listing => {
+    const cost = resourceEntriesText(listing.cost, { sep: ' / ' });
+    return `<div class="item-card">
+      <div class="item-top"><strong>${listingText(listing)}</strong><span class="muted">${listing.sold ? '已成交' : cost}</span></div>
+      <div class="item-actions"><button data-action="market-buy" data-id="${listing.id}" ${listing.sold ? 'disabled' : ''}>購買 / 兌換</button></div>
+    </div>`;
+  }).join('');
+  const sellableEq = state.equipment.filter(e => !e.boundHero).map(e => `<div class="item-card"><div class="item-top"><strong>${e.name}</strong><span class="muted">未裝備</span></div><div class="item-actions"><button data-action="sell-equipment" data-id="${e.uid}">出售換金幣</button></div></div>`).join('');
+  const sellableCard = state.socketCards.filter(c => !c.boundEquip).map(c => `<div class="item-card"><div class="item-top"><strong>${c.name}</strong><span class="muted">未鑲嵌</span></div><div class="item-actions"><button data-action="sell-card" data-id="${c.uid}">出售換金幣</button></div></div>`).join('');
+  return `<h3>世界交易所（本地原型）</h3>
+    <p class="muted">目前為離線模擬市集：可使用金幣、材料、碎片或結晶兌換物品。真正玩家對玩家即時交易需要後端伺服器、帳號、物品唯一 ID 與防重複驗證。</p>
+    <div class="card-row">${listings}</div>
+    <h3>出售背包物品</h3>
+    <div class="card-row">${sellableEq || '<p class="muted">沒有可出售的未裝備裝備。</p>'}${sellableCard || '<p class="muted">沒有可出售的未鑲嵌卡片。</p>'}</div>`;
+}
+
+function renderHomeRewardPanel() {
+  const box = document.getElementById('homeRewardPanel');
+  if (!box) return;
+  const reward = state.homeReward;
+  if (!reward) {
+    box.innerHTML = `<div class="loot-empty">
+      <strong>家園獎勵與經驗紀錄</strong>
+      <p class="muted">尚未記錄家園生產、守城或任務獎勵；指派角色生產、完成守城或領取家園任務後，此處會顯示素材、金幣、EXP、裝備、卡片與結晶獎勵。</p>
+    </div>`;
+    return;
+  }
+  const resourceChips = Object.entries(reward.resources || {})
+    .filter(([, value]) => value > 0)
+    .map(([key, value]) => `<span class="loot-chip">${resourceText(key, value)}</span>`)
+    .join('') || '<span class="muted">無素材入包</span>';
+  const memberChips = (reward.members || []).map(member => {
+    const levelText = member.leveledUp ? `Lv.${member.beforeLevel}→${member.level} ⬆` : `Lv.${member.level}`;
+    const expGain = member.expGain ?? reward.expGain ?? 0;
+    return `<span class="loot-chip">${member.name} ${levelText} · EXP ${member.exp}/${member.threshold} · +${expGain}</span>`;
+  }).join('') || '<span class="muted">無成員 EXP 紀錄</span>';
+  const extras = [
+    ...(reward.equipment || []).map(item => `⚔️ ${item}`),
+    ...(reward.cards || []).map(item => `🃏 ${item}`),
+    ...(reward.crystals || []).map(item => `💎 ${item}`),
+    ...(reward.bonuses || []).map(item => `✨ ${item}`)
+  ];
+  const sourceText = reward.source === 'production' ? '建築生產週期' : reward.source === 'milestone' ? '家園任務' : reward.win ? '守城成功' : '守城撤退';
+  const expBlock = reward.win
+    ? reward.expGain > 0
+      ? `<div class="loot-row"><span>EXP</span><strong>參與成員 +${reward.expGain}</strong></div><div class="loot-chips">${memberChips}</div>`
+      : `<div class="loot-row"><span>EXP</span><strong>本次無 EXP 變化</strong></div>`
+    : `<div class="loot-row"><span>撤退</span><strong>${reward.injured || 0} 名成員受傷撤退，本次未取得戰利品</strong></div><div class="loot-chips">${memberChips}</div>`;
+  box.innerHTML = `<div class="loot-title">${reward.title}</div>
+    <div class="loot-row"><span>來源</span><strong>${sourceText}</strong></div>
+    <div class="loot-row"><span>日期</span><strong>第 ${reward.day || state.day} 天</strong></div>
+    ${expBlock}
+    <div class="loot-section"><span>素材與金幣</span><div class="loot-chips">${resourceChips}</div></div>
+    <div class="loot-section"><span>額外掉落與獎勵</span><div class="loot-chips">${extras.map(item => `<span class="loot-chip">${item}</span>`).join('') || '<span class="muted">本次未獲額外裝備、卡片、結晶或同伴獎勵。</span>'}</div></div>
+    <div class="loot-hint muted">${reward.detail || ''}</div>`;
+}
+
+function renderWorldLootPanel() {
+  const box = document.getElementById('worldLootPanel');
+  if (!box) return;
+  const loot = state.world?.lastLoot;
+  const zone = currentZone();
+  const expected = resourceEntriesText(zone.loot);
+  if (!loot) {
+    box.innerHTML = `<div class="loot-empty">
+      <strong>本次戰利品與經驗紀錄</strong>
+      <p class="muted">尚未記錄戰利品；探索野外或討伐首領後，此處會顯示素材、金幣、EXP、裝備、卡片與結晶掉落。</p>
+      <div class="muted">本區常見材料：${expected}</div>
+      <div class="muted">首領戰會另行記錄家園防守支援、敵人數與成員等級變化。</div>
+    </div>`;
+    return;
+  }
+  const resourceChips = Object.entries(loot.resources || {})
+    .filter(([, value]) => value > 0)
+    .map(([key, value]) => `<span class="loot-chip">${resourceText(key, value)}</span>`)
+    .join('') || '<span class="muted">無素材入包</span>';
+  const supportText = loot.homeSupport ? `家園防守支援 +${loot.homeSupport}%` : '無額外家園支援';
+  const enemyText = loot.enemyCount ? `${loot.enemyCount} 名敵方單位` : '—';
+  const memberChips = (loot.members || []).map(member => {
+    if (!loot.win) return `<span class="loot-chip">${member.name} Lv.${member.level} · ${member.dead ? '受傷撤退' : '撤退休養'}</span>`;
+    const levelText = member.leveledUp ? `Lv.${member.beforeLevel}→${member.level} ⬆` : `Lv.${member.level}`;
+    const expGain = member.expGain ?? loot.expGain ?? 0;
+    return `<span class="loot-chip">${member.name} ${levelText} · EXP ${member.exp}/${member.threshold} · +${expGain}</span>`;
+  }).join('') || '<span class="muted">無小隊成員紀錄</span>';
+  const expBlock = loot.win
+    ? `<div class="loot-row"><span>EXP</span><strong>小隊 +${loot.expGain}</strong></div>
+      <div class="loot-chips">${memberChips}</div>`
+    : `<div class="loot-row"><span>撤退</span><strong>${loot.injured || 0} 名成員受傷，本次未取得戰利品</strong></div>
+      <div class="loot-chips">${memberChips}</div>`;
+  const extras = [
+    ...(loot.equipment || []).map(item => `⚔️ ${item}`),
+    ...(loot.cards || []).map(item => `🃏 ${item}`),
+    ...(loot.crystals || []).map(item => `💎 ${item}`),
+    ...(loot.bonuses || []).map(item => `✨ ${item}`)
+  ];
+  box.innerHTML = `<div class="loot-title">${loot.win ? '✦ 本次收穫紀錄' : '✧ 撤退紀錄'}</div>
+    <div class="loot-row"><span>區域</span><strong>${loot.zoneName} Lv.${loot.zoneLevel}</strong></div>
+    <div class="loot-row"><span>目標</span><strong>${loot.target}</strong></div>
+    <div class="loot-row"><span>消耗</span><strong>體力 ${loot.staminaCost || '—'}</strong></div>
+    <div class="loot-row"><span>支援</span><strong>${supportText}</strong></div>
+    <div class="loot-row"><span>敵人</span><strong>${enemyText}</strong></div>
+    ${expBlock}
+    <div class="loot-section"><span>素材與金幣</span><div class="loot-chips">${resourceChips}</div></div>
+    <div class="loot-section"><span>額外掉落</span><div class="loot-chips">${extras.map(item => `<span class="loot-chip">${item}</span>`).join('') || '<span class="muted">本次未獲額外裝備、卡片或結晶。</span>'}</div></div>
+    <div class="loot-hint muted">本區常見材料：${expected}</div>`;
+}
+
+function renderWorldSidebar() {
+  const box = document.getElementById('worldTabContent');
+  if (!box) return;
+  const tab = state.selectedWorldTab || 'squad';
+  if (tab === 'quest') {
+    box.innerHTML = renderWorldQuests();
+  } else if (tab === 'skills') {
+    box.innerHTML = renderSkillBook();
+  } else if (tab === 'bag') {
+    box.innerHTML = bagHtml();
+  } else if (tab === 'market') {
+    box.innerHTML = renderMarket();
+  } else if (tab === 'map') {
+    box.innerHTML = renderWorldMap();
+  } else {
+    box.innerHTML = `<div class="card-row">${state.roster.map(heroCard).join('')}</div>`;
+  }
+  document.querySelectorAll('[data-action="world-tab"]').forEach(btn => btn.classList?.toggle('active', btn.dataset.wtab === tab));
+}
+
+function advancementHtml(h) {
+  const stages = h.jobBase.stages || [];
+  const hideProtagonistTraveler = h.type === 'protagonist' && h.job === 'traveler';
+  if (!stages.length || hideProtagonistTraveler) return '';
+  const draft = Boolean(h.jobBase?.draft || h.draft);
+  const title = draft ? '草稿形態參考' : stages.length === 1 ? '最終形態參考' : '五段進階';
+  const draftNote = draft ? '<p class="muted">草稿資料保留；暫不開放守城特化，前置轉職鏈與正式定位待後續規劃。</p>' : '';
+  return `<div class="advancement-box">
+    <h3>${title}</h3>
+    ${draftNote}
+    <div class="adv-stage-row">${stages.map((s, i) => `<div class="adv-stage">
+      <div class="adv-stage-top"><strong>${i + 1}. ${s.name}</strong><span class="muted">${s.level || `Lv.${ADV_STAGE_LEVELS[i] || 1}`}</span></div>
+      <div class="muted">裝備：${s.equip || '—'}</div>
+      <div class="muted">技能：${(s.skills || []).join('、') || '—'}</div>
+      ${s.note ? `<div class="muted">${s.note}</div>` : ''}
+      ${s.image ? `<img class="adv-reference" src="${s.image}" alt="${s.name}最終職業參考圖" loading="lazy"/>` : ''}
+    </div>`).join('')}</div>
+  </div>`;
+}
+
+function renderSkillBook() {
+  const rows = state.roster.filter(h => h.jobBase.skill || h.jobBase.variants).map(h => {
+    const s = heroStats(h);
+    const info = stageInfo(h);
+    const materialKey = h.isPlayer ? 'traveler' : h.job;
+    const material = state.advancement[materialKey] || 0;
+    const variants = (h.jobBase.variants || []).map(v => `<div class="muted">· ${v.branch}：${(v.skills || []).join('、')}</div>`).join('');
+    const attackLabel = attackTypeLabel(h.attackType || h.jobBase.attackType);
+    const passive = jobPassive(h.job);
+    const cooldown = SKILL_COOLDOWNS[h.job];
+    const cooldownText = cooldown ? `｜冷卻 ${cooldown} 回合` : '';
+    const guardianText = finalGuardianText(h);
+    const draftText = h.jobBase?.draft ? '草稿規劃：暫不開放守城特化，前置轉職鏈之後再規劃。' : '';
+    const chain = (h.jobBase.chain || [h.jobBase.first || '初心居民', h.name]).join(' → ');
+    const promoteText = info.canPromote ? `｜下一階：${info.nextName}（Lv.${info.nextLevel}｜結晶 ${material}/1）` : '｜已達原型最終階段';
+    return `<div class="item-card">
+      <div class="item-top"><strong>${h.icon} ${h.name}</strong><span class="muted">${h.jobBase.line || '生活生產系'}｜進階 ${info.stage + 1}/5</span></div>
+      <div class="muted">進階路線：${chain}</div>
+      <div class="muted">主技能：${h.jobBase.skill ? `${h.jobBase.skill.name}｜${h.jobBase.skill.desc}` : '無主動技能'}</div>
+      <div class="muted">被動定位：${passive.desc || '一般作戰單位'}｜屬性：${attackLabel}${cooldownText}</div>
+      ${guardianText ? `<div class="muted">守城定位：${guardianText}</div>` : draftText ? `<div class="muted">${draftText}</div>` : ''}
+      <div class="muted">戰力 ${combatPower(h)}｜血 ${s.hp}｜攻 ${s.atk}｜防 ${s.def}｜治療 ${s.heal}${promoteText}</div>
+      ${expBarHtml(h)}
+      ${variants}
+    </div>`;
+  }).join('');
+  return rows || '<p class="muted">尚未取得可施展技能的同伴。</p>';
+}
+
+function heroCard(h) {
+  const s = heroStats(h);
+  const info = stageInfo(h);
+  const materialKey = h.isPlayer ? 'traveler' : h.job;
+  const material = state.advancement[materialKey] || 0;
+  const bound = state.equipment.filter(e => e.boundHero === h.uid).map(e => e.name).join('、') || '無裝備';
+  const setText = activeSetBonuses(h).map(b => `${EQUIP_SETS[b.setId].name}：${b.desc}`).join('；') || '無套裝共鳴';
+  const setSummary = equippedSetSummary(h);
+  const positionButtons = h.assignment === 'defense'
+    ? Object.entries(POSITIONS).map(([p, pos]) => `<button data-action="position" data-id="${h.uid}" data-position="${p}">${pos.icon} ${pos.name}</button>`).join('')
+    : '';
+  const positionText = h.assignment === 'defense' && h.position ? ` · ${POSITIONS[h.position].name}` : '';
+  const promoteButton = info.canPromote ? `<button data-action="promote-hero" data-id="${h.uid}" ${h.level < info.nextLevel || material < 1 ? 'disabled' : ''}>晉升${info.nextName}（Lv.${info.nextLevel}｜結晶 ${material}/1）</button>` : '';
+  const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `剋${race} +${Math.round(value * 100)}%`).join('、');
+  const attackLabel = attackTypeLabel(h.attackType || h.jobBase.attackType);
+  const zone = currentZone();
+  const bossCounter = Array.isArray(zone?.boss?.weakness) && zone.boss.weakness.includes(h.attackType || h.jobBase.attackType);
+  const guardianText = finalGuardianText(h);
+  const worldLocked = !canJoinWorld(h);
+  const actions = `
+    <button data-action="defense" data-id="${h.uid}">駐守防守</button>
+    <button data-action="world" data-id="${h.uid}" ${worldLocked ? 'disabled' : ''}>大世界探索</button>
+    <button data-action="rest" data-id="${h.uid}">休息</button>
+    <button data-action="detail-hero" data-id="${h.uid}">詳情</button>
+    ${promoteButton}
+    ${positionButtons}
+    ${h.injured ? `<button data-action="heal" data-id="${h.uid}">治療（10 食物）</button>` : ''}`;
+  return `<div class="unit-card hero-card rarity-border-${h.rarity}">
+    <div class="hero-avatar">${avatarHtml(h.job, h.rarity)}</div>
+    <div class="hero-main">
+      <div class="unit-top"><strong class="rarity-${h.rarity}">${h.name}</strong><span class="muted">${RARITIES[h.rarity].name}</span></div>
+      <div class="muted hero-meta">${info.currentName || h.jobBase.name} · ${h.type === 'protagonist' ? '主角' : h.type === 'hero' ? '戰鬥' : h.type === 'final' ? '最終' : '生產'} · 屬性：${attackLabel} · 狀態：${h.injured ? '受傷' : h.assignment === 'defense' ? '駐守' : h.assignment === 'world' ? '遠征中' : h.assignment === 'idle' ? '空閒' : '生產中'}${positionText}</div>
+      ${expBarHtml(h)}
+      <div class="muted hero-stats">戰力 ${combatPower(h)}${h.type === 'protagonist' && h.job === 'traveler' ? '' : `｜進階 ${info.stage + 1}/5`}｜血 ${s.hp}｜攻 ${s.atk}｜防 ${s.def}｜暴擊 ${s.crit}%｜閃避 ${s.dodge}%｜命中 ${s.hit}%${raceText ? `｜${raceText}` : ''}${h.jobBase.skill ? `｜技能：${h.jobBase.skill.name}` : ''}${bossCounter ? '｜<span class="counter-tag">首領對策</span>' : ''}</div>
+      <div class="muted">裝備：${bound}</div>
+      <div class="muted">套裝：${setSummary}${setText !== '無套裝共鳴' ? `｜${setText}` : ''}</div>
+      ${guardianText ? `<div class="muted">${guardianText}</div>` : ''}
+    </div>
+    <div class="unit-actions">${actions}</div>
+  </div>`;
+}
+
+function equipmentStatList(e) {
+  const stats = [];
+  if (e.baseStats.atk) stats.push(`攻擊 ${e.baseStats.atk}`);
+  if (e.baseStats.def) stats.push(`防禦 ${e.baseStats.def}`);
+  if (e.baseStats.hp) stats.push(`血量 ${e.baseStats.hp}`);
+  if (e.baseStats.crit) stats.push(`暴擊 +${e.baseStats.crit}%`);
+  if (e.baseStats.dodge) stats.push(`閃避 +${e.baseStats.dodge}%`);
+  if (e.baseStats.hit) stats.push(`命中 +${e.baseStats.hit}%`);
+  if (e.baseStats.critDmg) stats.push(`暴擊傷害 +${e.baseStats.critDmg}%`);
+  Object.entries(e.baseStats.production || {}).forEach(([k, v]) => stats.push(resourceText(k, v, '+')));
+  const sub = e.subStats || {};
+  if (sub.atk) stats.push(`副屬攻擊 +${sub.atk}`);
+  if (sub.def) stats.push(`副屬防禦 +${sub.def}`);
+  if (sub.hp) stats.push(`副屬血量 +${sub.hp}`);
+  if (sub.crit) stats.push(`副屬暴擊 +${sub.crit}%`);
+  if (sub.dodge) stats.push(`副屬閃避 +${sub.dodge}%`);
+  if (sub.hit) stats.push(`副屬命中 +${sub.hit}%`);
+  if (sub.critDmg) stats.push(`副屬暴擊傷害 +${sub.critDmg}%`);
+  Object.entries(sub.production || {}).forEach(([k, v]) => stats.push(`副屬${resourceText(k, v, '+')}`));
+  const refineTrait = refineTraitBonus(e.slot, e.refine || 0);
+  if (refineTrait.crit) stats.push(`強化暴擊 +${refineTrait.crit}%`);
+  if (refineTrait.dodge) stats.push(`強化閃避 +${refineTrait.dodge}%`);
+  if (refineTrait.hit) stats.push(`強化命中 +${refineTrait.hit}%`);
+  return stats;
+}
+
+function equipmentActionButtons(e) {
+  const owner = e.boundHero ? heroById(e.boundHero) : null;
+  const dupCount = state.equipment.filter(x => x.uid !== e.uid && x.templateId === e.templateId && !x.boundHero).length;
+  const nextQuality = EQUIP_QUALITY[e.quality]?.next;
+  const upgradeRank = Object.keys(EQUIP_QUALITY).indexOf(e.quality);
+  const upgradeCost = nextQuality ? { scrap: 3 + upgradeRank * 3, coin: 20 + upgradeRank * 20, essence: Math.max(0, upgradeRank) } : null;
+  const upgradeText = upgradeCost ? resourceEntriesText(upgradeCost, { sep: ' / ' }) : '已滿階';
+  const refineCost = e.refine >= 10 ? null : { ore: 1 + e.refine, iron: 2 + e.refine * 2, coin: 10 + e.refine * 5 };
+  const refineText = refineCost ? resourceEntriesText(refineCost, { sep: ' / ' }) : '已滿等';
+  const punchable = e.slots.length < punchMaxSlots(e);
+  const punchCostText = resourceEntriesText(punchCost(e), { sep: ' / ' });
+  const upgradeDisabled = Boolean(owner || !nextQuality || dupCount === 0);
+  return `
+      <button data-action="equip" data-id="${e.uid}">裝備給選中角色</button>
+      <button data-action="socket-ui" data-id="${e.uid}">鑲嵌卡片</button>
+      <button data-action="punch-socket" data-id="${e.uid}" ${punchable ? '' : 'disabled'}>${punchable ? `打孔（${punchCostText}｜成功 ${Math.round(punchChance(e) * 100)}%｜失敗 8% 炸裂）` : '孔位已滿'}</button>
+      <button data-action="refine-equipment" data-id="${e.uid}" ${refineCost ? '' : 'disabled'}>強化（${refineText}）</button>
+      <button data-action="reforge-equipment" data-id="${e.uid}">重鑄副屬性（碎片 2 / 金幣 20）</button>
+      <button data-action="upgrade-equipment" data-id="${e.uid}" ${upgradeDisabled ? 'disabled' : ''}>${nextQuality ? `升階${EQUIP_QUALITY[nextQuality].name}（同名×${dupCount}，${upgradeText}）` : '最高品質'}</button>
+      <button data-action="decompose-equipment" data-id="${e.uid}" ${owner ? 'disabled' : ''}>分解換材料</button>`;
+}
+
+function equipmentCard(e) {
+  const owner = e.boundHero ? heroById(e.boundHero) : null;
+  const stats = equipmentStatList(e);
+  const filled = e.slots.filter(Boolean).length;
+  const setInfo = e.set && EQUIP_SETS[e.set] ? EQUIP_SETS[e.set] : null;
+  const setName = setInfo ? setInfo.name : '無套裝';
+  const setBonusText = setInfo ? Object.values(setInfo.bonus || {}).map(bonus => bonus.desc).join('；') : '';
+  const qualityName = EQUIP_QUALITY[e.quality]?.name || e.quality;
+  return `<div class="item-card quality-${e.quality}">
+    <div class="item-top"><strong>${e.name} +${e.refine}</strong><span class="muted equip-quality quality-text-${e.quality}">${qualityName} · ${slotName(e.slot)} · 孔 ${filled}/${e.slots.length}</span></div>
+    <div class="muted">${stats.join('、') || '無額外數值'}</div>
+    <div class="muted">套裝：${setName}${setBonusText ? `｜${setBonusText}` : ''}</div>
+    <div class="muted">${owner ? `裝備給：${owner.name}` : '未裝備'}</div>
+    <div class="item-actions"><button data-action="inspect-equip" data-id="${e.uid}">檢視詳情</button>${equipmentActionButtons(e)}</div>
+  </div>`;
+}
+
+function equipmentDetailHtml(e) {
+  const owner = e.boundHero ? heroById(e.boundHero) : null;
+  const stats = equipmentStatList(e);
+  const filled = e.slots.filter(Boolean).length;
+  const slotMeta = EQUIP_SLOTS.find(slot => slot.id === e.slot) || { id: e.slot, name: slotName(e.slot), icon: '📦' };
+  const setInfo = e.set && EQUIP_SETS[e.set] ? EQUIP_SETS[e.set] : null;
+  const setName = setInfo ? setInfo.name : '無套裝';
+  const setBonusText = setInfo ? Object.values(setInfo.bonus || {}).map(bonus => bonus.desc).join('；') : '';
+  const qualityName = EQUIP_QUALITY[e.quality]?.name || e.quality;
+  const slotDesc = {
+    weapon: '專用於攻擊的武器，強化與鑲卡會反映到同伴既有戰鬥數值。',
+    shield: '盾牌提供防守與生存支援，適合前排駐守或大世界承傷定位。',
+    armor: '鎧甲用來提升防禦與血量，也可能提供家園生產加成。',
+    headgear: '頭飾偏向支援與生產輔助，可依鑲卡方向調整同伴定位。',
+    garment: '披風強化閃避與防守表現，是輕裝前線的配件。',
+    boots: '靴子提升行動與生產輔助，常搭配移動或採集定位。',
+    trinket: '飾品提供綜合數值，可補強防守或攻擊短板。',
+    accessory: '第二飾品偏向攻擊、命中與暴擊的進一步強化。'
+  };
+  const socketHtml = e.slots.length ? e.slots.map((uid) => {
+    const card = uid ? cardById(uid) : null;
+    const cls = card ? 'has-card' : 'empty';
+    const label = card ? `${card.name} Lv.${card.level}` : '空鑲嵌孔';
+    const icon = card ? '🃏' : '◇';
+    const small = card ? `Lv.${card.level}` : '空孔';
+    return `<div class="ro-socket ${cls}" title="${label}"><span class="ro-socket-gem">${icon}</span><small>${small}</small></div>`;
+  }).join('') : '<div class="ro-socket-empty">此裝備尚未打孔，也沒有鑲嵌槽。</div>';
+  const infoRows = [
+    ['裝備類', slotMeta.name],
+    ['品質', qualityName],
+    ['目前位置', owner ? `已裝備給 ${owner.name}` : '未裝備（背包）'],
+    ['強化', `+${e.refine}`],
+    ['套裝', `${setName}${setBonusText ? `｜${setBonusText}` : ''}`],
+    ['數值', stats.join('、') || '無額外數值'],
+    ['職業限制', '全職業'],
+    ['原型規則', '沿用既有強化、打孔、鑲卡、重鑄與分解規則']
+  ].map(([label, value]) => `<div class="ro-equip-row"><span>${label}</span><b>${value}</b></div>`).join('');
+  return `<div class="ro-equip-window quality-${e.quality}">
+    <div class="ro-equip-head">
+      <div class="ro-equip-icon" aria-hidden="true">${slotMeta.icon}</div>
+      <div class="ro-equip-title">
+        <strong>${e.name} +${e.refine}</strong>
+        <span class="muted equip-quality quality-text-${e.quality}">${qualityName} · ${slotMeta.name} · 孔 ${filled}/${e.slots.length}</span>
+        <p class="ro-equip-desc">${slotDesc[e.slot] || '這件裝備會依強化、副屬性與鑲嵌卡片反映到同伴的既有戰鬥或生產數值。'}</p>
+      </div>
+    </div>
+    <div class="ro-equip-info">${infoRows}</div>
+    <div class="ro-equip-sockets">
+      <div class="ro-socket-label">鑲嵌孔位</div>
+      <div class="ro-socket-row">${socketHtml}</div>
+    </div>
+    <div class="item-actions">${equipmentActionButtons(e)}</div>
+  </div>`;
+}
+
+function cardRoleInfo(card) {
+  const e = card.effects || {};
+  const hasAttack = Boolean(e.atk || e.crit || e.critDmg || e.hit || e.race);
+  const hasDefense = Boolean(e.def || e.hp || e.dodge);
+  const hasProduction = Boolean(e.production && Object.keys(e.production).length);
+  if (hasProduction && !hasAttack && !hasDefense) return '生產卡';
+  if (hasAttack && !hasDefense) return '攻擊卡';
+  if (hasDefense && !hasAttack) return '防禦卡';
+  return '綜合卡';
+}
+
+function socketCardHtml(c) {
+  const eq = c.boundEquip ? equipById(c.boundEquip) : null;
+  const cost = 3 + c.level * 2;
+  return `<div class="item-card">
+    <div class="item-top"><strong>${c.name} Lv.${c.level}</strong><span class="muted">${slotName(c.slot)} · ${cardRoleInfo(c)}</span></div>
+    <div class="muted">${c.desc}</div>
+    <div class="muted">效果強化：+${Math.round((c.level - 1) * 25)}% · ${eq ? `已鑲入：${eq.name}` : '尚未鑲嵌'}</div>
+    <div class="item-actions"><button data-action="inspect-card" data-id="${c.uid}">檢視詳情</button><button data-action="upgrade-card" data-id="${c.uid}">升級（卡片碎片 ${cost}）</button></div>
+  </div>`;
+}
+
+function cardDetailHtml(c) {
+  const eq = c.boundEquip ? equipById(c.boundEquip) : null;
+  const role = cardRoleInfo(c);
+  const roleClass = role === '攻擊卡' ? 'attack' : role === '防禦卡' ? 'defense' : role === '生產卡' ? 'production' : 'mixed';
+  const roleIcon = role === '攻擊卡' ? '⚔️' : role === '防禦卡' ? '🛡️' : role === '生產卡' ? '🌾' : '✨';
+  const cost = 3 + c.level * 2;
+  const detailRow = (label, value) => `<div class="ro-equip-row"><span>${label}</span><b>${value}</b></div>`;
+  const rows = [
+    detailRow('卡片編號', c.id),
+    detailRow('裝備槽', slotName(c.slot)),
+    detailRow('卡片類型', role),
+    detailRow('等級', `Lv.${c.level}`),
+    detailRow('綁定裝備', eq ? eq.name : '尚未鑲嵌'),
+    detailRow('效果強化', `+${Math.round((c.level - 1) * 25)}%`),
+    detailRow('卡片效果', c.desc),
+    detailRow('重量', '0（原型未使用重量）')
+  ].join('');
+  return `<div class="ro-card-window">
+    <div class="ro-card-head">
+      <div class="ro-card-art ${roleClass}" aria-hidden="true"><span>${roleIcon}</span><i></i></div>
+      <div class="ro-card-title">
+        <strong>${c.name}</strong>
+        <span class="muted">${slotName(c.slot)} · ${role} · Lv.${c.level}</span>
+        <p class="ro-card-desc">${c.desc}</p>
+      </div>
+    </div>
+    <div class="ro-equip-info">${rows}</div>
+    <div class="item-actions"><button data-action="upgrade-card" data-id="${c.uid}">升級（卡片碎片 ${cost}）</button></div>
+  </div>`;
+}
+
+function slotName(slot) {
+  return { weapon: '武器', shield: '盾牌', armor: '鎧甲', headgear: '頭飾', garment: '披風', boots: '靴子', trinket: '飾品', accessory: '第二飾品' }[slot] || slot;
+}
+
+function equipmentSlotsHtml(hero) {
+  const slots = EQUIP_SLOTS.map(slot => {
+    const eq = state.equipment.find(e => e.boundHero === hero.uid && e.slot === slot.id);
+    if (!eq) {
+      return `<div class="equip-slot empty"><span>${slot.icon}</span><small>${slot.name}</small><small>未裝備</small></div>`;
+    }
+    const filled = eq.slots.filter(Boolean).length;
+    const cardNames = eq.slots.filter(Boolean).map(uid => cardById(uid)?.name).filter(Boolean).join('、') || '尚未鑲卡';
+    return `<button class="equip-slot" data-action="inspect-equip" data-id="${eq.uid}">
+      <span>${slot.icon}</span><strong>${eq.name}</strong><small>孔 ${filled}/${eq.slots.length}｜${cardNames}</small>
+    </button>`;
+  }).join('');
+  return `<div class="equip-grid" aria-label="${hero.name} 的裝備欄">${slots}</div>`;
+}
+
+function heroDetailModalHtml(h) {
+  const s = heroStats(h);
+  const detailRow = (label, value) => `<div class="ro-stat-row"><span>${label}</span><b>${value}</b></div>`;
+  const roleText = h.type === 'protagonist'
+    ? '星界旅人；先完成初次遠征與家園指引，再加入同伴。'
+    : h.jobBase.chain
+      ? h.jobBase.chain.join(' → ')
+      : (h.jobBase.tier ? `${h.jobBase.first || '初心居民'} → ${h.name}` : '一般同伴');
+  const setText = `${equippedSetSummary(h)}${activeSetBonuses(h).length ? `｜${activeSetBonuses(h).map(b => b.desc).join('；')}` : '｜目前未啟動套裝效果'}`;
+  const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `${race} +${Math.round(value * 100)}%`).join('；') || '無';
+  const guardianRow = finalGuardianText(h) ? detailRow('守衛定位', finalGuardianText(h)) : '';
+  const variantRow = h.jobBase.variants ? detailRow('技能分支', h.jobBase.variants.map(v => v.branch).join('、')) : '';
+  const basicRows = [
+    detailRow('等級 / 經驗', expBarHtml(h)),
+    detailRow('職業', h.jobBase.name),
+    detailRow('攻擊屬性', attackTypeLabel(h.attackType || h.jobBase.attackType)),
+    detailRow('稀有度', RARITIES[h.rarity].name),
+    detailRow('站位', h.assignment === 'defense' && h.position ? POSITIONS[h.position].name : '未駐守'),
+    detailRow('技能', h.jobBase.skill ? `${h.jobBase.skill.name}：${h.jobBase.skill.desc}` : '無主動技能'),
+    detailRow('被動定位', jobPassive(h.job).desc || '一般作戰單位'),
+    detailRow('定位', roleText),
+    guardianRow,
+    variantRow
+  ].join('');
+  const combatRows = [
+    detailRow('血量', s.hp),
+    detailRow('攻擊', s.atk),
+    detailRow('防禦', s.def),
+    detailRow('治療', s.heal),
+    detailRow('暴擊', `${s.crit}%`),
+    detailRow('閃避', `${s.dodge}%`),
+    detailRow('暴擊傷害', `${s.critDmg}%`),
+    detailRow('命中', `${s.hit}%`),
+    detailRow('種族剋制', raceText),
+    detailRow('套裝共鳴', setText)
+  ].join('');
+  return `<div class="detail-status">
+    <div class="modal-hero rarity-${h.rarity} rarity-border-${h.rarity}">${avatarHtml(h.job, h.rarity)}<div><h2>${h.name}</h2></div></div>
+    <div class="ro-status-grid">
+      <section class="ro-panel"><h3>基礎資料</h3>${basicRows}</section>
+      <section class="ro-panel"><h3>戰鬥數值</h3>${combatRows}</section>
+    </div>
+    <section class="ro-equipment-panel"><h3>裝備與卡片</h3>${equipmentSlotsHtml(h)}</section>
+    ${advancementHtml(h)}
+    <div class="unit-actions"><button data-close>關閉</button></div>
+  </div>`;
+}
+
+function bagHtml() {
+  if (!state.selectedHero && state.roster.length) state.selectedHero = state.roster[0].uid;
+  const looseEq = state.equipment.filter(e => !e.boundHero);
+  const bagCards = state.socketCards;
+  const misc = ['food', 'wood', 'stone', 'iron', 'leather', 'dust', 'essence', 'ore', 'shard', 'scrap', 'coin']
+    .map(k => resourceChip(k, state.resources[k] || 0)).join('');
+  return `<section class="bag-section"><h3>未穿裝備</h3><div class="card-row">${looseEq.map(equipmentCard).join('') || '<p class="muted">沒有未穿裝備。</p>'}</div></section>
+    <section class="bag-section"><h3>鑲嵌卡</h3><div class="card-row">${bagCards.map(socketCardHtml).join('') || '<p class="muted">尚無鑲嵌卡。</p>'}</div></section>
+    <section class="bag-section"><h3>雜物與材料</h3><div class="bag-misc">${misc}</div></section>`;
+}
+
+function openRosterModal() {
+  openModal(`<h2>同伴名單</h2><div class="card-row">${state.roster.map(heroCard).join('')}</div><div class="unit-actions"><button data-close>關閉</button></div>`);
+}
+
+function openBagModal() {
+  openModal(`<h2>背包</h2>${bagHtml()}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  activeModal = { view: 'bag' };
+}
+
+function inspectEquipment(equipId) {
+  const eq = equipById(equipId);
+  if (!eq) { openBagModal(); return; }
+  openModal(`<h2>裝備檢視</h2>${equipmentDetailHtml(eq)}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  activeModal = { view: 'equip', id: eq.uid };
+}
+
+function inspectCard(cardId) {
+  const c = cardById(cardId);
+  if (!c) { openBagModal(); return; }
+  openModal(`<h2>鑲嵌卡檢視</h2>${cardDetailHtml(c)}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  activeModal = { view: 'card', id: c.uid };
+}
+
+function refreshRelatedModal() {
+  if (!activeModal || document.getElementById('modalBackdrop')?.classList.contains('hidden')) return;
+  if (activeModal.view === 'equip' || activeModal.view === 'socket') {
+    const eq = equipById(activeModal.id);
+    if (eq) { inspectEquipment(eq.uid); return; }
+  }
+  if (activeModal.view === 'card') {
+    const c = cardById(activeModal.id);
+    if (c) { inspectCard(c.uid); return; }
+  }
+  if (activeModal.view === 'bag' || activeModal.view === 'equip' || activeModal.view === 'socket' || activeModal.view === 'card') openBagModal();
+}
+
+function openModal(html, options = {}) {
+  activeModal = null;
+  document.getElementById('modalBody').innerHTML = html;
+  const closeButton = document.getElementById('modalClose');
+  if (closeButton) closeButton.style.display = options.hideClosePreview ? 'none' : '';
+  document.getElementById('modalBackdrop').classList.remove('hidden');
+}
+
+function closeModal() {
+  activeModal = null;
+  document.getElementById('modalBackdrop').classList.add('hidden');
+}
+
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-action], [data-close]');
+  if (!btn) return;
+  if (btn.hasAttribute('data-close')) return closeModal();
+  let action = btn.dataset.action;
+  if (action === 'menu-system') action = 'system-menu';
+  const id = btn.dataset.id;
+  if (action === 'recruit') return recruit(1);
+  if (action === 'recruit-ten') return recruit(10);
+  if (action === 'reveal-card') return revealPendingCard();
+  if (action === 'preview-rarity') return previewRitual(id);
+  if (action === 'confirm-name') return confirmIntroName();
+  if (action === 'select-system') action = 'system-menu';
+  if (action === 'select-quit') action = 'menu-quit';
+  if (action === 'select-help') { openHelpModal(); return; }
+  if (action === 'title-volume') {
+    state.settings.soundMuted = !state.settings.soundMuted;
+    saveState();
+    addLog(state.settings.soundMuted ? '音效已靜音。' : '音效已開啟。');
+    if (!state.settings.soundMuted) menuSound('confirm');
+    return afterChange();
+  }
+  if (action === 'title-fullscreen') { toggleFullscreen(); return afterChange(); }
+  if (action === 'title-language') { openLanguageModal(); return; }
+  if (action === 'menu-continue') {
+    openSelectScreen();
+    return;
+  }
+  if (action === 'select-enter') {
+    closeSelectScreen();
+    if (!state.roster.length) { closeTitleMenu(); openIntroName(); return; }
+    closeTitleMenu();
+    afterChange();
+    return;
+  }
+  if (action === 'select-back') {
+    closeSelectScreen();
+    return;
+  }
+  if (action === 'select-create') {
+    addLog('角色建立流程會在後續玩家創角階段接上。');
+    return;
+  }
+  if (action === 'select-delete') {
+    addLog('角色刪除流程會在後續玩家創角階段接上。');
+    return;
+  }
+  if (action === 'menu-new') {
+    if (state.roster.length && !confirm('開始新的旅程會清除目前本機存檔，確定嗎？')) return;
+    resetState();
+    closeTitleMenu();
+    openIntroName();
+    return;
+  }
+  if (action === 'menu-quit') {
+    closeTitleMenu();
+    openModal('<h2>離開遊戲</h2><p class="muted">瀏覽器原型不能直接關閉分頁；目前已返回家園，你可以直接關閉本頁。</p><div class="unit-actions"><button data-close>確定</button></div>');
+    return;
+  }
+  if (action === 'save') return afterChange();
+  if (action === 'update-app') return oneClickUpdate();
+  if (action === 'export-save') return exportSave();
+  if (action === 'import-save') return openImportSave();
+  if (action === 'confirm-import') return confirmImportSave();
+  if (action === 'cloud-upload') return uploadCloudSave();
+  if (action === 'cloud-restore') return restoreCloudSave();
+  if (action === 'copy-save') return copyExportSave();
+  if (action === 'reset') { if (confirm('確定要清除目前存檔並重開嗎？')) resetState(); return; }
+  if (action === 'defense') { state.selectedHero = Number(id); return assignHero(id, 'defense'); }
+  if (action === 'world') { state.selectedHero = Number(id); return assignHero(id, 'world'); }
+  if (action === 'switch-page') { state.page = ['home', 'world', 'gacha'].includes(btn.dataset.page) ? btn.dataset.page : 'home'; state.worldMode = state.page === 'gacha' ? state.worldMode : state.page; return afterChange(); }
+  if (action === 'world-tab') { state.selectedWorldTab = btn.dataset.wtab; return afterChange(); }
+  if (action === 'claim-world-quest') return claimWorldQuest(id);
+  if (action === 'world-start') return startWorldSkirmish(false);
+  if (action === 'world-boss') return startWorldSkirmish(false, true);
+  if (action === 'world-target') return beginWorldCombat(btn.dataset.eid);
+  if (action === 'world-skill') return castWorldSkill(id);
+  if (action === 'promote-hero') return promoteHero(id);
+  if (action === 'choose-branch') return chooseBranch(btn.dataset.hero, btn.dataset.id);
+  if (action === 'market-buy') return buyListing(id);
+  if (action === 'sell-equipment') return sellEquipment(id);
+  if (action === 'sell-card') return sellCard(id);
+  if (action === 'start-morning') return finalizeMorning();
+  if (action === 'remind-always') {
+    state.settings.staminaReminder = true;
+    state.staminaReminderSnoozed = false;
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'remind-snooze-next') {
+    state.settings.staminaReminder = true;
+    state.staminaReminderSnoozed = true;
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'extend-siege') {
+    state.prepareLeft = Math.min(30, state.prepareLeft + 10);
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'start-night') {
+    if (state.phase === 'day' && state.world.mode === 'idle') {
+      if (defensePower() <= 0) addLog('尚未配置守城戰力：請先指派同伴防守，或完成哨塔建設。');
+      else {
+        state.siegeStandby = false;
+        state.prepareLeft = 0;
+        startNight();
+      }
+    }
+    return afterChange();
+  }
+  if (action === 'preview-job') return openRecruitJobPreview(id);
+  if (action === 'preview-event-boss') return openEventBossPreview(id);
+  if (action === 'admin-login') {
+    const account = prompt('管理員帳號（本機除錯測試）', 'admin');
+    if (account === null) return;
+    const password = prompt('管理員密碼（本機除錯測試；示範密碼 prism2026）', '');
+    if (password === null) return;
+    if (account.trim() === 'admin' && password === 'prism2026') {
+      state.admin = true;
+      addLog('已啟用本機除錯管理員模式；此模式不代表雲端帳號或真實後端權限。');
+      closeModal();
+      return afterChange();
+    }
+    addLog('管理員登入失敗：帳號或密碼錯誤。');
+    render();
+    return;
+  }
+  if (action !== 'admin-login' && action.startsWith('admin-') && !state.admin) {
+    addLog('請先在系統選單以本機除錯管理員身份登入。');
+    return;
+  }
+  if (action === 'admin-fill') {
+    const cap = resourceCap();
+    Object.keys(state.resources).forEach(key => { state.resources[key] = key === 'coin' ? 9999 : cap; });
+    state.stamina = 100;
+    addLog('管理員測試：資源與體力已補滿。');
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'admin-heal') {
+    state.roster.forEach(hero => { hero.injured = false; });
+    addLog('管理員測試：全員傷勢已清除。');
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'admin-unlock') {
+    state.day = Math.max(state.day, WORLD_ZONES.length);
+    WORLD_ZONES.slice(0, 8).forEach(zone => { state.stats.clearedZones[zone.id] = true; });
+    addLog('管理員測試：已套用區域解鎖條件供測試。');
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'admin-logout') {
+    state.admin = false;
+    addLog('已退出本機除錯管理員模式。');
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'admin-level-down') {
+    const hero = heroById(state.selectedHero) || state.roster[0];
+    if (!hero) { addLog('管理員測試：目前沒有可調整的同伴。'); return afterChange(); }
+    state.selectedHero = hero.uid;
+    if (hero.level <= 1) { addLog('該同伴已在 Lv.1，無法再調降。'); return afterChange(); }
+    const input = prompt(`將 ${hero.name} 調降到幾級？（1–${hero.level - 1}）`, String(Math.max(1, hero.level - 1)));
+    if (input === null) return;
+    const target = Math.floor(Number(input));
+    if (!Number.isInteger(target) || target < 1 || target >= hero.level) {
+      addLog('等級調降只能選擇目前等級以下的整數。');
+      closeModal();
+      return afterChange();
+    }
+    hero.level = target;
+    hero.exp = 0;
+    addLog(`管理員測試：${hero.name} 已調降到 Lv.${hero.level}，EXP 歸零。`);
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'admin-free-job') return openAdminJobChoice();
+  if (action === 'admin-choose-job') {
+    const hero = heroById(Number(btn.dataset.hero));
+    const job = JOBS.find(j => j.id === id);
+    if (!hero || !job || !PROTAGONIST_BRANCHES.includes(job.id)) { addLog('無效的自由轉職選擇。'); return afterChange(); }
+    state.selectedHero = hero.uid;
+    hero.job = job.id;
+    refreshJobBase(hero);
+    hero.icon = hero.jobBase.icon || hero.icon;
+    hero.attackType = hero.jobBase.attackType || hero.attackType;
+    hero.branch = job.id;
+    hero.advanceStage = Math.max(hero.advanceStage || 1, 1);
+    hero.rarityMult = RARITIES[hero.rarity]?.mult || hero.rarityMult || 1;
+    if (hero.isPlayer) hero.type = 'protagonist';
+    closeModal();
+    addLog(`管理員測試：${hero.name} 自由轉職為${hero.jobBase.name}；未消耗結晶或金幣。`);
+    return afterChange();
+  }
+  if (action === 'system-menu') {
+    const cloudStatus = typeof window !== 'undefined' && window.cloudSave?.status ? window.cloudSave.status() : { configured: false, status: 'unknown' };
+    const cloudPanel = `
+      <div class="admin-panel">
+        <div class="admin-badge">☁️ 雲端存檔</div>
+        <button data-action="cloud-upload">上傳雲端存檔</button>
+        <button data-action="cloud-restore">從雲端還原</button>
+        <p class="muted">${cloudStatus.configured ? 'Firebase 已設定；匿名登入與同步會在背景完成。' : '尚未設定 Firebase；目前使用本機存檔與存檔碼匯入匯出。'}</p>
+      </div>`;
+    const adminPanel = state.admin ? `
+      <div class="admin-panel">
+        <div class="admin-badge">🛠️ 本機除錯管理員</div>
+        <button data-action="admin-fill">補滿資源與體力</button>
+        <button data-action="admin-heal">治療全員</button>
+        <button data-action="admin-unlock">解鎖區域測試</button>
+        <button data-action="admin-level-down">調降選中同伴等級</button>
+        <button data-action="admin-free-job">自由轉職（除錯）</button>
+        <button data-action="admin-logout">退出管理員</button>
+      </div>` : `
+      <div class="admin-panel">
+        <button data-action="admin-login">管理員登入（本機除錯）</button>
+        <p class="muted">僅供本機原型測試；不會建立雲端帳號、後端權限或伺服器存檔。</p>
+      </div>`;
+    return openModal(`<h2>系統</h2><div class="system-menu-list"><button data-action="save">手動存檔</button><button data-action="update-app">一鍵更新</button><button data-action="export-save">匯出存檔</button><button data-action="import-save">匯入存檔</button><button data-action="reset" class="danger">重開存檔</button></div>${cloudPanel}${adminPanel}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  }
+  if (action === 'rest') return assignHero(id, 'idle');
+  if (action === 'position') {
+    const hero = heroById(id);
+    if (!hero || hero.assignment !== 'defense') return;
+    if (POSITIONS[btn.dataset.position]) hero.position = btn.dataset.position;
+    afterChange(); return;
+  }
+  if (action === 'heal') return healHero(id);
+  if (action === 'detail-hero') { state.selectedHero = Number(id); const h = heroById(id); if (!h) return; return openModal(heroDetailModalHtml(h)); }
+  if (action === 'equip') { state.selectedHero = state.selectedHero || state.roster[0]?.uid; return equipItem(id); }
+  if (action === 'socket-ui') {
+    const eq = equipById(id);
+    const cards = state.socketCards.filter(c => !c.boundEquip && c.slot === eq.slot);
+    openModal(`<h2>${eq.name} 鑲嵌孔</h2><p class="muted">相容卡片：${slotName(eq.slot)}</p><div class="card-row">${cards.length ? cards.map(c => `<div class="item-card"><strong>${c.name}</strong><p class="muted">${c.desc}</p><button data-action="insert-socket" data-card="${c.uid}" data-id="${eq.uid}">鑲入</button></div>`).join('') : '<p class="muted">目前沒有相容的空卡。</p>'}</div><div class="unit-actions"><button data-close>關閉</button></div>`);
+    activeModal = { view: 'socket', id: eq.uid };
+    return;
+  }
+  if (action === 'insert-socket') return insertSocket(btn.dataset.card, id);
+  if (action === 'punch-socket') return punchSocket(id);
+  if (action === 'place-building') {
+    if (!id) return openPlaceModal(btn.dataset.plot);
+    if (!setHomePlot(id, btn.dataset.plot)) return;
+    closeModal();
+    addLog(`已將 ${HOME_BUILDING_DEFS.find(d => d.id === id)?.name || '建設'}配置到 ${plotLabel(btn.dataset.plot)}。`);
+    return afterChange();
+  }
+  if (action === 'move-building') return openMoveBuildingModal(id);
+  if (action === 'building-detail') return openBuildingModal(id);
+  if (action === 'open-roster') return openRosterModal();
+  if (action === 'open-bag') return openBagModal();
+  if (action === 'inspect-equip') return inspectEquipment(id);
+  if (action === 'inspect-card') return inspectCard(id);
+  if (action === 'upgrade-building') return upgradeBuilding(id);
+  if (action === 'upgrade-defense') return upgradeDefense(id);
+  if (action === 'upgrade-facility') return upgradeFacility(id);
+  if (action === 'refine-equipment') return refineEquipment(id);
+  if (action === 'reforge-equipment') return reforgeEquipment(id);
+  if (action === 'upgrade-equipment') return upgradeEquipment(id);
+  if (action === 'decompose-equipment') return decomposeEquipment(id);
+  if (action === 'upgrade-card') return upgradeSocketCard(id);
+  if (action === 'claim-milestone') return claimMilestone(id);
+  if (action === 'craft') return craft(id);
+  if (btn.dataset.tab) { state.selectedTab = btn.dataset.tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b === btn)); return afterChange(); }
+});
+
+const menuButtonSelector = '#titleMenu button, #selectScreen button';
+
+function menuButtonFromEvent(ev) {
+  const target = ev.target && typeof ev.target.closest === 'function' ? ev.target : document.activeElement;
+  return target && typeof target.closest === 'function' ? target.closest(menuButtonSelector) : null;
+}
+
+document.addEventListener('pointerover', (ev) => {
+  const btn = menuButtonFromEvent(ev);
+  if (!btn || btn.disabled || btn.dataset.menuHover === '1') return;
+  btn.dataset.menuHover = '1';
+  menuSound('hover');
+});
+
+document.addEventListener('pointerout', (ev) => {
+  const btn = menuButtonFromEvent(ev);
+  if (btn && !btn.contains(ev.relatedTarget)) delete btn.dataset.menuHover;
+});
+
+document.addEventListener('pointerdown', (ev) => {
+  const btn = menuButtonFromEvent(ev);
+  if (!btn || btn.disabled) return;
+  menuSound('confirm');
+});
+
+document.addEventListener('keydown', (ev) => {
+  const btn = menuButtonFromEvent(ev);
+  if (!btn || btn.disabled || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+  ev.preventDefault();
+  const group = btn.closest('#titleMenu, #selectScreen');
+  const items = [...group.querySelectorAll('button:enabled')];
+  const index = items.indexOf(btn);
+  const next = items[(index + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+  if (next) {
+    next.focus();
+    menuSound('hover');
+  }
+});
+
+document.addEventListener('change', (ev) => {
+  const select = ev.target.closest('select[data-action]');
+  if (!select) return;
+  if (select.dataset.action === 'assign-building') {
+    const heroId = select.value;
+    const buildingId = select.dataset.building;
+    if (heroId) assignHero(heroId, buildingId, buildingId);
+    else {
+      const b = state.buildings[buildingId];
+      const hero = heroById(b.worker);
+      if (hero) hero.assignment = 'idle';
+      b.worker = null;
+      afterChange();
+    }
+    return;
+  }
+  if (select.dataset.action === 'world-zone') {
+    const z = zoneById(select.value);
+    if (!zoneUnlocked(z)) {
+      addLog(`尚未解鎖 ${z.name}，第 ${z.unlockDay} 天開放。`);
+      return afterChange();
+    }
+    state.world.zoneId = z.id;
+    state.world.zone = z.name;
+    state.world.zoneLevel = z.level;
+    state.world.zoneDesc = z.desc;
+    afterChange();
+  }
+});
+
+document.querySelectorAll('.tabs button').forEach(btn => btn.addEventListener('click', () => {
+  state.selectedTab = btn.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b === btn));
+  afterChange();
+}));
+
+setInterval(() => {
+  if (state.phase === 'day' || state.postNight) {
+    if (state.siegeStandby) standbyTick();
+    else {
+      productionTick();
+      if (state.world.mode === 'idle' && state.stamina <= SIEGE_WARN_STAMINA) enterSiegeStandby(staminaReminderEnabled());
+    }
+  } else {
+    battleTick();
+  }
+  if (state.world.mode === 'combat') worldTick();
+  if (state.world.mode === 'idle' && state.world.cooldown > 0) state.world.cooldown -= 1;
+  afterChange();
+}, 1000);
+
+function openJobPreview() {
+  if (typeof location === 'undefined') return;
+  const params = new URLSearchParams(location.search);
+  const jobId = params.get('preview') || params.get('job');
+  const job = JOBS.find(j => j.id === jobId);
+  if (!job) return;
+
+  const hero = makeCharacter(job.id, 'rare', state);
+  const stats = heroStats(hero);
+  const skillText = hero.jobBase.skill ? `${hero.jobBase.skill.name}：${hero.jobBase.skill.desc}` : '無主動技能';
+  const REFERENCE_IMAGES = {
+    smith: '../assets/characters/smith-reference.png',
+    blacksmith: '../assets/characters/blacksmith/blacksmith-stage1.png',
+    advblacksmith: '../assets/characters/blacksmith/blacksmith-stage2.png',
+    seniorblacksmith: '../assets/characters/blacksmith/blacksmith-stage3.png',
+    legendblacksmith: '../assets/characters/blacksmith/blacksmith-stage4.png'
+  };
+  const pendingProtagonistArt = [];
+  const referenceImage = REFERENCE_IMAGES[job.id] || job.reference || null;
+  const artPending = !referenceImage && pendingProtagonistArt.includes(job.id);
+  openModal(`
+    <div class="preview-hero-card">
+      <div class="preview-avatar">${avatarHtml(hero.job, hero.rarity)}</div>
+      <div>
+        <h2 class="rarity-${hero.rarity}">${hero.name}</h2>
+        <p>職業：${job.type === 'final' ? '最終職業' : job.type === 'hero' ? '戰鬥英雄' : '生產 NPC'} · 稀有度：${RARITIES[hero.rarity].name}</p>
+        <p>技能：${skillText}</p>
+        ${hero.jobBase.story ? `<p class="muted">進階脈絡：${(hero.jobBase.chain || [hero.jobBase.first, hero.name]).join(' → ')}；${hero.jobBase.story}</p>` : ''}
+        <div class="detail-grid">
+          <span>血量</span><b>${stats.hp}</b>
+          <span>攻擊</span><b>${stats.atk}</b>
+          <span>防禦</span><b>${stats.def}</b>
+          <span>治療</span><b>${stats.heal}</b>
+          <span>暴擊</span><b>${stats.crit}%</b>
+          <span>閃避</span><b>${stats.dodge}%</b>
+          <span>暴擊傷害</span><b>${stats.critDmg}%</b>
+          <span>命中</span><b>${stats.hit}%</b>
+        </div>
+        ${referenceImage ? `<img class="preview-ref" src="${referenceImage}" alt="${job.name}美術參考圖"/>` : artPending ? '<p class="muted">舊美術圖已清除；新完整設定圖尚未提供，目前只保留職業鏈與數值。</p>' : ''}
+        <p class="muted">這是預覽模式：角色只在本次畫面顯示，不會寫入存檔。</p>
+        <div class="unit-actions"><button data-close>關閉預覽</button></div>
+      </div>
+    </div>`);
+}
+
+render();
+openJobPreview();
+openTitleMenu();
+startWorldVisualLoop();
+if (state.pendingWorldStart) {
+  state.pendingWorldStart = false;
+  startWorldSkirmish();
+}
+
+const isSecureForPwa =
+  typeof location !== 'undefined' &&
+  (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+
+if (
+  typeof navigator !== 'undefined' &&
+  typeof location !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  isSecureForPwa
+) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .catch(err => console.warn('Service worker registration failed:', err));
+  });
+}

@@ -1,0 +1,13 @@
+[build]
+  command = "(npm ci || npm install) && npm run copy:web"
+  publish = "www"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# The prototype root launcher redirects to /prototype/index.html.
+# Keep static asset paths relative and do not rewrite prototype PWA routes.
+[[redirects]]
+  from = "/prototype/*"
+  to = "/prototype/:splat"
+  status = 200

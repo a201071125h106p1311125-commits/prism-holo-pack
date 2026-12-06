@@ -1,0 +1,95 @@
+# 部署與雲端存檔計畫（GitHub 公開Repo / Netlify / Firebase）
+
+目前原型本機執行在 `http://127.0.0.1:4180`，這不是外部固定網址；關閉電腦或更換瀏覽器後，本機 `localStorage` 進度不會自動跟著走。
+
+## 目標架構
+
+```text
+GitHub 公開Repo
+  └─ Netlify 連線同一個 repo，發布靜態 PWA
+      └─ 固定網址：https://<netlify-site-name>.netlify.app
+
+Firebase Realtime Database
+  └─ 匿名登入後，只允許讀寫自己的存檔節點
+      └─ saves/<firebase-uid>/ { updatedAt, appVersion, saveCode }
+```
+
+靜態網站負責提供遊戲程式與素材；Firebase 負責保存角色存檔。固定網址本身不會自動產生雲端存檔，兩者是分開的服務。
+
+## 已先準備的本機檔案
+
+- `netlify.toml`：Netlify 建置指令與發布目錄。
+- `.github/workflows/prototype-smoke.yml`：推送或 Pull Request 時跑 JavaScript 語法檢查、原型 Smoke 與靜態 bundle 產生。
+- `firebase.database.rules.json`：Firebase Realtime Database 安全規則。
+- `prototype/firebase.config.example.js`：Firebase web config 範本。
+- `.gitignore`：排除 `node_modules/`、產生後的 `www/`、本機 Firebase config、環境變數、本機參考素材壓縮目錄與未接入的測試 sprite。
+- `scripts/copy-web.mjs`：只把原型程式實際參照的素材複製進 `www/`，未接入的測試圖與本地參考畫面不會進 Netlify 或 Android 靜態包。
+
+## Netlify 固定網址步驟
+
+1. 把專案推到 GitHub 公開 repo。
+2. 在 Netlify 選擇 **Import an existing project**，連線該 GitHub repo。
+3. Netlify 讀取 `netlify.toml`：
+   - 建置指令：`(npm ci || npm install) && npm run copy:web`
+   - 發布目錄：`www`
+4. 首次部署後取得 Netlify 副網址，例如 `https://prism-holo-pack.netlify.app`。
+5. 若要自訂網址，可在 Netlify 重新命名 site，之後再綁定自己的網域；Netlify 副網址在 site 未刪除前可固定使用。
+
+注意：`www/` 是建置產物，Netlify 會重新產生；本機 `www/` 已加入 `.gitignore`，不需要手動提交。
+
+## Firebase 雲端存檔步驟
+
+1. 在 Firebase Console 建立專案。
+2. 開啟 **Authentication → Sign-in method → Anonymous**。
+3. 建立 **Realtime Database**，把 `firebase.database.rules.json` 內容貼到 Rules 並發布。
+4. 註冊一個 Web app，複製 Firebase web config。
+5. 本機複製 `prototype/firebase.config.example.js` 為 `prototype/firebase-config.js`，貼入 config；這個檔案已被 Git 忽略。
+6. 遊戲端雲端存檔節點規格：
+
+```json
+{
+  "updatedAt": 1733510400000,
+  "appVersion": "prototype-246",
+  "saveCode": "現有 encodeSave() 產生的 Base64 存檔碼"
+}
+```
+
+雲端只保存現有存檔碼，不重新拆解或改動遊戲存檔 schema；命中、閃避、暴擊、傷害公式、種族克制、掉落機率與數量、召喚權重、被動冷卻、卡片效果都不在雲端存檔層調整。
+
+## 已接入的遊戲端保護層
+
+v246 已加入 `prototype/cloud-save.js` guarded adapter：
+
+- 未設定 `window.FIREBASE_CONFIG` 時保持停用，本機 localStorage 與存檔碼匯入匯出仍是 fallback；
+- 設定 Firebase 後才動態載入 Firebase App、Auth、Realtime Database compat SDK；
+- 匿名登入後使用 `saves/<uid>` 節點；
+- 本機存檔變更後會節流備份現有 `encodeSave()` 存檔碼；
+- 系統選單已補「上傳雲端存檔」「從雲端還原」；
+- 還原前會顯示雲端存檔時間並要求確認，避免誤覆蓋本機存檔。
+
+仍需在 Firebase Console 完成的外部設定：建立專案、開啟匿名登入、發布 Realtime Database rules、註冊 Web app，並把 web config 放入本機 `prototype/firebase-config.js`（已被 Git 忽略）。真正匿名登入、雲端寫入與還原要等 Firebase 專案設定完成後，才能在瀏覽器端驗證。
+
+## 公開 repo 前素材檢查
+
+Repo 公開前必須確認所有素材可公開：
+
+- AI 生成角色、sprite sheet、背景圖需確認無第三方品牌或版權角色。
+- 原始 README／LICENSE 提到 `assets/brand/` 的 SimpleMkt 字標與舞台背景保留品牌權利；公開部署自有產品前應取代或移除該目錄素材。
+- 不要把本機 Firebase 私密金鑰、後端 token、存檔或離線 QA 截圖提交到公開 repo。
+- `archive/` 與 `assets/sprites/knight-test-sheet.png` 是本地參考或未接入測試素材，已加入 `.gitignore`；若之後要公開歷史素材，需另外確認授權。
+- 既有 `.github/workflows/android-apk.yml` 會在推到 `main`／`master` 時建立 debug APK；若公開 repo 不想自動產 APK，部署前可先把該 workflow 改為只允許 `workflow_dispatch` 手動觸發。
+
+## 本機驗證
+
+```bash
+node --check prototype/home.js
+node --check prototype/cloud-save.js
+node scripts/smoke-prototype.mjs
+npm run copy:web
+```
+
+Smoke 會檢查 Firebase 規則只允許本人節點、本機 Firebase config 未進原始碼或 `www/`、`copy:web` 會排除未引用素材與本機 config。通過後，Netlify 建置時會執行同等檢查再發布 `www/` 靜態 bundle。
+
+## 素材體積注意
+
+目前 `copy:web` 只複製原型實際引用的素材，但角色預覽 PNG 與部分地圖 PNG 體積仍偏大；公開 Netlify 或 GitHub 前可再評估壓縮大圖、縮小解析度或轉 WebP。調整素材路徑或格式後，必須重跑 Smoke，確認角色預覽、地圖預覽、SW 快取與靜態資產檢查都不會斷鏈。

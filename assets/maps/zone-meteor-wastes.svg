@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="星殞荒原地圖參考">
+  <defs>
+    <linearGradient id="wasteSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b213f"/>
+      <stop offset="0.45" stop-color="#5a4050"/>
+      <stop offset="1" stop-color="#241b28"/>
+    </linearGradient>
+    <radialGradient id="craterGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8d6bd9" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#241b28" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="wasteShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0d0a12" flood-opacity="0.45"/>
+    </filter>
+    <style>
+      .map-label { font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-size: 23px; font-weight: 700; fill: #f3e7ff; paint-order: stroke; stroke: #241b28; stroke-width: 5px; stroke-linejoin: round; }
+      .map-small { font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-size: 18px; fill: #e9d9ff; paint-order: stroke; stroke: #241b28; stroke-width: 4px; }
+      .node-dot { fill: #d8c7ff; stroke: #6f4fa3; stroke-width: 4; }
+      .route { fill: none; stroke: #8a6a55; stroke-width: 24; stroke-linecap: round; opacity: .85; }
+      .route-edge { fill: none; stroke: #2b1f2b; stroke-width: 3; stroke-dasharray: 12 16; opacity: .7; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#wasteSky)"/>
+  <circle cx="800" cy="390" r="330" fill="url(#craterGlow)"/>
+
+  <!-- Starfield -->
+  <g fill="#e9d9ff" opacity="0.75">
+    <circle cx="140" cy="120" r="2.5"/><circle cx="260" cy="250" r="2"/><circle cx="1240" cy="110" r="2.5"/><circle cx="1420" cy="260" r="2"/><circle cx="1100" cy="70" r="1.8"/><circle cx="420" cy="80" r="2"/><circle cx="1500" cy="520" r="2.2"/><circle cx="90" cy="520" r="2"/>
+  </g>
+
+  <!-- Title -->
+  <g>
+    <rect x="470" y="28" width="660" height="104" rx="24" fill="#241b28" stroke="#9d7fc7" stroke-width="4" opacity="0.94"/>
+    <text x="800" y="78" text-anchor="middle" font-family="Microsoft JhengHei, Noto Sans TC, sans-serif" font-size="40" font-weight="800" fill="#f3e7ff">星殞荒原</text>
+    <text x="800" y="112" text-anchor="middle" class="map-small">星塵過渡探索區 · 建議等級 Lv.45–55</text>
+  </g>
+
+  <!-- Crater terrain -->
+  <g opacity="0.9">
+    <ellipse cx="300" cy="230" rx="110" ry="58" fill="#3a2d3d" stroke="#6f4fa3" stroke-width="4"/>
+    <ellipse cx="800" cy="390" rx="150" ry="82" fill="#33273a" stroke="#8d6bd9" stroke-width="5"/>
+    <ellipse cx="1240" cy="480" rx="120" ry="64" fill="#3a2d3d" stroke="#6f4fa3" stroke-width="4"/>
+    <path d="M0 650 C220 560, 360 650, 560 590 S920 560, 1120 620 S1420 570, 1600 650 L1600 900 L0 900 Z" fill="#2c2230" opacity="0.8"/>
+  </g>
+
+  <!-- Routes -->
+  <path class="route" d="M300 230 C470 280, 610 330, 800 390 S1060 430, 1180 260"/>
+  <path class="route" d="M800 390 C650 470, 500 540, 380 700"/>
+  <path class="route" d="M800 390 C980 470, 1100 560, 1240 480"/>
+  <path class="route-edge" d="M300 230 C470 280, 610 330, 800 390 S1060 430, 1180 260"/>
+  <path class="route-edge" d="M800 390 C650 470, 500 540, 380 700"/>
+  <path class="route-edge" d="M800 390 C980 470, 1100 560, 1240 480"/>
+
+  <!-- Landmarks -->
+  <g filter="url(#wasteShadow)">
+    <!-- Fallen satellite wreck -->
+    <g transform="translate(300 230) rotate(-18)">
+      <rect x="-58" y="-22" width="116" height="44" rx="12" fill="#777184" stroke="#c9c1d9" stroke-width="4"/>
+      <polygon points="-58,0 -88,-22 -88,22" fill="#5a5266" stroke="#c9c1d9" stroke-width="4"/>
+      <circle cx="18" cy="0" r="14" fill="#8fd7ef" stroke="#36758f" stroke-width="4"/>
+    </g>
+    <!-- Ruins maze pillars -->
+    <g transform="translate(520 300)" stroke="#b9a7cf" stroke-width="8" stroke-linecap="round" opacity="0.9">
+      <path d="M-44 30 L-44 -18"/><path d="M-10 30 L-10 -28"/><path d="M28 30 L28 -12"/><path d="M-44 -18 L28 -12" fill="none"/>
+    </g>
+    <!-- Watch camp -->
+    <g transform="translate(350 520)">
+      <path d="M-54 34 L0 -24 L54 34 Z" fill="#8a6a55" stroke="#2b1f2b" stroke-width="4"/>
+      <rect x="-18" y="6" width="36" height="28" rx="6" fill="#5a4050" stroke="#2b1f2b" stroke-width="4"/>
+      <circle cx="0" cy="48" r="11" fill="#b45d38" opacity="0.75"/>
+    </g>
+    <!-- Boss altar -->
+    <g transform="translate(1180 260)">
+      <polygon points="0,-46 36,-12 24,40 -24,40 -36,-12" fill="#9d7fc7" stroke="#3d2a5c" stroke-width="5"/>
+      <path d="M-20 46 L20 46 L30 74 L-30 74 Z" fill="#5a4050" stroke="#3d2a5c" stroke-width="4"/>
+      <circle cx="0" cy="-4" r="14" fill="#f3e7ff" opacity="0.8"/>
+    </g>
+    <!-- Star iron vein -->
+    <g transform="translate(1240 480)">
+      <path d="M-54 24 L-20 -30 L18 -12 L52 24 Z" fill="#6f6a78" stroke="#c9c1d9" stroke-width="4"/>
+      <path d="M-18 20 L2 -8 L22 18" fill="none" stroke="#8fd7ef" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <!-- Teleport stone -->
+    <g transform="translate(800 560)">
+      <polygon points="0,-34 22,-12 14,28 -14,28 -22,-12" fill="#8fd7ef" stroke="#36758f" stroke-width="4"/>
+      <circle cx="0" cy="0" r="12" fill="#eaffff" opacity="0.8"/>
+    </g>
+  </g>
+
+  <!-- Node labels -->
+  <g>
+    <circle class="node-dot" cx="300" cy="230" r="15"/><text class="map-label" x="300" y="178" text-anchor="middle">殞落衛星殘骸</text>
+    <circle class="node-dot" cx="520" cy="300" r="13"/><text class="map-label" x="520" y="268" text-anchor="middle">碎石迷宮</text>
+    <circle class="node-dot" cx="800" cy="390" r="16"/><text class="map-label" x="800" y="360" text-anchor="middle">隕石裂隙</text>
+    <circle class="node-dot" cx="1180" cy="260" r="15"/><text class="map-label" x="1180" y="206" text-anchor="middle">殞星祭壇</text>
+    <circle class="node-dot" cx="350" cy="520" r="13"/><text class="map-label" x="230" y="500">灰燼哨站</text>
+    <circle class="node-dot" cx="1240" cy="480" r="13"/><text class="map-label" x="1240" y="446" text-anchor="middle">星鐵礦脈</text>
+    <circle class="node-dot" cx="380" cy="700" r="13"/><text class="map-label" x="260" y="760">荒野營地</text>
+    <circle class="node-dot" cx="1040" cy="200" r="12"/><text class="map-small" x="1040" y="176" text-anchor="middle">風蝕石柱</text>
+    <circle class="node-dot" cx="800" cy="560" r="12"/><text class="map-small" x="852" y="566">傳送石</text>
+    <circle class="node-dot" cx="1120" cy="620" r="12"/><text class="map-small" x="1120" y="596" text-anchor="middle">採集點</text>
+    <circle class="node-dot" cx="560" cy="620" r="12"/><text class="map-small" x="560" y="596" text-anchor="middle">隱藏寶箱</text>
+    <circle class="node-dot" cx="1000" cy="740" r="12"/><text class="map-small" x="1000" y="784" text-anchor="middle">休息點</text>
+    <circle class="node-dot" cx="250" cy="720" r="12"/><text class="map-small" x="250" y="784" text-anchor="middle">暗影峽道</text>
+    <text class="map-small" x="800" y="470" text-anchor="middle">星塵古道</text>
+  </g>
+
+  <!-- Legend -->
+  <g transform="translate(1160 70)" filter="url(#wasteShadow)">
+    <rect x="0" y="0" width="350" height="150" rx="18" fill="#241b28" stroke="#9d7fc7" stroke-width="4" opacity="0.94"/>
+    <text x="28" y="42" class="map-label">圖例</text>
+    <circle cx="42" cy="76" r="11" class="node-dot"/><text x="66" y="82" class="map-small">哨站／設施</text>
+    <rect x="28" y="104" width="28" height="22" rx="6" fill="#8fd7ef" stroke="#36758f" stroke-width="3"/><text x="66" y="123" class="map-small">傳送石</text>
+    <polygon points="190,64 205,88 175,88" fill="#9d7fc7" stroke="#3d2a5c" stroke-width="3"/><text x="218" y="82" class="map-small">首領區</text>
+  </g>
+</svg>

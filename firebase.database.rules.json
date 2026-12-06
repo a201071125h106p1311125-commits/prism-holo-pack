@@ -1,0 +1,25 @@
+{
+  "rules": {
+    "saves": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$uid": {
+        ".read": "auth.uid === $uid",
+        ".write": "auth.uid === $uid",
+        ".validate": "newData.hasChildren(['updatedAt', 'appVersion', 'saveCode'])",
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "appVersion": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+        },
+        "saveCode": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

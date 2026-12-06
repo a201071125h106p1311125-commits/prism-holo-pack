@@ -1,0 +1,31 @@
+name: Prototype Smoke
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Check prototype JavaScript syntax
+        run: node --check prototype/home.js
+
+      - name: Run prototype smoke test
+        run: node scripts/smoke-prototype.mjs
+
+      - name: Regenerate static web bundle
+        run: npm run copy:web

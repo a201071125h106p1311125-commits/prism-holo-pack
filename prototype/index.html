@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f2937">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>星界傳說原型</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <div id="titleMenu" class="title-menu" role="dialog" aria-label="遊戲主選單">
+    <div class="title-stage">
+      <img id="titleScene" class="title-scene title-static-bg" src="../assets/title-bg.png" alt="星界傳說奇幻城鎮主選單">
+      <div class="title-motion" aria-hidden="true">
+        <span class="motion-cloud motion-cloud-1"></span>
+        <span class="motion-cloud motion-cloud-2"></span>
+        <span class="motion-cloud motion-cloud-3"></span>
+        <span class="motion-sunlight"></span>
+        <span class="motion-waterfall"></span>
+        <span class="motion-bird"></span>
+        <span class="motion-leaves"></span>
+        <span class="motion-flag"></span>
+        <span class="motion-creature turtle-left"></span>
+        <span class="motion-creature mushroom-left"></span>
+        <span class="motion-creature fox-left"></span>
+        <span class="motion-creature mushroom-right"></span>
+        <span class="motion-creature turtle-right"></span>
+        <span class="motion-creature fox-right"></span>
+        <span class="motion-fox-eye"></span>
+        <span class="motion-grass grass-left"></span>
+        <span class="motion-grass grass-right"></span>
+      </div>
+      <div class="title-hits">
+        <button type="button" class="title-hit" data-action="menu-new" id="menuStart" aria-label="開始冒險"></button>
+        <button type="button" class="title-hit" data-action="menu-continue" id="menuContinue" aria-label="繼續遊戲"></button>
+        <button type="button" class="title-hit" data-action="menu-continue" id="menuLoad" aria-label="讀取遊戲"></button>
+        <button type="button" class="title-hit" data-action="menu-system" id="menuSystem" aria-label="遊戲設定"></button>
+        <button type="button" class="title-hit" data-action="menu-quit" id="menuQuit" aria-label="離開遊戲"></button>
+        <button type="button" class="title-hit title-top-hit" data-action="title-volume" id="titleVolume" aria-label="音量"></button>
+        <button type="button" class="title-hit title-top-hit" data-action="title-fullscreen" id="titleFullscreen" aria-label="全螢幕"></button>
+        <button type="button" class="title-hit title-top-hit" data-action="title-language" id="titleLanguage" aria-label="語言"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="selectScreen" class="select-screen hidden" role="dialog" aria-label="選擇角色">
+    <div class="title-stage select-stage">
+      <img id="selectBg" class="select-bg" src="../assets/select-bg.jpg" alt="角色選擇廣場主題">
+      <div class="select-motion" aria-hidden="true">
+        <span class="select-cloud select-cloud-1"></span>
+        <span class="select-cloud select-cloud-2"></span>
+        <span class="select-sunlight"></span>
+        <span class="select-swordsman"></span>
+        <span class="select-sword-glint"></span>
+        <span class="select-bush bush-left"></span>
+        <span class="select-bush bush-right"></span>
+        <span class="select-flower flower-left"></span>
+        <span class="select-flower flower-right"></span>
+      </div>
+      <div class="select-hits">
+        <button type="button" class="select-hit" data-action="select-create" id="selectCreate" aria-label="建立角色"></button>
+        <button type="button" class="select-hit" data-action="select-delete" id="selectDelete" aria-label="刪除角色"></button>
+        <button type="button" class="select-hit" data-action="select-back" id="selectBack" aria-label="返回"></button>
+        <button type="button" class="select-hit" data-action="select-enter" id="selectEnter" aria-label="進入遊戲"></button>
+        <button type="button" class="select-hit select-top-hit" data-action="select-system" id="selectSystem" aria-label="系統設定"></button>
+        <button type="button" class="select-hit select-top-hit" data-action="select-help" id="selectHelp" aria-label="遊戲說明"></button>
+        <button type="button" class="select-hit select-top-hit" data-action="select-quit" id="selectQuit" aria-label="結束遊戲"></button>
+      </div>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">◆</span>
+      <div>
+        <strong>星界傳說</strong>
+        <small>白天經營家園，夜晚守護城牆：農場 / 指派 / 攻城 / 裝備鑲卡</small>
+      </div>
+    </div>
+    <div class="phase-box">
+      <span id="phaseName">白天</span>
+      <span id="timer">45</span>
+      <span>體力 <strong id="staminaNo">100</strong></span>
+      <span>第 <strong id="dayNo">1</strong> 天</span>
+      <span class="version-badge" id="appVersion">v--</span>
+    </div>
+    <div class="resources" id="resources"></div>
+    <nav class="top-actions">
+      <button data-action="switch-page" data-page="gacha">🔮 召喚卡池</button>
+      <button data-action="open-roster">👥 同伴</button>
+      <button data-action="open-bag">🎒 背包</button>
+      <button data-action="start-night" id="earlyNight">🌙 提早入夜</button>
+      <button data-action="start-morning" id="morningBtn" class="hidden">☀️ 迎接早晨</button>
+      <button data-action="system-menu" aria-label="系統選單">⚙️ 系統</button>
+    </nav>
+  </header>
+
+  <div id="siegeWarning" class="siege-warning hidden"></div>
+
+  <nav class="page-tabs" role="tablist" aria-label="主要頁面">
+    <button data-action="switch-page" data-page="home" class="active">🏠 家園建設</button>
+    <button data-action="switch-page" data-page="world">🗺️ 大世界探索</button>
+    <button data-action="switch-page" data-page="gacha">🔮 召喚卡池</button>
+  </nav>
+
+  <main id="homePage" class="layout">
+    <section class="panel buildings" aria-label="生產與防禦建築">
+      <h2>家園建設</h2>
+      <div id="buildingList"></div>
+      <div id="homeRewardPanel" class="loot-report" aria-live="polite"></div>
+    </section>
+
+    <section class="panel battlefield" aria-label="家園戰況">
+      <div id="phaseBanner" class="banner">白天採集中</div>
+      <div id="homePanel" class="battle-grid">
+        <div class="side defense">
+          <h3>防守方</h3>
+          <div class="bar-row"><span>城牆耐久</span><div class="bar"><i id="wallBar"></i></div></div>
+          <div class="stat-line">防守戰力：<strong id="defPower">0</strong></div>
+          <div id="defenders" class="chips"></div>
+        </div>
+        <div class="side enemy">
+          <h3>攻城怪物</h3>
+          <div class="bar-row"><span>敵方耐久</span><div class="bar enemy-bar"><i id="enemyBar"></i></div></div>
+          <div class="stat-line">敵方戰力：<strong id="enemyPower">0</strong></div>
+          <div id="enemyInfo" class="stat-line">尚未出現</div>
+          <div id="combatReport" class="stat-line muted"></div>
+        </div>
+      </div>
+      <div class="field-decor" aria-hidden="true">
+        <span class="tree-a">🌳</span><span class="tree-b">🏰</span><span class="rock-a">⛰️</span><span class="bush-a">🌿</span><span class="mushroom-a">🍄</span><span class="bush-b">🌱</span>
+      </div>
+      <div id="units" class="units"></div>
+      <div id="log" class="log" aria-live="polite"></div>
+    </section>
+
+    <aside id="rosterPanel" class="panel roster-panel">
+      <div class="tabs">
+        <button data-tab="roster" class="active">角色</button>
+        <button data-tab="gear">裝備</button>
+        <button data-tab="socket">鑲嵌卡</button>
+      </div>
+      <div id="tabContent" class="tab-content"></div>
+    </aside>
+  </main>
+
+  <main id="gachaPage" class="gacha-page hidden">
+    <section class="panel gacha-panel" aria-label="召喚卡池">
+      <div id="gachaContent"></div>
+    </section>
+  </main>
+
+  <main id="worldPage" class="world-layout hidden">
+    <aside class="panel world-sidebar" aria-label="大世界隊伍、技能與背包">
+      <h2>大世界行囊</h2>
+      <div class="tabs">
+        <button data-action="world-tab" data-wtab="squad" class="active">隊伍</button>
+        <button data-action="world-tab" data-wtab="quest">任務</button>
+        <button data-action="world-tab" data-wtab="skills">技能組</button>
+        <button data-action="world-tab" data-wtab="bag">背包</button>
+        <button data-action="world-tab" data-wtab="market">交易所</button>
+        <button data-action="world-tab" data-wtab="map">地圖</button>
+      </div>
+      <div id="worldTabContent" class="tab-content world-tab-content"></div>
+      <div class="world-field-card">
+        <div class="stat-line">探索區域：<select id="worldZoneSelect" data-action="world-zone"></select></div>
+        <div id="worldZoneInfo" class="muted"></div>
+        <div class="stat-line" id="worldRecord">大世界戰績：勝 0 / 敗 0｜已探索區域 0/8</div>
+        <div id="worldReadiness" class="world-readiness" aria-live="polite"></div>
+        <div class="stat-line">小隊戰力：<strong id="worldPower">0</strong></div>
+        <div class="stat-line">敵方戰力：<strong id="worldEnemyPower">0</strong></div>
+        <div id="worldSquad" class="chips"></div>
+        <div id="worldSkillBar" class="world-skill-bar"></div>
+        <div id="worldEnemyInfo" class="stat-line">等待派出遠征小隊</div>
+        <div id="worldReport" class="stat-line muted">尚未派出遠征小隊。</div>
+        <div id="worldLootPanel" class="loot-report" aria-live="polite"></div>
+        <button id="worldStart" data-action="world-start">探索野外（15 體力）</button>
+        <button id="worldBoss" data-action="world-boss">挑戰區域首領（25 體力）</button>
+      </div>
+    </aside>
+
+    <section class="panel world-stage" aria-label="大世界戰鬥畫面">
+      <div class="world-hud">
+        <h2>野外遭遇戰場</h2>
+        <span>類似 MMORPG 野外刷怪視野：左側小隊，右側怪物，血條與技能氣泡即時更新。</span>
+      </div>
+      <div class="field-decor" aria-hidden="true">
+        <span class="tree-a">🌳</span><span class="tree-b">🌲</span><span class="rock-a">⛰️</span><span class="bush-a">🌿</span><span class="mushroom-a">🍄</span><span class="bush-b">🌱</span>
+      </div>
+      <div id="worldUnits" class="units world-scene big-world"></div>
+      <div id="worldLog" class="log" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button id="modalClose" class="modal-close" data-close>×</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="cloud-save.js?v=246"></script>
+  <script src="home.js?v=246"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "name": "prism-holo-pack",
+  "version": "3.0.0",
+  "description": "Zero-dependency native Web tactile booster-pack tearing, procedural 3D SDF character cards, holographic shaders, and real-time Web Audio SFX.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "generate-assets": "node scripts/generate-assets.mjs",
+    "copy:web": "node scripts/copy-web.mjs",
+    "android:sync": "npm run copy:web && npx cap copy android",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug"
+  },
+  "keywords": [
+    "interactive-design",
+    "css-3d",
+    "holographic-card",
+    "web-audio-api",
+    "tactile-ui",
+    "zero-dependency",
+    "sdf-raymarching"
+  ],
+  "author": "SimpleMkt",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/a201071125h106p1311125-commits/prism-holo-pack.git"
+  },
+  "homepage": "https://simplemkt.cn/zh/lab/prism-holo-pack/",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^9.0.0"
+  }
+}
