@@ -37,7 +37,7 @@ Firebase Realtime Database
 - 公開網址：`https://prism-holo-pack.netlify.app/prototype/index.html`
 - Netlify 後台：`https://app.netlify.com/projects/prism-holo-pack`
 - 已連結 GitHub repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
-- 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `456c33e46da72d042028f073b9788debe58d8d7f`。
+- 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `ebdc529fed466f29eef79d56ec6fc8fcffa1e255`。
 - 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`firebase-config.public.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本更新為 v253。
 - Firebase 匿名登入與 Realtime Database 已接入前端；`prototype/firebase-config.public.js` 只保存 Firebase 網頁應用程式公開識別值，不包含服務帳號私密金鑰。未登入讀取根節點與 `saves` 節點皆回 401 Permission denied，表示 Rules 已生效。VM 網路對 `identitytoolkit.googleapis.com` 出現 tunnel 連線失敗，因此匿名 token、雲端寫入與還原仍需在一般瀏覽器網路環境做最後端到端確認。
 
