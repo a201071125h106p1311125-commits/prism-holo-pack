@@ -38,7 +38,7 @@ Firebase Realtime Database
 - Netlify 後台：`https://app.netlify.com/projects/prism-holo-pack`
 - 已連結 GitHub repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
 - 目前 Netlify 專案已設為 public，部署狀態 `ready`，部署 commit 為 `52a260dd4c816f810c50eb97739733738ec12d93`。
-- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`firebase-config.public.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本為 v247。
+- 已外部驗證：首頁、`prototype/index.html`、`home.js`、`cloud-save.js`、`firebase-config.public.js`、`sw.js`、manifest、兩個 PWA icon、主選單背景、選角背景、騎士與盜賊 sprite 皆回傳 HTTP 200；前端版本更新為 v248。
 - Firebase 匿名登入與 Realtime Database 已接入前端；`prototype/firebase-config.public.js` 只保存 Firebase 網頁應用程式公開識別值，不包含服務帳號私密金鑰。未登入讀取根節點與 `saves` 節點皆回 401 Permission denied，表示 Rules 已生效。VM 網路對 `identitytoolkit.googleapis.com` 出現 tunnel 連線失敗，因此匿名 token、雲端寫入與還原仍需在一般瀏覽器網路環境做最後端到端確認。
 
 ## Netlify 部署步驟紀錄
@@ -65,7 +65,7 @@ Firebase Realtime Database
 ```json
 {
   "updatedAt": 1733510400000,
-  "appVersion": "prototype-247",
+  "appVersion": "prototype-248",
   "saveCode": "現有 encodeSave() 產生的 Base64 存檔碼"
 }
 ```
@@ -74,7 +74,9 @@ Firebase Realtime Database
 
 ## 已接入的遊戲端保護層
 
-v247 已加入 `prototype/cloud-save.js` guarded adapter：
+v247 已加入 `prototype/cloud-save.js` guarded adapter；v248 修正初始化被快取成停用的問題，並在系統選單即時顯示連線中、已登入、已同步或錯誤狀態，上傳與還原結果會直接出現在雲端存檔面板。
+
+`prototype/cloud-save.js` 目前行為：
 
 - 未設定 `window.FIREBASE_CONFIG` 時保持停用，本機 localStorage 與存檔碼匯入匯出仍是 fallback；
 - 設定 Firebase 後才動態載入 Firebase App、Auth、Realtime Database compat SDK；

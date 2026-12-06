@@ -21,6 +21,7 @@
     db: null,
     auth: null
   };
+  let initPromise = null;
 
   function config() {
     return global.FIREBASE_CONFIG && typeof global.FIREBASE_CONFIG === 'object' ? global.FIREBASE_CONFIG : null;
@@ -58,9 +59,10 @@
     return state.db.ref(`saves/${state.uid}`);
   }
 
-  async function init() {
-    if (state.initialized) return status();
+  async function doInit() {
     state.initialized = true;
+    state.status = 'pending';
+    state.error = null;
 
     const firebaseConfig = config();
     if (!firebaseConfig) {
@@ -88,6 +90,13 @@
       state.error = error?.message || String(error);
     }
     return status();
+  }
+
+  function init(force = false) {
+    if (force || !initPromise || (state.status === 'disabled' && config())) {
+      initPromise = doInit();
+    }
+    return initPromise;
   }
 
   async function backup(payload) {

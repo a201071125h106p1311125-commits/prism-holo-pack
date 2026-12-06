@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-247';
+const APP_VERSION = 'prototype-248';
 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
@@ -1378,13 +1378,41 @@ function confirmImportSave() {
   }
 }
 
+function cloudStatusLabel(cloudStatus) {
+  if (!cloudStatus) return '無法讀取雲端存檔狀態。';
+  if (!cloudStatus.configured) return '尚未設定 Firebase；目前使用本機存檔與存檔碼匯入匯出。';
+  switch (cloudStatus.status) {
+    case 'pending': return '正在連線 Firebase 匿名帳號…';
+    case 'signed-in': return '匿名登入完成，可上傳或還原雲端存檔。';
+    case 'synced': return '雲端存檔已同步。';
+    case 'disabled': return '雲端存檔尚未啟用；本機存檔與存檔碼仍可使用。';
+    case 'error': return `雲端暫時無法使用：${cloudStatus.error || '未知錯誤'}；本機存檔仍保留。`;
+    default: return `雲端狀態：${cloudStatus.status}`;
+  }
+}
+
+function updateCloudStatus() {
+  const el = document.getElementById('cloud-status');
+  if (el && typeof window !== 'undefined' && window.cloudSave?.status) {
+    el.textContent = cloudStatusLabel(window.cloudSave.status());
+  }
+}
+
+function setCloudStatus(text) {
+  const el = document.getElementById('cloud-status');
+  if (el) el.textContent = text;
+}
+
 async function uploadCloudSave() {
   if (typeof window === 'undefined' || !window.cloudSave?.isAvailable?.()) {
     addLog('尚未設定 Firebase 雲端存檔；目前可先用匯出存檔碼備份。');
+    updateCloudStatus();
     render();
     return;
   }
+  setCloudStatus('正在連線 Firebase 匿名帳號並上傳存檔…');
   try {
+    await window.cloudSave.init(true);
     await window.cloudSave.backup({
       appVersion: APP_VERSION,
       updatedAt: state.lastSeen || Date.now(),
@@ -1394,24 +1422,32 @@ async function uploadCloudSave() {
   } catch (e) {
     addLog('雲端上傳失敗；本機存檔仍保留，可繼續使用匯出存檔碼。');
   }
+  updateCloudStatus();
   afterChange();
 }
 
 async function restoreCloudSave() {
   if (typeof window === 'undefined' || !window.cloudSave?.isAvailable?.()) {
     addLog('尚未設定 Firebase 雲端存檔；目前可使用匯入存檔碼。');
+    updateCloudStatus();
     render();
     return;
   }
+  setCloudStatus('正在連線 Firebase 匿名帳號並讀取雲端存檔…');
   try {
+    await window.cloudSave.init(true);
     const payload = await window.cloudSave.restore();
     if (!payload?.saveCode) {
       addLog('雲端沒有找到可還原的存檔。');
+      updateCloudStatus();
       render();
       return;
     }
     const cloudTime = new Date(Number(payload.updatedAt) || Date.now());
-    if (!confirm(`雲端存檔時間：${cloudTime.toLocaleString()}\n確定還原並覆蓋目前本機存檔嗎？`)) return;
+    if (!confirm(`雲端存檔時間：${cloudTime.toLocaleString()}\n確定還原並覆蓋目前本機存檔嗎？`)) {
+      updateCloudStatus();
+      return;
+    }
     const saved = decodeSave(payload.saveCode);
     normalizeState(saved);
     state = saved;
@@ -1419,10 +1455,12 @@ async function restoreCloudSave() {
     closeModal();
     addLog('已從雲端還原存檔。');
     afterChange();
+    return;
   } catch (e) {
     addLog('雲端還原失敗；本機存檔仍保留。');
-    render();
   }
+  updateCloudStatus();
+  render();
 }
 
 async function copyExportSave() {
@@ -5396,7 +5434,7 @@ document.addEventListener('click', (ev) => {
         <div class="admin-badge">☁️ 雲端存檔</div>
         <button data-action="cloud-upload">上傳雲端存檔</button>
         <button data-action="cloud-restore">從雲端還原</button>
-        <p class="muted">${cloudStatus.configured ? 'Firebase 已設定；匿名登入與同步會在背景完成。' : '尚未設定 Firebase；目前使用本機存檔與存檔碼匯入匯出。'}</p>
+        <p id="cloud-status" class="muted">${cloudStatusLabel(cloudStatus)}</p>
       </div>`;
     const adminPanel = state.admin ? `
       <div class="admin-panel">
