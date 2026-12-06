@@ -16,6 +16,13 @@ Firebase Realtime Database
 
 靜態網站負責提供遊戲程式與素材；Firebase 負責保存角色存檔。固定網址本身不會自動產生雲端存檔，兩者是分開的服務。
 
+## GitHub 目前狀態
+
+- 公開 Repo：`https://github.com/a201071125h106p1311125-commits/prism-holo-pack`
+- 初始 commit 已推到 `main`；首次 Prototype Smoke 已在 GitHub Actions 成功通過。
+- Android debug APK workflow 已改為 **只允許手動觸發**，push 時不會自動建 APK；日後需要測試包時，在 Actions 頁面手動執行即可。
+- `www/`、`node_modules/`、本機 Firebase config、`archive/` 與未接入的測試 sprite 不會進入 repo。
+
 ## 已先準備的本機檔案
 
 - `netlify.toml`：Netlify 建置指令與發布目錄。
@@ -27,8 +34,8 @@ Firebase Realtime Database
 
 ## Netlify 固定網址步驟
 
-1. 把專案推到 GitHub 公開 repo。
-2. 在 Netlify 選擇 **Import an existing project**，連線該 GitHub repo。
+1. GitHub 公開 repo 已建立並推送完成。
+2. 在 Netlify 選擇 **Import an existing project**，連線該 GitHub repo；雲端 VM 目前沒有 Netlify CLI 或 Netlify 授權 token，所以這一步需要你在 Netlify 網頁用 GitHub 登入授權。
 3. Netlify 讀取 `netlify.toml`：
    - 建置指令：`(npm ci || npm install) && npm run copy:web`
    - 發布目錄：`www`
@@ -67,7 +74,9 @@ v246 已加入 `prototype/cloud-save.js` guarded adapter：
 - 系統選單已補「上傳雲端存檔」「從雲端還原」；
 - 還原前會顯示雲端存檔時間並要求確認，避免誤覆蓋本機存檔。
 
-仍需在 Firebase Console 完成的外部設定：建立專案、開啟匿名登入、發布 Realtime Database rules、註冊 Web app，並把 web config 放入本機 `prototype/firebase-config.js`（已被 Git 忽略）。真正匿名登入、雲端寫入與還原要等 Firebase 專案設定完成後，才能在瀏覽器端驗證。
+仍需在 Firebase Console 完成的外部設定：建立專案、開啟匿名登入、發布 Realtime Database rules、註冊 Web app，並把 web config 提供給前端設定 `window.FIREBASE_CONFIG`。真正匿名登入、雲端寫入與還原要等 Firebase 專案設定完成後，才能在瀏覽器端驗證。
+
+Firebase Web app 的 `apiKey` 是前端公開識別值，不是後端服務帳號私密金鑰；存取權限必須靠 Realtime Database rules 與匿名 UID 隔離。無論用 Netlify 建置環境變數產生前端 config，還是提交一個已確認可公開的前端 config 檔，都不能把 service account private key、後端 token 或資料庫管理金鑰放進 repo 或靜態網站。
 
 ## 公開 repo 前素材檢查
 
@@ -77,7 +86,7 @@ Repo 公開前必須確認所有素材可公開：
 - 原始 README／LICENSE 提到 `assets/brand/` 的 SimpleMkt 字標與舞台背景保留品牌權利；公開部署自有產品前應取代或移除該目錄素材。
 - 不要把本機 Firebase 私密金鑰、後端 token、存檔或離線 QA 截圖提交到公開 repo。
 - `archive/` 與 `assets/sprites/knight-test-sheet.png` 是本地參考或未接入測試素材，已加入 `.gitignore`；若之後要公開歷史素材，需另外確認授權。
-- 既有 `.github/workflows/android-apk.yml` 會在推到 `main`／`master` 時建立 debug APK；若公開 repo 不想自動產 APK，部署前可先把該 workflow 改為只允許 `workflow_dispatch` 手動觸發。
+- `.github/workflows/android-apk.yml` 目前只保留 `workflow_dispatch` 手動觸發；push 到 `main` 不會自動建立 debug APK。
 
 ## 本機驗證
 
