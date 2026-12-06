@@ -1,0 +1,8 @@
+# Cloudflare Workers Static Assets configuration for the static PWA prototype.
+# The Cloudflare build command regenerates ./www from prototype/ and referenced assets.
+
+name = "prism-holo-pack"
+compatibility_date = "2026-12-06"
+
+[assets]
+directory = "./www"

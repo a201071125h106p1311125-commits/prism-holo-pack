@@ -4,6 +4,7 @@
 
 # Dependencies & Temp
 node_modules/
+.wrangler/
 tmp/
 _raw-*
 *.log
