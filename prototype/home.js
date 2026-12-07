@@ -1,8 +1,7 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-275';
+const APP_VERSION = 'prototype-276';
 let autoHuntEnabled = true;
-let cachedFallbackSheetUrl = '';
 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
@@ -513,71 +512,19 @@ function escapeSpriteUrl(value) {
   return String(value || '').replace(/[&"<>'']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-function getFallbackPorSheet() {
-  if (cachedFallbackSheetUrl) return cachedFallbackSheetUrl;
-  if (typeof document === 'undefined' || !document.createElement) return '';
-  const cell = 32;
-  const canvas = document.createElement('canvas');
-  canvas.width = cell * 4;
-  canvas.height = cell * 6;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  const drawPorFrame = (row, col) => {
-    const x = col * cell;
-    const y = row * cell;
-    const bounce = row === 0 ? [0, -2, 0, -1][col] : 0;
-    const squash = row === 4 ? 1.12 - col * 0.08 : 1;
-    ctx.save();
-    ctx.translate(x + cell / 2, y + cell / 2 + bounce);
-    ctx.scale(col % 2 ? -1 : 1, 1);
-    if (row === 5) ctx.translate(0, 5);
-    ctx.fillStyle = row === 4 ? '#ffd6e7' : '#f48fb1';
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 11 * squash, row === 5 ? 7 : 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.24)';
-    ctx.beginPath();
-    ctx.ellipse(-3, -2, 4, 3, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#33222b';
-    if (row === 5) {
-      ctx.fillRect(-5, -2, 3, 1); ctx.fillRect(2, -2, 3, 1);
-    } else {
-      ctx.beginPath(); ctx.arc(-4, -1, 1.4, 0, Math.PI * 2); ctx.arc(4, -1, 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, 3, 1.6, 0, Math.PI); ctx.strokeStyle = '#33222b'; ctx.lineWidth = 1; ctx.stroke();
-    }
-    if (row === 2) {
-      ctx.fillStyle = '#ffd166';
-      ctx.fillRect(10, -5, 5, 2); ctx.fillRect(10, 3, 5, 2);
-    }
-    if (row === 3) {
-      ctx.strokeStyle = '#7bf1a8';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(-8, -8, 16, 16);
-    }
-    ctx.restore();
-  };
-
-  for (let row = 0; row < 6; row += 1) {
-    for (let col = 0; col < 4; col += 1) drawPorFrame(row, col);
-  }
-  cachedFallbackSheetUrl = canvas.toDataURL('image/png');
-  return cachedFallbackSheetUrl;
-}
-
 function enemySpriteAsset(unit) {
   const profile = unit.id && BOSS_PROFILES[unit.id] ? BOSS_PROFILES[unit.id] : null;
-  const spriteUrl = unit.spriteUrl || profile?.spriteSheet || getFallbackPorSheet();
+  const spriteUrl = unit.spriteUrl || profile?.spriteSheet || '';
   return { spriteUrl, nativeLeft: Boolean(unit.spriteNativeLeft || profile?.nativeLeft) };
 }
 
 function enemySpriteHtml(unit) {
   const asset = enemySpriteAsset(unit);
+  if (!asset.spriteUrl) {
+    return `<span class="enemy-fallback-badge enemy-icon-only" aria-hidden="true">${unit.icon || '👾'}</span>`;
+  }
   const artFacing = asset.nativeLeft ? 'left' : 'right';
-  return `<span class="ro-enemy-sheet" aria-label="${escapeSpriteUrl(unit.name || '怪物')}" data-art-facing="${artFacing}" style="background-image:url(&quot;${escapeSpriteUrl(asset.spriteUrl)}&quot;)"></span><span class="enemy-fallback-badge" aria-hidden="true">${unit.icon || '👾'}</span>`;
+  return `<span class="ro-enemy-sheet" aria-label="${escapeSpriteUrl(unit.name || '怪物')}" data-art-facing="${artFacing}" style="background-image:url(&quot;${escapeSpriteUrl(asset.spriteUrl)}&quot;)"></span>`;
 }
 
 const BUILDINGS = {

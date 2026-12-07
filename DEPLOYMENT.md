@@ -60,7 +60,7 @@ Firebase Realtime Database
 ```json
 {
   "updatedAt": 1733510400000,
-  "appVersion": "prototype-275",
+  "appVersion": "prototype-276",
   "saveCode": "現有 encodeSave() 產生的 Base64 存檔碼"
 }
 ```
@@ -78,7 +78,7 @@ v272 接入第五批次與藥劑師四階共八張 4×6 正式動作 sheet：`bl
 
 v273 補上 `moss-titan`、`abyss-dragon`、`magma-tyrant` 三張 Boss 完整設定板做為 reference 美術圖，並在大世界地圖首領列提供預覽按鈕；另在翡翠林地、浮空群島、赤紅峽谷野怪池各配置一隻 Boss 隨從一般怪物，維持每區四隻野怪；翡翠林地威脅種族補入不死標籤，浮空群島以不死隨從取代原人形野怪標籤。本次只補參考素材、Boss metadata、一般野怪 metadata、PWA 快取、Smoke 斷言與文件；未改動種族克制係數、Boss 計劃 HP／ATK／POWER、掉落機率與數量、夜戰序列、召喚權重、命中閃避、暴擊、傷害公式、卡片效果、被動冷卻或存檔 schema。
 
-v275 在大世界戰鬥層把敵人視覺從 SVG badge 切到通用 Sprite Sheet 動畫器：保留怪物 HP／ATK／掉落表與既有數值，只補 `spriteUrl`／`spriteNativeLeft` 執行期欄位、離屏 Canvas 生成的波利 fallback sheet、待機／走路／攻擊／施法／受擊／死亡幀映射、像素銳利 CSS、腳底接觸陰影與受擊閃白壓扁。Auto-Hunt 狀態機在 ON 時會自動索敵、沿 10×10 隱形碰撞網格 A* 尋路追擊、依射程停步、CD／SP 足夠時自動放技能、怪物清場後先撿光柱掉落物，無怪時在可通行點巡邏，卡點 1 秒未前進會重算路徑或小幅脫困；手動點怪與點地板走位依純掛機需求移除。交易所目前只販賣紅色 HP 藥水與藍色 SP 藥水，持有數放在本機存檔的 `potions` 欄位；自動練功在 HP < 50% 或 SP < 30% 時會扣除對應藥水，不再免費補給。SP、藥水冷卻、掉落光柱、尋路路徑與防卡狀態都是戰鬥 runtime 欄位；雲端只保存既有 opaque saveCode，不拆解本地存檔 schema。命中閃避、暴擊、傷害公式、種族克制、掉落機率與數量、召喚權重、被動冷卻、卡片效果仍沿用 v273 規則。
+v276 在大世界戰鬥層把有外部 `spriteUrl` 或首領 sheet 的敵人接到通用 Sprite Sheet 動畫器：保留怪物 HP／ATK／掉落表與既有數值，只補 `spriteUrl`／`spriteNativeLeft` 執行期欄位、待機／走路／攻擊／施法／受擊／死亡幀映射、像素銳利 CSS、腳底接觸陰影與受擊閃白壓扁；未設定外部圖的敵人改顯示怪物 icon 徽章，離屏 Canvas 波利 fallback sheet 已移除。Auto-Hunt 狀態機在 ON 時會自動索敵、沿 10×10 隱形碰撞網格 A* 尋路追擊、依射程停步、CD／SP 足夠時自動放技能、怪物清場後先撿光柱掉落物，無怪時在可通行點巡邏，卡點 1 秒未前進會重算路徑或小幅脫困；手動點怪與點地板走位依純掛機需求移除。交易所目前只販賣紅色 HP 藥水與藍色 SP 藥水，持有數放在本機存檔的 `potions` 欄位；自動練功在 HP < 50% 或 SP < 30% 時會扣除對應藥水，不再免費補給。SP、藥水冷卻、掉落光柱、尋路路徑與防卡狀態都是戰鬥 runtime 欄位；雲端只保存既有 opaque saveCode，不拆解本地存檔 schema。命中閃避、暴擊、傷害公式、種族克制、掉落機率與數量、召喚權重、被動冷卻、卡片效果仍沿用 v273 規則。
 
 `prototype/cloud-save.js` 目前行為：
 

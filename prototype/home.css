@@ -568,6 +568,7 @@ a:focus-visible {
 .big-world .ro-enemy-sheet { display: block; position: absolute; inset: 8px; z-index: 0; background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; pointer-events: none; }
 .big-world .enemy-pixel-hidden { display: none !important; }
 .big-world .enemy-fallback-badge { position: absolute; inset: 12px; z-index: -1; display: grid; place-items: center; font-size: 28px; opacity: 0.18; }
+.big-world .enemy-fallback-badge.enemy-icon-only { inset: 18px; z-index: 0; opacity: 0.95; font-size: 32px; text-shadow: 0 2px 8px rgba(0,0,0,0.55); }
 .big-world .enemy-unit[data-facing="left"] .ro-enemy-sheet[data-art-facing="right"] { transform: scaleX(-1); }
 .big-world .enemy-unit[data-facing="right"] .ro-enemy-sheet[data-art-facing="left"] { transform: scaleX(-1); }
 .big-world .blob-shadow { position: absolute; left: 50%; bottom: -4px; width: 76px; height: 16px; transform: translateX(-50%); background: rgba(0,0,0,0.34); border-radius: 50%; filter: blur(1.5px); z-index: -1; pointer-events: none; }
