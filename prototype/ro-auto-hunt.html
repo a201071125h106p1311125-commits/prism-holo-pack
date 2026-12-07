@@ -162,7 +162,8 @@
   function project3DTo2D(x, y = 0, z = 0) {
     const dx = x - camera.x;
     const dz = z - camera.z;
-    const perspective = Math.max(0.72, Math.min(1.18, 1 + dz * 0.035));
+    const zoom = 1.45;
+    const perspective = Math.max(0.72, Math.min(1.18, 1 + dz * 0.035)) * zoom;
     const sx = Math.min(W / 38, 22);
     const sy = Math.min(H / 26, 15);
     const heightScale = Math.min(H / 18, 10);
@@ -341,9 +342,14 @@
     else { tone(190, 0.07, 'triangle', 0.08, 0, 110); tone(90, 0.05, 'square', 0.045); }
   }
   function spawnDamageNumber(x, z, text, kind = 'damage', opts = {}) {
+    const isLoot = kind === 'loot';
+    const lootIndex = isLoot ? damageNumbers.filter(n => n.kind === 'loot').length : 0;
     damageNumbers.push({
-      x, y: opts.y || 0, z, ox: 0, oy: 0, vx: opts.vx ?? (Math.random() - 0.5) * 46, vy: opts.vy ?? -(120 + Math.random() * 55),
-      gravity: 620, text, kind, life: opts.life || (kind === 'total' ? 1.1 : 0.9), age: 0
+      x, y: opts.y || 0, z, ox: 0, oy: opts.oy ?? (isLoot ? -30 - lootIndex * 16 : 0),
+      vx: opts.vx ?? (isLoot ? 0 : (Math.random() - 0.5) * 46),
+      vy: opts.vy ?? (isLoot ? -22 : -(120 + Math.random() * 55)),
+      gravity: opts.gravity ?? (isLoot ? 0 : 620), text, kind,
+      life: opts.life ?? (kind === 'total' ? 1.1 : 0.9), age: 0
     });
   }
   function spawnSparks(x, z, color = '#ffe08a', count = 6) {
@@ -375,7 +381,7 @@
     } else {
       hitStop = Math.max(hitStop, 0.02);
     }
-    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : opts.kind || 'damage', Object.assign({ y: monster.y || 0 }, opts.kind === 'combo' ? { vx: (Math.random() - 0.5) * 12 } : {}));
+    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : opts.kind || 'damage', Object.assign({ y: (monster.y || 0) + 1.15 }, opts.kind === 'combo' ? { vx: (Math.random() - 0.5) * 12 } : {}));
     spawnSparks(monster.x, monster.z, crit ? '#ff5b6e' : opts.kind === 'combo' ? '#FFD700' : '#ffe08a', crit ? 7 : 6);
     spawnFlare(monster.x, monster.z, crit);
     for (let ghost = 0; ghost < 2; ghost += 1) {
@@ -467,7 +473,7 @@
       dealDamage(monster, amount, { kind: 'combo', finalCombo: final });
       monster.combo.remaining -= 1;
       if (monster.combo.remaining <= 0) {
-        spawnDamageNumber(monster.x, monster.z, `Total ${monster.combo.sum}`, 'total', { vy: -155, life: 1.1, y: monster.y || 0 });
+        spawnDamageNumber(monster.x, monster.z, `Total ${monster.combo.sum}`, 'total', { vy: -155, life: 1.1, y: (monster.y || 0) + 1.15 });
         monster.combo = null;
       }
     });
@@ -530,7 +536,7 @@
       player.lunge = 0.12;
       const miss = Math.random() < 0.05;
       if (miss) {
-        spawnDamageNumber(target.x, target.z, 'Miss', 'miss', { y: target.y || 0 });
+        spawnDamageNumber(target.x, target.z, 'Miss', 'miss', { y: (target.y || 0) + 1.15 });
         playSound('miss');
         postParent({ type: 'ro:enemyDamage', eid: target.eid, amount: 0, crit: false, miss: true });
       } else {
@@ -668,8 +674,6 @@
     switch (v.landmark) {
       case 'town':
         bakeEmoji(target, '🏰', x, y, 34); bakeEmoji(target, '🪧', W * 0.18, H * 0.38, 22); bakeEmoji(target, '⛺', W * 0.82, H * 0.36, 22);
-        target.strokeStyle = 'rgba(90,60,35,.55)'; target.lineWidth = 3;
-        target.beginPath(); target.moveTo(W * 0.08, H * 0.52); target.lineTo(W * 0.34, H * 0.52); target.moveTo(W * 0.66, H * 0.52); target.lineTo(W * 0.92, H * 0.52); target.stroke();
         break;
       case 'farm':
         bakeEmoji(target, '🌾', W * 0.24, H * 0.30, 28); bakeEmoji(target, '🧑‍🌾', W * 0.72, H * 0.36, 26); bakeEmoji(target, '🛢️', W * 0.82, H * 0.52, 18);
@@ -736,8 +740,8 @@
   }
   function drawPerspectiveGrid(target, v) {
     target.save();
-    target.globalAlpha = 0.16;
-    target.strokeStyle = 'rgba(255,255,255,.5)';
+    target.globalAlpha = 0.07;
+    target.strokeStyle = 'rgba(255,255,255,.35)';
     target.lineWidth = 1;
     const vp = { x: W / 2, y: H * 0.25 };
     for (let i = -7; i <= 7; i += 1) {
@@ -766,6 +770,73 @@
     target.fillStyle = front;
     target.fillRect(x - width / 2, baseY - height, width, height);
   }
+  function drawWatercolorPath(target, rand, v) {
+    target.save();
+    target.globalAlpha = 0.24;
+    target.fillStyle = v.path;
+    for (let i = 0; i < 8; i += 1) {
+      const t = i / 7;
+      const x = W * (0.5 + Math.sin(t * Math.PI) * 0.14) + (rand() - 0.5) * W * 0.05;
+      const y = H * (0.34 + t * 0.5);
+      const rx = W * (0.17 - t * 0.065);
+      const ry = H * (0.055 + rand() * 0.025);
+      target.beginPath(); target.ellipse(x, y, rx, ry, (rand() - 0.5) * 0.25, 0, Math.PI * 2); target.fill();
+    }
+    target.restore();
+  }
+  function bakeTree(target, x, y, color, rand) {
+    target.save();
+    target.fillStyle = 'rgba(0,0,0,.12)';
+    target.beginPath(); target.ellipse(x + 7, y + 7, 18, 5, 0, 0, Math.PI * 2); target.fill();
+    target.fillStyle = '#7a4a2d';
+    target.fillRect(x - 3, y - 17, 6, 18);
+    target.globalAlpha = 0.82;
+    target.fillStyle = color;
+    [[0, -25, 16], [-10, -18, 11], [10, -18, 11], [0, -14, 12]].forEach(([dx, dy, r]) => {
+      target.beginPath(); target.arc(x + dx, y + dy + rand() * 2, r, 0, Math.PI * 2); target.fill();
+    });
+    target.restore();
+  }
+  function bakeFieldDetails(target, rand, v) {
+    target.save();
+    for (let i = 0; i < 4; i += 1) {
+      const side = i % 2 === 0 ? 0.08 + rand() * 0.08 : 0.84 + rand() * 0.08;
+      bakeTree(target, W * side, H * (0.22 + rand() * 0.34), v.tree, rand);
+    }
+    target.strokeStyle = 'rgba(32,92,38,.42)';
+    target.lineWidth = 1;
+    for (let i = 0; i < 26; i += 1) {
+      const x = rand() * W, y = H * (0.36 + rand() * 0.52);
+      for (let blade = -1; blade <= 1; blade += 1) {
+        target.beginPath(); target.moveTo(x, y); target.quadraticCurveTo(x + blade * 3, y - 6 - rand() * 4, x + blade * 5, y - 9 - rand() * 3); target.stroke();
+      }
+    }
+    const flowerColors = ['#fff3a8', '#ffb8d1', '#ffffff', '#ff9a7a'];
+    for (let i = 0; i < 14; i += 1) {
+      const x = rand() * W, y = H * (0.42 + rand() * 0.46);
+      target.fillStyle = flowerColors[i % flowerColors.length];
+      target.beginPath(); target.arc(x, y, 2 + rand() * 1.5, 0, Math.PI * 2); target.fill();
+      target.fillStyle = '#fff2a0';
+      target.beginPath(); target.arc(x, y, 0.8, 0, Math.PI * 2); target.fill();
+    }
+    target.strokeStyle = 'rgba(92,58,32,.52)';
+    target.lineWidth = 2;
+    for (let side = 0; side < 2; side += 1) {
+      const baseX = side === 0 ? W * 0.06 : W * 0.72;
+      for (let post = 0; post < 3; post += 1) {
+        const x = baseX + post * W * 0.055;
+        target.fillStyle = 'rgba(104,67,38,.58)';
+        target.fillRect(x, H * 0.58, 3, 16);
+        target.beginPath(); target.moveTo(x - 4, H * 0.61); target.lineTo(x + 18, H * 0.61); target.moveTo(x - 4, H * 0.65); target.lineTo(x + 18, H * 0.65); target.stroke();
+      }
+    }
+    target.fillStyle = 'rgba(104,67,38,.62)';
+    target.fillRect(W * 0.22, H * 0.38, 3, 24);
+    target.fillRect(W * 0.18, H * 0.34, 24, 12);
+    target.fillStyle = 'rgba(255,244,210,.72)';
+    target.beginPath(); target.moveTo(W * 0.19, H * 0.40); target.lineTo(W * 0.235, H * 0.37); target.lineTo(W * 0.235, H * 0.43); target.closePath(); target.fill();
+    target.restore();
+  }
   function bakeBackground() {
     const v = zoneVisual();
     const rand = seededRand(zone.id || 'field');
@@ -779,8 +850,8 @@
       bg.fillStyle = i % 3 === 0 ? `${v.path}22` : `${v.tree}18`;
       bg.beginPath(); bg.ellipse(rand() * W, rand() * H, rx, ry, rand() * 0.6, 0, Math.PI * 2); bg.fill();
     }
-    bg.save(); bg.translate(W / 2, H * 0.60); bg.rotate(-0.30); bg.globalAlpha = 0.52; bg.fillStyle = v.path;
-    bg.beginPath(); bg.roundRect(-W * 0.38, -H * 0.08, W * 0.76, H * 0.16, 18); bg.fill(); bg.restore();
+    drawWatercolorPath(bg, rand, v);
+    bakeFieldDetails(bg, rand, v);
     drawPerspectiveGrid(bg, v);
 
     for (let i = 0; i < 70; i += 1) {
@@ -828,7 +899,7 @@
     ctx.restore();
   }
   function drawPortal(time) {
-    const x = W * 0.13, y = H * 0.38;
+    const x = W * 0.87, y = H * 0.22;
     const grad = ctx.createLinearGradient(x, y - 36, x, y + 12);
     grad.addColorStop(0, 'rgba(80,190,255,0)'); grad.addColorStop(1, 'rgba(80,190,255,.35)');
     ctx.fillStyle = grad; ctx.fillRect(x - 5, y - 36, 10, 48);
@@ -969,13 +1040,16 @@
     else if (drop.type === 'sp') { ctx.fillStyle = '#54a8ff'; ctx.beginPath(); ctx.roundRect(-7, -5, 14, 10, 4); ctx.fill(); }
     else { ctx.fillStyle = '#8fd88f'; ctx.fillRect(-6, -6, 12, 12); }
     ctx.restore();
-    const dropLabel = drop.name || (drop.type === 'coin' ? 'Zeny' : drop.type === 'equipment' ? '裝備' : drop.type === 'card' ? '卡片' : drop.type);
-    ctx.font = '11px Microsoft JhengHei';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#000';
-    ctx.strokeText(dropLabel, s.x, y + 13 * p.scale);
-    ctx.fillStyle = drop.rarity === 'rare' ? '#FFD700' : '#FFFFFF';
-    ctx.fillText(dropLabel, s.x, y + 13 * p.scale);
+    const showDropLabel = drop.rarity === 'rare' || drop.type === 'equipment' || drop.type === 'card';
+    if (showDropLabel) {
+      const dropLabel = (drop.name || (drop.type === 'equipment' ? '裝備' : '卡片')).slice(0, 8);
+      ctx.font = '10px Microsoft JhengHei';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+      ctx.strokeText(dropLabel, s.x, y + 13 * p.scale);
+      ctx.fillStyle = drop.rarity === 'rare' ? '#FFD700' : '#FFFFFF';
+      ctx.fillText(dropLabel, s.x, y + 13 * p.scale);
+    }
   }
 
   function drawParticles() {
@@ -1028,7 +1102,7 @@
       const x = p.x + n.ox;
       const y = p.y + n.oy;
       const pop = Math.min(1, n.age / 0.08);
-      const base = n.kind === 'loot' ? 11 : n.kind === 'crit' ? 31 : n.kind === 'total' ? 35 : n.kind === 'miss' ? 15 : 22;
+      const base = n.kind === 'loot' ? 10 : n.kind === 'crit' ? 31 : n.kind === 'total' ? 35 : n.kind === 'miss' ? 15 : 22;
       const size = base * (1.5 - 0.5 * pop);
       const italic = n.kind === 'miss' ? 'italic ' : '';
       ctx.font = `${italic}bold ${size}px Microsoft JhengHei`;

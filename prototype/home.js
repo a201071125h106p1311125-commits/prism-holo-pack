@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-283';
+const APP_VERSION = 'prototype-284';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
