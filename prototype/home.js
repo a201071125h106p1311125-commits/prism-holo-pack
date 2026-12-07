@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-279';
+const APP_VERSION = 'prototype-282';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
@@ -2397,11 +2397,12 @@ function roWorldSnapshotMessage() {
   player.leveledUpAt = hero && hero.level > oldLevel ? Date.now() : null;
   w.roPlayerLevel = hero?.level || oldLevel;
 
+  const zoneIndex = WORLD_ZONES.findIndex(item => item.id === zone.id) + 1;
   return {
     type: 'ro:snapshot',
     battle: 'world',
     active: roActiveBattle(),
-    zone: { id: zone.id, name: zone.name },
+    zone: { id: zone.id, name: zone.name, level: zone.level, index: zoneIndex, biome: zone.biome },
     player,
     enemies: w.enemies.filter(enemy => enemy.hp > 0).map((enemy, index) => ({
       eid: enemy.eid,
@@ -3387,7 +3388,8 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   const zoneNormalPool = ZONE_NORMAL_POOL[zone.id] || [];
   const preferred = MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss' && (zoneNormalPool.includes(m.id) || (!zoneNormalPool.length && zone.enemyRaces.includes(m.race))));
   const available = preferred.length ? preferred : MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss');
-  const count = isBoss ? 2 : Math.min(2 + Math.floor(zone.minLevel / 10), 5);
+  const count = isBoss ? 11 : Math.min(14, 12 + Math.floor(zone.minLevel / 10));
+  const swarmScale = isBoss ? 0.92 : 0.82;
   const enemies = [];
 
   for (let i = 0; i < count; i += 1) {
@@ -3405,10 +3407,10 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
       race: template.race,
       level: monsterLevel,
       weakness: [...template.weakness],
-      hp: Math.round(template.hp * eliteHpScale),
-      maxHp: Math.round(template.hp * eliteHpScale),
-      atk: Math.round(template.atk * eliteAtkScale),
-      power: Math.round(template.power * elitePowerScale),
+      hp: Math.round(template.hp * eliteHpScale * swarmScale),
+      maxHp: Math.round(template.hp * eliteHpScale * swarmScale),
+      atk: Math.round(template.atk * eliteAtkScale * swarmScale),
+      power: Math.round(template.power * elitePowerScale * swarmScale),
       dodge: Math.min(18, (template.dodge ?? 5) + (elite ? 3 : 0)),
       crit: Math.min(25, (template.crit ?? 5) + (elite ? 3 : 0)),
       critDmg: template.critDmg ?? 150,

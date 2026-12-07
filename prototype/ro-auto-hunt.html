@@ -12,6 +12,7 @@
     #hud { position: absolute; inset: 0; z-index: 5; pointer-events: none; color: #fff; }
     #autoButton { position: absolute; right: 14px; top: 12px; pointer-events: auto; border: 1px solid rgba(196,205,255,.55); background: rgba(24,18,42,.72); color: #fff; border-radius: 12px; padding: 9px 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(20,10,40,.25); }
     #autoButton.off { opacity: .62; }
+    #muteButton { position: absolute; right: 118px; top: 12px; pointer-events: auto; border: 1px solid rgba(196,205,255,.55); background: rgba(24,18,42,.72); color: #fff; border-radius: 12px; padding: 9px 11px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(20,10,40,.25); }
     #stateBadge { position: absolute; left: 14px; top: 12px; padding: 9px 13px; border-radius: 12px; background: rgba(24,18,42,.72); border: 1px solid rgba(196,205,255,.35); font-size: 13px; }
     #skillBar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 10px; padding: 9px; border: 1px solid rgba(196,205,255,.45); background: rgba(38,30,62,.72); border-radius: 16px; }
     .slot { position: relative; width: 60px; height: 60px; border: 1px solid rgba(196,205,255,.35); border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04)); display: grid; place-items: center; overflow: hidden; }
@@ -20,7 +21,9 @@
     .slot .label { position: absolute; bottom: 4px; font-size: 10px; white-space: nowrap; opacity: .9; }
     .slot .count { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: #ffd454; }
     .cooldown { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(8,5,18,.62); pointer-events: none; }
-    #zoneBadge { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 7px 12px; border-radius: 999px; background: rgba(24,18,42,.55); border: 1px solid rgba(255,255,255,.18); font-size: 12px; }
+    #zoneBadge { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 7px 12px; border-radius: 999px; background: rgba(24,18,42,.55); border: 1px solid rgba(255,255,255,.18); font-size: 12px; white-space: nowrap; }
+    #zoneBadge.banner { animation: zoneBannerFade 2.8s ease both; }
+    @keyframes zoneBannerFade { 0% { opacity: 0; transform: translateX(-50%) translateY(-10px); } 18% { opacity: 1; transform: translateX(-50%) translateY(0); } 78% { opacity: 1; } 100% { opacity: .72; } }
     #errorBanner { position: absolute; left: 10px; right: 10px; top: 52px; z-index: 20; display: none; background: #7a1020; color: #fff; padding: 10px; border-radius: 12px; white-space: pre-wrap; font: 12px/1.55 monospace; }
   </style>
 </head>
@@ -31,6 +34,7 @@
       <div id="zoneBadge">等待遠征資料</div>
       <div id="stateBadge">待命 Idle</div>
       <button id="autoButton" type="button">自動掛機：ON</button>
+      <button id="muteButton" type="button" aria-label="切換音效">🔊</button>
       <div id="skillBar">
         <div class="slot"><span class="key">1</span><span class="icon">🔥</span><span class="label">火箭術</span><span class="cooldown" data-skill="skill1"></span></div>
         <div class="slot"><span class="key">2</span><span class="icon">❄️</span><span class="label">暴風雪</span><span class="cooldown" data-skill="skill2"></span></div>
@@ -72,33 +76,41 @@
   let raf = 0;
   let lastTime = 0;
   let hitStop = 0;
+  let shake = 0;
+  let muted = false;
+  let audioCtx = null;
   let levelBeam = 0;
   let combatLootPending = false;
   let zone = { id: 'morning-town', name: '晨星城周邊' };
 
-  const palettes = {
-    'golden-plains': { grass: '#c9b75f', ground: '#a99448', path: '#e0c98a', tree: '#78923d' },
-    'frost-peak': { grass: '#cfe7ef', ground: '#9ec8d8', path: '#eef7fa', tree: '#5f8ea8' },
-    'mist-marsh': { grass: '#4f7d5c', ground: '#365b46', path: '#8b7a55', tree: '#2f5d43' },
-    'emerald-woods': { grass: '#5ea86b', ground: '#3f7d50', path: '#9a7a52', tree: '#236b3e' },
-    'ancient-ruins': { grass: '#9c8b68', ground: '#75684f', path: '#c9b98d', tree: '#6b5a43' },
-    'crystal-cavern': { grass: '#7469a8', ground: '#504879', path: '#a89ad0', tree: '#5e548c' },
-    'floating-isles': { grass: '#63b7a8', ground: '#438a80', path: '#b7e6dc', tree: '#37746d' },
-    'cloud-highland': { grass: '#9aa8d8', ground: '#7280ad', path: '#d6def2', tree: '#5d6b99' },
-    'sand-expanse': { grass: '#d8b873', ground: '#b88f52', path: '#ecd29a', tree: '#8a7040' },
-    'red-canyon': { grass: '#b87558', ground: '#8a4e3c', path: '#d89a78', tree: '#663b31' },
-    'meteor-wastes': { grass: '#7d7480', ground: '#56505c', path: '#aaa2ae', tree: '#4a444f' },
-    'eclipse-sanctum': { grass: '#6b4f78', ground: '#463452', path: '#a88ab8', tree: '#3d2e47' },
-    'abyss-horizon': { grass: '#48648a', ground: '#31465f', path: '#8fb6d8', tree: '#283d55' },
-    'home-siege': { grass: '#53657a', ground: '#39485b', path: '#8d939a', tree: '#2f3d4d' }
+  const zoneVisuals = {
+    'morning-town': { top: '#9edf8a', grass: '#79c96f', ground: '#5da85f', path: '#d8c28f', tree: '#2f7d46', particle: 'petal', landmark: 'town' },
+    'golden-plains': { top: '#e8d98a', grass: '#c9b75f', ground: '#a99448', path: '#ecd29a', tree: '#78923d', particle: 'gold', landmark: 'farm' },
+    'frost-peak': { top: '#dbeff7', grass: '#cfe7ef', ground: '#9ec8d8', path: '#f5fbff', tree: '#5f8ea8', particle: 'snow', landmark: 'snow' },
+    'mist-marsh': { top: '#5d8a6b', grass: '#4f7d5c', ground: '#365b46', path: '#8b7a55', tree: '#2f5d43', particle: 'mist', landmark: 'marsh' },
+    'emerald-woods': { top: '#78c987', grass: '#5ea86b', ground: '#3f7d50', path: '#9a7a52', tree: '#236b3e', particle: 'leaf', landmark: 'forest' },
+    'ancient-ruins': { top: '#a89a82', grass: '#9c8b68', ground: '#75684f', path: '#c9b98d', tree: '#6b5a43', particle: 'ember', landmark: 'ruins' },
+    'crystal-cavern': { top: '#8074b8', grass: '#7469a8', ground: '#504879', path: '#a89ad0', tree: '#5e548c', particle: 'spark', landmark: 'crystal' },
+    'floating-isles': { top: '#8fd8d2', grass: '#63b7a8', ground: '#438a80', path: '#f2e2b8', tree: '#37746d', particle: 'bubble', landmark: 'beach' },
+    'cloud-highland': { top: '#f0f2ff', grass: '#9aa8d8', ground: '#7280ad', path: '#ffffff', tree: '#5d6b99', particle: 'feather', landmark: 'cloud' },
+    'sand-expanse': { top: '#f0c887', grass: '#d8b873', ground: '#b88f52', path: '#ecd29a', tree: '#8a7040', particle: 'heat', landmark: 'desert' },
+    'red-canyon': { top: '#b86a58', grass: '#b87558', ground: '#8a4e3c', path: '#d89a78', tree: '#663b31', particle: 'ember', landmark: 'volcano' },
+    'meteor-wastes': { top: '#746e90', grass: '#7d7480', ground: '#56505c', path: '#aaa2ae', tree: '#4a444f', particle: 'star', landmark: 'meteor' },
+    'eclipse-sanctum': { top: '#42284c', grass: '#6b4f78', ground: '#463452', path: '#a88ab8', tree: '#3d2e47', particle: 'darkstar', landmark: 'eclipse' },
+    'abyss-horizon': { top: '#243d68', grass: '#48648a', ground: '#31465f', path: '#8fb6d8', tree: '#283d55', particle: 'nebula', landmark: 'abyss' },
+    'home-siege': { top: '#687c92', grass: '#53657a', ground: '#39485b', path: '#8d939a', tree: '#2f3d4d', particle: 'dust', landmark: 'siege' }
   };
-  const defaultPalette = { grass: '#86c96f', ground: '#6fb45f', path: '#c9a46b', tree: '#2f7d46' };
+  const defaultVisual = { top: '#8fd87a', grass: '#86c96f', ground: '#6fb45f', path: '#c9a46b', tree: '#2f7d46', particle: 'petal', landmark: 'town' };
+  const bgCanvas = document.createElement('canvas');
+  const bg = bgCanvas.getContext('2d');
+  let bgKey = '';
+  let ambient = [];
 
   const player = {
     uid: null, name: '主角', icon: '🧙', job: 'traveler', rarity: 'common', level: 1, exp: 0, expNext: 20,
     x: 0, z: 0, facing: 1, hp: 100, maxHp: 100, sp: 100, maxSp: 100, atk: 10, def: 0, aspd: 1.25,
     moveSpeed: 3.1, potions: { hp: 3, sp: 2 }, state: 'patrol', target: null,
-    patrolTarget: null, patrolPause: 0, attackCooldown: 0, flash: 0, squash: 0, cast: null,
+    patrolTarget: null, patrolPause: 0, attackCooldown: 0, flash: 0, squash: 0, cast: null, lunge: 0,
     skillCooldowns: { skill1: 0, skill2: 0 }, potionCooldown: 0
   };
 
@@ -120,16 +132,22 @@
   function clampZ(value) { return Math.max(-BOUND_Z, Math.min(BOUND_Z, value)); }
 
   function resize() {
-    const rect = document.getElementById('frame').getBoundingClientRect();
+    const frame = document.getElementById('frame');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = Math.max(320, rect.width || window.innerWidth);
-    H = Math.max(260, rect.height || window.innerHeight);
+    W = Math.max(320, frame.clientWidth || window.innerWidth);
+    H = Math.max(260, frame.clientHeight || window.innerHeight);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
+    bgCanvas.width = canvas.width;
+    bgCanvas.height = canvas.height;
     canvas.style.width = `${W}px`;
     canvas.style.height = `${H}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bg.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
+    bg.imageSmoothingEnabled = false;
+    bgKey = '';
+    ambient = [];
   }
   new ResizeObserver(resize).observe(document.documentElement);
   new ResizeObserver(resize).observe(document.getElementById('frame'));
@@ -158,8 +176,18 @@
     if (!data) return;
     active = data.active !== false;
     battleSource = data.battle || battleSource;
-    zone = data.zone || zone;
-    zoneBadge.textContent = zone.name || '野外遭遇戰';
+    const previousZoneId = zone.id;
+    zone = Object.assign({ index: 0, level: '', biome: '', id: 'morning-town', name: '野外遭遇戰' }, data.zone || zone);
+    const zoneChanged = zone.id !== previousZoneId;
+    if (zoneChanged) { bgKey = ''; ambient = []; }
+    zoneBadge.textContent = zone.level
+      ? `Field ${String(zone.index || 0).padStart(2, '0')} - ${zone.name} (${zone.level})`
+      : zone.name || '野外遭遇戰';
+    if (zoneChanged) {
+      zoneBadge.classList.remove('banner');
+      void zoneBadge.offsetWidth;
+      zoneBadge.classList.add('banner');
+    }
 
     if (data.player) {
       const p = data.player;
@@ -212,8 +240,8 @@
         moveSpeed: Math.max(0.8, num(cfg.moveSpeed, 1.8)), isAggressive: cfg.isAggressive !== false,
         spriteUrl: cfg.spriteUrl || '', drops: Array.isArray(cfg.drops) ? cfg.drops : [],
         boss: Boolean(cfg.boss), elite: Boolean(cfg.elite), alive: true,
-        x: cfg.x ?? -6 + slot * 2.6, z: cfg.z ?? -1 + ((slot % 3) - 1) * 2.2,
-        facing: -1, attackCooldown: 0, flash: 0, squash: 0, hitStop: 0
+        x: cfg.x ?? -8 + (slot % 4) * 5, z: cfg.z ?? -3 + Math.floor(slot / 4) * 2.3,
+        facing: -1, attackCooldown: 0, flash: 0, squash: 0, hitAge: 0, knockX: 0, knockZ: 0, combo: null
       });
     });
 
@@ -264,25 +292,71 @@
     return { x: clampWorld((Math.random() * 2 - 1) * 12), z: clampZ((Math.random() * 2 - 1) * 7) };
   }
 
-  function spawnDamageNumber(x, z, text, kind = 'damage') {
-    damageNumbers.push({ x, z, vx: (Math.random() - 0.5) * 0.8, text, kind, life: 0.9, age: 0 });
+  function ensureAudio() {
+    if (muted) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch { return null; }
   }
-  function spawnSparks(x, z, color = '#ffe08a', count = 10) {
+  function tone(freq, duration, type = 'square', volume = 0.08, delay = 0, slideTo = null) {
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio || muted) return;
+    const t0 = ctxAudio.currentTime + delay;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + duration);
+    gain.gain.setValueAtTime(volume, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+    osc.connect(gain); gain.connect(ctxAudio.destination);
+    osc.start(t0); osc.stop(t0 + duration + 0.02);
+  }
+  function playSound(kind) {
+    if (muted) return;
+    if (kind === 'crit') { tone(880, 0.12, 'square', 0.08, 0, 1320); tone(1320, 0.1, 'triangle', 0.06, 0.02); }
+    else if (kind === 'loot') { tone(880, 0.08, 'sine', 0.08); tone(1320, 0.1, 'sine', 0.08, 0.07); }
+    else if (kind === 'miss') { tone(180, 0.08, 'sine', 0.05, 0, 120); }
+    else if (kind === 'combo') { tone(520, 0.05, 'square', 0.055); }
+    else { tone(190, 0.07, 'triangle', 0.08, 0, 110); tone(90, 0.05, 'square', 0.045); }
+  }
+  function spawnDamageNumber(x, z, text, kind = 'damage', opts = {}) {
+    damageNumbers.push({
+      x, z, ox: 0, oy: 0, vx: opts.vx ?? (Math.random() - 0.5) * 46, vy: opts.vy ?? -(120 + Math.random() * 55),
+      gravity: 620, text, kind, life: opts.life || (kind === 'total' ? 1.1 : 0.9), age: 0
+    });
+  }
+  function spawnSparks(x, z, color = '#ffe08a', count = 6) {
     for (let i = 0; i < count; i += 1) {
-      particles.push({ x, z, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, life: 0.45 + Math.random() * 0.2, color, size: 2 + Math.random() * 2 });
+      particles.push({ x, z, vx: (Math.random() - 0.5) * 3.2, vz: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, life: 0.4 + Math.random() * 0.18, color, size: 2 + Math.random() * 2, shape: 'star' });
     }
   }
+  function spawnSlash(x, z, color = '#ffffff') {
+    particles.push({ x, z, vx: 0, vz: 0, vy: 0, h: 1, life: 0.12, color, size: 20, shape: 'slash' });
+  }
 
-  function dealDamage(monster, amount, crit = false) {
+  function dealDamage(monster, amount, opts = {}) {
     if (!monster.alive) return;
+    const crit = Boolean(opts.crit);
     const real = Math.max(1, Math.round(amount - monster.def));
     monster.hp = Math.max(0, monster.hp - real);
-    monster.flash = 0.18;
-    monster.squash = 0.18;
-    monster.hitStop = crit ? 0.08 : 0.035;
-    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : 'damage');
-    spawnSparks(monster.x, monster.z, crit ? '#ff5b6e' : '#ffe08a');
-    postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: real, crit });
+    monster.flash = 0.06;
+    monster.squash = 0.16;
+    monster.hitAge = 0.16;
+    monster.knockX = Math.sign(monster.x - player.x || 1);
+    monster.knockZ = Math.sign(monster.z - player.z || 1);
+    if (crit || opts.finalCombo) {
+      hitStop = Math.max(hitStop, 0.045);
+      shake = Math.max(shake, 0.18);
+    } else {
+      hitStop = Math.max(hitStop, 0.02);
+    }
+    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : opts.kind || 'damage', opts.kind === 'combo' ? { vx: (Math.random() - 0.5) * 12 } : {});
+    spawnSparks(monster.x, monster.z, crit ? '#ff5b6e' : opts.kind === 'combo' ? '#FFD700' : '#ffe08a', crit ? 7 : 6);
+    playSound(crit || opts.finalCombo ? 'crit' : opts.kind === 'combo' ? 'combo' : 'hit');
+    postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: real, crit, miss: false });
     if (monster.hp <= 0) killMonster(monster);
   }
 
@@ -303,9 +377,10 @@
   function pickupDrop(drop) {
     drops.splice(drops.indexOf(drop), 1);
     const label = drop.type === 'coin' ? 'Zeny' : drop.type === 'equipment' ? '裝備' : drop.type === 'card' ? '卡片' : drop.type;
-    spawnDamageNumber(player.x, player.z, `取得 ${drop.amount} ${label}`, 'heal');
+    spawnDamageNumber(player.x, player.z, `取得 ${drop.amount} ${label}`, 'loot');
     if (drop.type === 'hp') player.potions.hp += drop.amount;
     if (drop.type === 'sp') player.potions.sp += drop.amount;
+    playSound('loot');
     postParent({ type: 'ro:lootPickup', drop });
     refreshInventory();
   }
@@ -315,13 +390,13 @@
     if (kind === 'hp' && player.potions.hp > 0 && player.hp < player.maxHp) {
       player.potions.hp -= 1;
       player.hp = Math.min(player.maxHp, player.hp + 28);
-      spawnDamageNumber(player.x, player.z, 'HP +28', 'heal');
+      spawnDamageNumber(player.x, player.z, 'HP +28', 'hp');
       used = true;
     }
     if (kind === 'sp' && player.potions.sp > 0 && player.sp < player.maxSp) {
       player.potions.sp -= 1;
       player.sp = Math.min(player.maxSp, player.sp + 30);
-      spawnDamageNumber(player.x, player.z, 'SP +30', 'heal');
+      spawnDamageNumber(player.x, player.z, 'SP +30', 'sp');
       used = true;
     }
     if (used) {
@@ -339,14 +414,12 @@
   function finishCast(skill) {
     if (skill === 'skill1') {
       const target = player.target || nearestAliveMonster();
-      if (target) {
-        for (let i = 0; i < 3; i += 1) dealDamage(target, Math.max(6, player.atk + 8), i === 2);
-      }
+      if (target && target.alive) target.combo = { remaining: 3, timer: 0, sum: 0 };
       spawnSparks(player.x, player.z - 1, '#ff8a3d', 14);
     }
     if (skill === 'skill2') {
       monsters.filter(m => m.alive && Math.hypot(m.x - player.x, m.z - player.z) <= 5).forEach(monster => {
-        dealDamage(monster, Math.round((player.atk || 10) * 1.2), false);
+        dealDamage(monster, Math.round((player.atk || 10) * 1.2), { kind: 'magic' });
         monster.x = clampWorld(monster.x + Math.sign(monster.x - player.x || 1) * 1.4);
         monster.z = clampZ(monster.z + Math.sign(monster.z - player.z || 1) * 1.2);
       });
@@ -355,10 +428,34 @@
     postParent({ type: 'ro:playerStatus', hp: player.hp, sp: player.sp });
   }
 
+  function updateCombos(dt) {
+    monsters.forEach(monster => {
+      if (!monster.alive || !monster.combo) return;
+      monster.combo.timer -= dt;
+      if (monster.combo.timer > 0) return;
+      monster.combo.timer = 0.07;
+      const final = monster.combo.remaining === 1;
+      const amount = Math.max(6, Math.round((player.atk + 8) * (final ? 1.15 : 1)));
+      monster.combo.sum += amount;
+      dealDamage(monster, amount, { kind: 'combo', finalCombo: final });
+      monster.combo.remaining -= 1;
+      if (monster.combo.remaining <= 0) {
+        spawnDamageNumber(monster.x, monster.z, `Total ${monster.combo.sum}`, 'total', { vy: -155, life: 1.1 });
+        monster.combo = null;
+      }
+    });
+  }
+
+  const muteButton = document.getElementById('muteButton');
   autoButton.addEventListener('click', () => {
     autoHunt = !autoHunt;
     autoButton.textContent = `自動掛機：${autoHunt ? 'ON' : 'OFF'}`;
     autoButton.classList.toggle('off', !autoHunt);
+  });
+  muteButton.addEventListener('click', () => {
+    muted = !muted;
+    muteButton.textContent = muted ? '🔇' : '🔊';
+    if (!muted) playSound('loot');
   });
 
   function updatePatrol(dt) {
@@ -407,9 +504,18 @@
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     if (dist <= 2.35 && player.attackCooldown <= 0) {
       player.attackCooldown = 1 / Math.max(0.35, player.aspd);
-      const crit = Math.random() < 0.12;
-      dealDamage(target, player.atk || 10, crit);
-      spawnSparks(target.x, target.z, '#ffffff', 6);
+      player.facing = target.x >= player.x ? 1 : -1;
+      player.lunge = 0.12;
+      const miss = Math.random() < 0.05;
+      if (miss) {
+        spawnDamageNumber(target.x, target.z, 'Miss', 'miss');
+        playSound('miss');
+        postParent({ type: 'ro:enemyDamage', eid: target.eid, amount: 0, crit: false, miss: true });
+      } else {
+        const crit = Math.random() < 0.12;
+        dealDamage(target, player.atk || 10, { crit });
+        spawnSlash(target.x, target.z, crit ? '#FFD700' : '#ffffff');
+      }
     }
     return true;
   }
@@ -462,13 +568,16 @@
     for (let i = damageNumbers.length - 1; i >= 0; i -= 1) {
       const n = damageNumbers[i];
       n.age += dt; n.life -= dt;
-      n.x += n.vx * dt;
+      n.vy += n.gravity * dt;
+      n.ox += n.vx * dt;
+      n.oy += n.vy * dt;
       if (n.life <= 0) damageNumbers.splice(i, 1);
     }
   }
 
   function update(dt, time) {
     if (hitStop > 0) { hitStop -= dt; return; }
+    updateAmbient(dt);
     if (autoHunt) {
       const usedLoot = updateLoot(dt);
       const usedCombat = usedLoot ? false : updateCombat(dt);
@@ -477,9 +586,12 @@
       player.state = 'idle';
     }
     updateEnemy(dt);
+    updateCombos(dt);
     updateDrops(dt);
     updateParticles(dt);
     updateDamageNumbers(dt);
+    shake = Math.max(0, shake - dt);
+    player.lunge = Math.max(0, player.lunge - dt);
 
     player.potionCooldown = Math.max(0, player.potionCooldown - dt);
     if (player.potionCooldown <= 0) {
@@ -492,7 +604,7 @@
     monsters.forEach(monster => {
       monster.flash = Math.max(0, monster.flash - dt);
       monster.squash = Math.max(0, monster.squash - dt);
-      monster.hitStop = Math.max(0, monster.hitStop - dt);
+      monster.hitAge = Math.max(0, monster.hitAge - dt);
     });
     levelBeam = Math.max(0, levelBeam - dt);
 
@@ -501,52 +613,176 @@
     document.querySelector('[data-skill="skill2"]').style.height = `${player.skillCooldowns.skill2 / 6 * 100}%`;
   }
 
-  function drawBackground(time) {
-    const pal = palettes[zone.id] || defaultPalette;
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, pal.grass);
-    grad.addColorStop(1, pal.ground);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.strokeStyle = 'rgba(255,255,255,.12)';
-    ctx.lineWidth = 1;
-    for (let z = -8; z <= 8; z += 2) {
-      const y = screen(0, z).y;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  function zoneVisual() { return zoneVisuals[zone.id] || defaultVisual; }
+  function seededRand(seed) {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i += 1) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    return () => {
+      h = Math.imul(h ^ (h >>> 15), h | 1);
+      h ^= h + Math.imul(h ^ (h >>> 7), h | 61);
+      return ((h ^ (h >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function bakeEmoji(target, icon, x, y, size) {
+    target.font = `${size}px serif`;
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    target.fillText(icon, x, y);
+  }
+  function bakeLandmark(target, v, rand) {
+    target.save();
+    target.globalAlpha = 0.88;
+    const x = W / 2, y = H * 0.28;
+    switch (v.landmark) {
+      case 'town':
+        bakeEmoji(target, '🏰', x, y, 34); bakeEmoji(target, '🪧', W * 0.18, H * 0.38, 22); bakeEmoji(target, '⛺', W * 0.82, H * 0.36, 22);
+        target.strokeStyle = 'rgba(90,60,35,.55)'; target.lineWidth = 3;
+        target.beginPath(); target.moveTo(W * 0.08, H * 0.52); target.lineTo(W * 0.34, H * 0.52); target.moveTo(W * 0.66, H * 0.52); target.lineTo(W * 0.92, H * 0.52); target.stroke();
+        break;
+      case 'farm':
+        bakeEmoji(target, '🌾', W * 0.24, H * 0.30, 28); bakeEmoji(target, '🧑‍🌾', W * 0.72, H * 0.36, 26); bakeEmoji(target, '🛢️', W * 0.82, H * 0.52, 18);
+        target.strokeStyle = 'rgba(120,85,35,.45)'; target.lineWidth = 2;
+        target.beginPath(); target.moveTo(W * 0.24, H * 0.18); target.lineTo(W * 0.24, H * 0.38); target.stroke();
+        break;
+      case 'snow':
+        bakeEmoji(target, '🌲', W * 0.18, H * 0.28, 28); bakeEmoji(target, '🌲', W * 0.82, H * 0.26, 30); bakeEmoji(target, '⛄', W * 0.72, H * 0.42, 24); bakeEmoji(target, '🍭', W * 0.28, H * 0.44, 18);
+        break;
+      case 'marsh':
+        bakeEmoji(target, '🌳', W * 0.18, H * 0.30, 30); bakeEmoji(target, '🍄', W * 0.76, H * 0.42, 20); bakeEmoji(target, '🍄', W * 0.66, H * 0.50, 16);
+        target.fillStyle = 'rgba(150,110,220,.18)';
+        for (let i = 0; i < 5; i += 1) { target.beginPath(); target.ellipse(W * (0.2 + i * 0.15), H * (0.55 + rand() * 0.12), W * 0.12, H * 0.05, 0, 0, Math.PI * 2); target.fill(); }
+        break;
+      case 'forest':
+        bakeEmoji(target, '⛩️', x, y, 30); bakeEmoji(target, '🏮', W * 0.22, H * 0.38, 18); bakeEmoji(target, '🏮', W * 0.78, H * 0.38, 18); bakeEmoji(target, '🌳', W * 0.12, H * 0.24, 26); bakeEmoji(target, '🌳', W * 0.88, H * 0.24, 26);
+        break;
+      case 'ruins':
+        target.fillStyle = 'rgba(210,220,235,.55)';
+        target.fillRect(W * 0.16, H * 0.20, 10, H * 0.28); target.fillRect(W * 0.24, H * 0.26, 10, H * 0.22); target.fillRect(W * 0.72, H * 0.20, 10, H * 0.28); target.fillRect(W * 0.80, H * 0.26, 10, H * 0.22);
+        bakeEmoji(target, '🪟', x, H * 0.24, 24); bakeEmoji(target, '🔥', W * 0.34, H * 0.46, 16); bakeEmoji(target, '🔥', W * 0.66, H * 0.46, 16);
+        break;
+      case 'crystal':
+        bakeEmoji(target, '💎', W * 0.24, H * 0.36, 26); bakeEmoji(target, '🔷', W * 0.52, H * 0.30, 24); bakeEmoji(target, '💠', W * 0.78, H * 0.38, 24);
+        target.strokeStyle = 'rgba(190,230,255,.35)'; target.lineWidth = 1;
+        for (let i = 0; i < 10; i += 1) { target.beginPath(); target.moveTo(rand() * W, rand() * H); target.lineTo(rand() * W, rand() * H); target.stroke(); }
+        break;
+      case 'beach':
+        bakeEmoji(target, '🌴', W * 0.16, H * 0.30, 28); bakeEmoji(target, '🌴', W * 0.86, H * 0.32, 28); bakeEmoji(target, '🐚', W * 0.34, H * 0.52, 16); bakeEmoji(target, '🪸', W * 0.66, H * 0.50, 18);
+        target.strokeStyle = 'rgba(255,255,255,.35)'; target.lineWidth = 2;
+        for (let i = 0; i < 3; i += 1) { target.beginPath(); target.ellipse(W * 0.5, H * (0.18 + i * 0.06), W * 0.34, H * 0.04, 0, 0, Math.PI * 2); target.stroke(); }
+        break;
+      case 'cloud':
+        bakeEmoji(target, '☁️', W * 0.22, H * 0.18, 26); bakeEmoji(target, '☁️', W * 0.72, H * 0.16, 28); bakeEmoji(target, '🏛️', x, H * 0.30, 28); bakeEmoji(target, '🪶', W * 0.30, H * 0.46, 16); bakeEmoji(target, '🪶', W * 0.70, H * 0.48, 16);
+        break;
+      case 'desert':
+        bakeEmoji(target, '🗿', x, H * 0.28, 30); bakeEmoji(target, '🌵', W * 0.22, H * 0.40, 20); bakeEmoji(target, '🌵', W * 0.80, H * 0.38, 20); bakeEmoji(target, '🏜️', W * 0.50, H * 0.48, 22);
+        break;
+      case 'volcano':
+        bakeEmoji(target, '🌋', x, H * 0.22, 30); bakeEmoji(target, '🪨', W * 0.22, H * 0.42, 20); bakeEmoji(target, '🪨', W * 0.78, H * 0.40, 20);
+        target.strokeStyle = 'rgba(255,110,50,.55)'; target.lineWidth = 3;
+        target.beginPath(); target.moveTo(W * 0.20, H * 0.62); target.lineTo(W * 0.42, H * 0.50); target.lineTo(W * 0.62, H * 0.60); target.lineTo(W * 0.82, H * 0.48); target.stroke();
+        break;
+      case 'meteor':
+        bakeEmoji(target, '☄️', W * 0.68, H * 0.26, 28); bakeEmoji(target, '🔭', W * 0.28, H * 0.30, 22); bakeEmoji(target, '✨', W * 0.48, H * 0.48, 16);
+        target.strokeStyle = 'rgba(190,170,255,.30)'; target.beginPath(); target.arc(x, H * 0.38, W * 0.18, 0, Math.PI * 2); target.stroke();
+        break;
+      case 'eclipse':
+        bakeEmoji(target, '🌑', x, H * 0.18, 34); bakeEmoji(target, '🏛️', x, H * 0.38, 28); bakeEmoji(target, '🔥', W * 0.18, H * 0.36, 18); bakeEmoji(target, '🔥', W * 0.82, H * 0.36, 18);
+        break;
+      case 'abyss':
+        bakeEmoji(target, '🌌', x, H * 0.24, 32); bakeEmoji(target, '⚙️', W * 0.76, H * 0.34, 22); bakeEmoji(target, '🪜', W * 0.34, H * 0.34, 20);
+        break;
+      default:
+        bakeEmoji(target, '🏰', W * 0.22, H * 0.28, 26); bakeEmoji(target, '🔥', W * 0.78, H * 0.36, 18);
     }
+    target.fillStyle = 'rgba(0,0,0,.10)';
+    for (let i = 0; i < 5; i += 1) {
+      target.beginPath();
+      target.ellipse(W * (0.18 + i * 0.16), H * (0.48 + rand() * 0.14), W * 0.08, H * 0.025, 0, 0, Math.PI * 2);
+      target.fill();
+    }
+    target.restore();
+  }
+  function bakeBackground() {
+    const v = zoneVisual();
+    const rand = seededRand(zone.id || 'field');
+    bg.clearRect(0, 0, W, H);
+    const grad = bg.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, v.top); grad.addColorStop(0.45, v.grass); grad.addColorStop(1, v.ground);
+    bg.fillStyle = grad; bg.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = pal.path;
-    ctx.globalAlpha = 0.55;
-    ctx.beginPath();
-    ctx.ellipse(W / 2, H * 0.62, W * 0.28, H * 0.16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    for (let i = 0; i < 42; i += 1) {
+      const rx = 18 + rand() * 58, ry = 8 + rand() * 24;
+      bg.fillStyle = i % 3 === 0 ? `${v.path}22` : `${v.tree}18`;
+      bg.beginPath(); bg.ellipse(rand() * W, rand() * H, rx, ry, rand() * 0.6, 0, Math.PI * 2); bg.fill();
+    }
+    bg.save(); bg.translate(W / 2, H * 0.60); bg.rotate(-0.30); bg.globalAlpha = 0.52; bg.fillStyle = v.path;
+    bg.beginPath(); bg.roundRect(-W * 0.38, -H * 0.08, W * 0.76, H * 0.16, 18); bg.fill(); bg.restore();
 
-    const decor = [
-      { x: -12, z: -6, kind: 'tree' }, { x: 12, z: -7, kind: 'tree' },
-      { x: -14, z: 5, kind: 'rock' }, { x: 13, z: 4, kind: 'bush' }
-    ];
-    decor.forEach(d => {
-      const s = screen(d.x, d.z);
-      if (d.kind === 'tree') {
-        ctx.fillStyle = '#6b4a2f'; ctx.fillRect(s.x - 3, s.y - 18, 6, 18);
-        ctx.fillStyle = pal.tree; ctx.beginPath(); ctx.arc(s.x, s.y - 24, 16, 0, Math.PI * 2); ctx.fill();
-      } else if (d.kind === 'rock') {
-        ctx.fillStyle = 'rgba(120,120,120,.75)'; ctx.beginPath(); ctx.ellipse(s.x, s.y - 5, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 70; i += 1) {
+      bg.fillStyle = `rgba(255,255,255,${0.035 + rand() * 0.05})`;
+      bg.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1 + rand() * 2);
+    }
+    bakeLandmark(bg, v, rand);
+    const shadow = bg.createRadialGradient(W / 2, H * 0.72, H * 0.18, W / 2, H * 0.72, H * 0.62);
+    shadow.addColorStop(0, 'rgba(0,0,0,0)'); shadow.addColorStop(1, 'rgba(0,0,0,.22)');
+    bg.fillStyle = shadow; bg.fillRect(0, 0, W, H);
+  }
+  function ensureAmbient() {
+    if (ambient.length) return;
+    const v = zoneVisual();
+    for (let i = 0; i < 30; i += 1) ambient.push({
+      x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 8,
+      vy: -(2 + Math.random() * 5), size: 1 + Math.random() * 2.6, phase: Math.random() * Math.PI * 2, kind: v.particle
+    });
+  }
+  function updateAmbient(dt) {
+    ensureAmbient();
+    ambient.forEach(a => {
+      if (a.kind === 'snow' || a.kind === 'leaf' || a.kind === 'petal' || a.kind === 'feather') {
+        a.y += (12 + a.size * 3) * dt; a.x += Math.sin(performance.now() / 480 + a.phase) * 9 * dt;
+        if (a.y > H + 5) { a.y = -5; a.x = Math.random() * W; }
+      } else if (a.kind === 'mist' || a.kind === 'heat') {
+        a.x += (4 + a.size) * dt * (a.phase > Math.PI ? 1 : -1);
+        if (a.x < -10 || a.x > W + 10) a.x = Math.random() * W;
       } else {
-        ctx.fillStyle = pal.tree; ctx.globalAlpha = 0.7;
-        ctx.beginPath(); ctx.ellipse(s.x, s.y - 4, 12, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+        a.y += a.vy * dt; a.x += a.vx * dt;
+        if (a.y < -6 || a.x < -6 || a.x > W + 6) { a.x = Math.random() * W; a.y = H + 4; }
       }
     });
-
-    ctx.fillStyle = 'rgba(30,80,40,.45)';
-    for (let i = 0; i < 14; i += 1) {
-      const x = ((i * 73) % W);
-      const y = H * 0.25 + ((i * 47) % Math.round(H * 0.65));
-      const sway = Math.sin(time * 1.5 + i) * 2;
-      ctx.fillRect(x + sway, y, 2, 8);
+  }
+  function drawAmbient() {
+    const v = zoneVisual();
+    ctx.save();
+    ambient.forEach(a => {
+      const alpha = a.kind === 'mist' ? 0.16 : 0.42 + Math.sin(performance.now() / 300 + a.phase) * 0.18;
+      ctx.globalAlpha = Math.max(0.08, alpha);
+      ctx.fillStyle = v.particle === 'snow' ? '#fff' : v.particle === 'gold' ? '#ffe28a' : v.particle === 'leaf' || v.particle === 'petal' ? '#8fe08a' : v.particle === 'mist' ? '#b99ce8' : v.particle === 'ember' ? '#ff9a54' : v.particle === 'spark' || v.particle === 'star' || v.particle === 'darkstar' || v.particle === 'nebula' ? '#c9b8ff' : '#ffffff';
+      if (a.kind === 'mist') { ctx.beginPath(); ctx.ellipse(a.x, a.y, 18, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(a.x, a.y, a.size, a.size);
+    });
+    ctx.restore();
+  }
+  function drawPortal(time) {
+    const x = W * 0.13, y = H * 0.38;
+    const grad = ctx.createLinearGradient(x, y - 36, x, y + 12);
+    grad.addColorStop(0, 'rgba(80,190,255,0)'); grad.addColorStop(1, 'rgba(80,190,255,.35)');
+    ctx.fillStyle = grad; ctx.fillRect(x - 5, y - 36, 10, 48);
+    ctx.save(); ctx.translate(x, y);
+    for (let ring = 0; ring < 3; ring += 1) {
+      const radius = 8 + ring * 5;
+      const angle = time * (1.2 + ring * 0.25) + ring;
+      ctx.strokeStyle = `rgba(${120 + ring * 35},210,255,${0.55 - ring * 0.12})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(Math.cos(angle) * 3, Math.sin(angle) * 1.5, radius, radius * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
     }
+    ctx.restore();
+  }
+  function drawBackground(time) {
+    const key = `${zone.id}:${Math.round(W)}x${Math.round(H)}x${Math.min(window.devicePixelRatio || 1, 2)}`;
+    if (bgKey !== key) { bakeBackground(); bgKey = key; }
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+    drawPortal(time);
+    drawAmbient();
   }
 
   function drawShadow(x, z, rx = 18) {
@@ -557,11 +793,17 @@
 
   function drawMonster(monster) {
     const s = screen(monster.x, monster.z);
+    drawShadow(monster.x, monster.z, monster.boss ? 26 : 17);
     const bounce = Math.abs(Math.sin(performance.now() / 320 + monster.eid)) * 2;
-    const squash = monster.squash > 0 ? 0.82 : 1;
+    const hitT = monster.hitAge > 0 ? monster.hitAge / 0.16 : 0;
+    const air = Math.sin(Math.PI * (1 - hitT));
+    const bodyX = s.x + (monster.knockX || 0) * air * 10;
+    const bodyY = s.y - bounce - air * 16;
+    const scaleX = monster.facing * (hitT > 0 ? 1 + 0.38 * hitT : 1);
+    const scaleY = hitT > 0 ? 1 - 0.32 * hitT : 1;
     ctx.save();
-    ctx.translate(s.x, s.y - bounce);
-    ctx.scale(monster.facing * (monster.squash > 0 ? 1.15 : 1), squash);
+    ctx.translate(bodyX, bodyY);
+    ctx.scale(scaleX, scaleY);
     const img = loadImage(monster.spriteUrl);
     if (img) {
       const cw = img.naturalWidth / 4;
@@ -597,9 +839,11 @@
   function drawPlayer() {
     const s = screen(player.x, player.z);
     const bounce = Math.abs(Math.sin(performance.now() / 420)) * 2;
+    const lungeT = player.lunge > 0 ? 1 - player.lunge / 0.12 : 0;
+    const lungeX = player.facing * Math.sin(Math.PI * lungeT) * 10;
     const squash = player.squash > 0 ? 0.82 : 1;
     ctx.save();
-    ctx.translate(s.x, s.y - bounce);
+    ctx.translate(s.x + lungeX, s.y - bounce);
     ctx.scale(player.facing * (player.squash > 0 ? 1.15 : 1), squash);
     const robeColors = { knight: '#4f6fd8', archer: '#3f9d68', mage: '#7a5fd8', priest: '#e8e0f8', rogue: '#3a3548', smith: '#9a6b3f', traveler: '#3f6fd8' };
     ctx.fillStyle = robeColors[player.job] || '#3f6fd8';
@@ -637,6 +881,7 @@
 
   function drawDrop(drop) {
     const s = screen(drop.x, drop.z);
+    drawShadow(drop.x, drop.z, 8);
     const y = s.y - drop.h * 18 + (drop.bob || 0);
     if (drop.rarity === 'rare' || drop.type === 'equipment' || drop.type === 'card') {
       ctx.fillStyle = 'rgba(255,212,84,.35)'; ctx.fillRect(s.x - 4, y - 28, 8, 28);
@@ -654,45 +899,109 @@
   function drawParticles() {
     particles.forEach(p => {
       const s = screen(p.x, p.z);
-      ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life / 0.6);
-      ctx.fillRect(s.x - p.size / 2, s.y - (p.h || 1) * 18 - p.size / 2, p.size, p.size);
+      const y = s.y - (p.h || 1) * 18;
+      ctx.globalAlpha = Math.max(0, p.life / 0.6);
+      ctx.strokeStyle = p.color;
+      ctx.fillStyle = p.color;
+      if (p.shape === 'slash') {
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(s.x, y - 8, p.size, -Math.PI * 0.75, -Math.PI * 0.25);
+        ctx.stroke();
+      } else if (p.shape === 'star') {
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(s.x - p.size, y); ctx.lineTo(s.x + p.size, y);
+        ctx.moveTo(s.x, y - p.size); ctx.lineTo(s.x, y + p.size);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(s.x, y, p.size * 0.32, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillRect(s.x - p.size / 2, y - p.size / 2, p.size, p.size);
+      }
       ctx.globalAlpha = 1;
     });
   }
 
+  function drawSpikyBubble(x, y, rx, ry, points = 12) {
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i += 1) {
+      const angle = -Math.PI / 2 + i * Math.PI / points;
+      const radius = i % 2 ? rx * 0.76 : rx;
+      const px = x + Math.cos(angle) * radius;
+      const py = y + Math.sin(angle) * radius * (ry / rx);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
   function drawDamageNumbers() {
     damageNumbers.forEach(n => {
       const s = screen(n.x, n.z);
-      const rise = n.age * 36;
-      ctx.font = n.kind === 'crit' ? 'bold 22px Microsoft JhengHei' : 'bold 17px Microsoft JhengHei';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const x = s.x + n.ox;
+      const y = s.y + n.oy;
+      const pop = Math.min(1, n.age / 0.08);
+      const base = n.kind === 'crit' ? 24 : n.kind === 'total' ? 27 : 17;
+      const size = base * (1.5 - 0.5 * pop);
+      const italic = n.kind === 'miss' ? 'italic ' : '';
+      ctx.font = `${italic}bold ${size}px Microsoft JhengHei`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.globalAlpha = Math.max(0, Math.min(1, n.life / 0.3));
+
       if (n.kind === 'crit') {
+        const width = ctx.measureText(n.text).width;
+        const rx = Math.max(26, width / 2 + 15);
+        const ry = Math.max(19, size * 0.9);
+        drawSpikyBubble(x, y, rx, ry, 12);
         ctx.fillStyle = '#fff';
-        ctx.beginPath();
-        ctx.moveTo(s.x, s.y - rise - 18); ctx.lineTo(s.x + 12, s.y - rise - 6); ctx.lineTo(s.x + 10, s.y - rise + 8);
-        ctx.lineTo(s.x, s.y - rise + 12); ctx.lineTo(s.x - 10, s.y - rise + 8); ctx.lineTo(s.x - 12, s.y - rise - 6);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = '#e5293f';
-      } else {
-        ctx.fillStyle = n.kind === 'heal' ? '#8dff9d' : '#fff';
+        ctx.fill();
+        const border = ctx.createLinearGradient(x - rx, y, x + rx, y);
+        border.addColorStop(0, '#FF1E1E');
+        border.addColorStop(1, '#FFD700');
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 4;
+        ctx.stroke();
       }
-      ctx.strokeStyle = '#241735'; ctx.lineWidth = 4; ctx.strokeText(n.text, s.x, s.y - rise);
-      ctx.fillText(n.text, s.x, s.y - rise);
-      ctx.globalAlpha = Math.max(0, n.life / 0.9);
+
+      const colors = {
+        damage: '#FFFFFF', crit: '#FF1E1E', combo: '#FFD700', total: '#FF7A1E',
+        hp: '#5DFF8D', sp: '#62C8FF', miss: '#9AB3CC', loot: '#FFD700', magic: '#62C8FF'
+      };
+      ctx.shadowColor = n.kind === 'total' ? '#FF7A1E' : 'rgba(0,0,0,.8)';
+      ctx.shadowBlur = n.kind === 'total' ? 10 : 2;
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 2;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 3;
+      ctx.strokeText(n.text, x, y);
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.fillStyle = colors[n.kind] || '#fff';
+      ctx.fillText(n.text, x, y);
+      ctx.globalAlpha = 1;
     });
-    ctx.globalAlpha = 1;
   }
 
   function draw(time) {
     drawBackground(time);
-    drawShadow(player.x, player.z, 19);
-    const sorted = [...monsters.filter(m => m.alive)].sort((a, b) => a.z - b.z);
-    sorted.forEach(drawMonster);
-    drops.forEach(drawDrop);
-    drawPlayer();
+    ctx.save();
+    if (shake > 0) {
+      const magnitude = 2 + shake * 4;
+      ctx.translate((Math.random() - 0.5) * magnitude, (Math.random() - 0.5) * magnitude);
+    }
+    const renderables = [
+      { z: player.z, kind: 'player' },
+      ...monsters.filter(monster => monster.alive).map(monster => ({ z: monster.z, kind: 'monster', obj: monster })),
+      ...drops.map(drop => ({ z: drop.z, kind: 'drop', obj: drop }))
+    ].sort((a, b) => a.z - b.z);
+    renderables.forEach(item => {
+      if (item.kind === 'monster') drawMonster(item.obj);
+      else if (item.kind === 'drop') drawDrop(item.obj);
+      else { drawShadow(player.x, player.z, 19); drawPlayer(); }
+    });
     drawParticles();
     drawDamageNumbers();
+    ctx.restore();
   }
 
   function setActive(next) {
