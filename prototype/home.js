@@ -1,11 +1,17 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-254';
+const APP_VERSION = 'prototype-275';
+let autoHuntEnabled = true;
+let cachedFallbackSheetUrl = '';
 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
   dust: '魔力粉塵', essence: '結晶', coin: '金幣', ore: '強化礦石',
   shard: '卡片碎片', scrap: '裝備碎片'
+};
+const POTION_DEFS = {
+  hp: { name: '紅色體力藥水', icon: '❤️', heal: 18 },
+  sp: { name: '藍色魔力藥水', icon: '🔵', restore: 30 }
 };
 const RESOURCE_ICONS = {
   food: '🌾', wood: '🌲', stone: '⛰️', iron: '⛏️', leather: '👜',
@@ -88,10 +94,13 @@ const COMBAT_TRAITS = {
   masterminer: { dodge: 5, crit: 5, critDmg: 155, hit: 100 },
   masterlumber: { dodge: 6, crit: 6, critDmg: 155, hit: 100 },
   chaosannihilation: { dodge: 5, crit: 8, critDmg: 160, hit: 100 },
-  eclipseempress: { dodge: 7, crit: 7, critDmg: 155, hit: 100 }
+  eclipseempress: { dodge: 7, crit: 7, critDmg: 155, hit: 100 },
+  gateguard: { dodge: 3, crit: 3, critDmg: 150, hit: 100 },
+  foresthunter: { dodge: 8, crit: 6, critDmg: 150, hit: 100 },
+  magicapprentice: { dodge: 4, crit: 6, critDmg: 150, hit: 100 }
 };
 
-const SKILL_COOLDOWNS = { knight: 4, archer: 2, mage: 3, priest: 4, rogue: 2, smith: 3, summoner: 3, shadowblade: 2, berserker: 4, beastrider: 3, angelknight: 4, radiantgiver: 4, earthwalker: 4, waltzgunner: 2, doomgiver: 3, silveredge: 2, malek: 4, midnightnecromancer: 3, abyssqueen: 3, mimiprincess: 3, herbalist: 4, advherbalist: 4, seniorherbalist: 3, masterherbalist: 3, blacksmith: 4, advblacksmith: 4, seniorblacksmith: 3, legendblacksmith: 3, seniorfarmer: 4, seniorminer: 4, seniorlumber: 4, elitefarmer: 4, eliteminer: 4, elitelumber: 4, masterfarmer: 4, masterminer: 4, masterlumber: 4, amin: 4, taku: 4, aton: 4, maru: 4, aegi: 4, mick: 4, kaelo: 3, mikan: 3, ruka: 3, lumi: 3, karl: 3, shiori: 3, dongdong: 3, lunadrakepriest: 3, batranger: 3, tideclockalchemist: 3, hearn: 4, xiya: 2, vera: 2, roen: 3, maren: 4, frostthundersaint: 3, crimsonembercannon: 3, chaosannihilation: 3, eclipseempress: 3, saif: 2, eleora: 4, satsuki: 3 };
+const SKILL_COOLDOWNS = { knight: 4, archer: 2, mage: 3, priest: 4, rogue: 2, smith: 3, summoner: 3, shadowblade: 2, berserker: 4, beastrider: 3, angelknight: 4, radiantgiver: 4, earthwalker: 4, waltzgunner: 2, doomgiver: 3, silveredge: 2, malek: 4, midnightnecromancer: 3, abyssqueen: 3, mimiprincess: 3, herbalist: 4, advherbalist: 4, seniorherbalist: 3, masterherbalist: 3, blacksmith: 4, advblacksmith: 4, seniorblacksmith: 3, legendblacksmith: 3, seniorfarmer: 4, seniorminer: 4, seniorlumber: 4, elitefarmer: 4, eliteminer: 4, elitelumber: 4, masterfarmer: 4, masterminer: 4, masterlumber: 4, amin: 4, taku: 4, aton: 4, maru: 4, aegi: 4, mick: 4, kaelo: 3, mikan: 3, ruka: 3, lumi: 3, karl: 3, shiori: 3, dongdong: 3, lunadrakepriest: 3, batranger: 3, tideclockalchemist: 3, hearn: 4, xiya: 2, vera: 2, roen: 3, maren: 4, frostthundersaint: 3, crimsonembercannon: 3, chaosannihilation: 3, eclipseempress: 3, saif: 2, eleora: 4, satsuki: 3, gateguard: 4, foresthunter: 4, magicapprentice: 3 };
 const JOB_PASSIVES = {
   traveler: { shieldTurns: 0, weaknessMult: 1, healMult: 1, desc: '開場指引者：尚未學習職業技能，以基礎體質完成初次遠征。' },
   knight: { shieldTurns: 2, weaknessMult: 1.25, healMult: 1, desc: '開場展開聖盾，2 回合受到傷害降低 35%。' },
@@ -147,7 +156,10 @@ const JOB_PASSIVES = {
   saif: { shieldTurns: 0, weaknessMult: 1.15, healMult: 1, desc: '星隕貫穿與彗尾連射提升遠距穿刺弱點克制，星圖鎖定強化精準輸出。' },
   eleora: { shieldTurns: 1, weaknessMult: 1.12, healMult: 1.05, desc: '晨星壁壘與誓約反照強化前排減傷，盾擊反擊可保護隊友並壓制近身敵人。' },
   chaosannihilation: { shieldTurns: 1, weaknessMult: 1.25, healMult: 1, desc: '星龍護翼與重力鎮壓提升前排減傷，次元裂隙強化物理弱點克制與爆發斬擊。' },
-  eclipseempress: { shieldTurns: 1, weaknessMult: 1.2, healMult: 1.08, desc: '星界囚籠與月蝕護幕提供短暫減傷，時間凍結強化暗屬性控場與隊友續航。' }
+  eclipseempress: { shieldTurns: 1, weaknessMult: 1.2, healMult: 1.08, desc: '星界囚籠與月蝕護幕提供短暫減傷，時間凍結強化暗屬性控場與隊友續航。' },
+  gateguard: { shieldTurns: 0, weaknessMult: 1, healMult: 1, desc: '城門見習守衛：尚未獲得專屬被動加成，以長矛與木盾維持基礎防守。' },
+  foresthunter: { shieldTurns: 0, weaknessMult: 1, healMult: 1, desc: '森林採集獵人：尚未獲得專屬被動加成，以短弓、陷阱與採集支援隊伍。' },
+  magicapprentice: { shieldTurns: 0, weaknessMult: 1, healMult: 1, desc: '初階魔法學徒：尚未獲得專屬被動加成，只能使用基礎元素彈與簡易防護。' }
 };
 
 function jobPassive(jobId) { return JOB_PASSIVES[jobId] || { shieldTurns: 0, weaknessMult: 1.25, healMult: 1, desc: '' }; }
@@ -196,6 +208,9 @@ const JOBS = [
   { id: 'maru', name: '鍋蓋守衛・小圓', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🍳', attackType: 'physical', production: { food: 1 }, combat: { hp: 36, atk: 3, def: 4, heal: 2 }, skill: { id: 'pot-lid-block', name: '鍋蓋格擋', desc: '舉起鍋蓋擋住襲擊，並用木匙輕擊提醒同伴退後。' }, reference: '../assets/characters/npc-friends/maru.png', line: '麵店防守系', desc: '麵包店少女，握著鍋蓋保護同伴、補給食物與平凡日常。' },
   { id: 'aegi', name: '舊弓獵戶・阿枝', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🏹', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 34, atk: 6, def: 2 }, skill: { id: 'old-bow-shot', name: '舊弓射擊', desc: '用舊木弓射出有限箭矢，專注擊退林間小動物與威脅。' }, reference: '../assets/characters/npc-friends/aegi.png', line: '山林狩獵系', desc: '熟悉山林的平凡獵戶，以舊弓、陷阱與巡視守護村莊外圍。' },
   { id: 'mick', name: '草叉農夫・麥克', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🌾', attackType: 'physical', production: { food: 3 }, combat: { hp: 33, atk: 3, def: 2 }, skill: { id: 'pitchfork-thrust', name: '草叉突刺', desc: '持草叉守護田地，驅趕前來啃食作物的害蟲與小怪。' }, reference: '../assets/characters/npc-friends/mick.png', line: '田間防守系', desc: '守護田地的普通農夫，耕作、搬運與田間防守都很穩定。' },
+  { id: 'gateguard', name: '城門見習守衛', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🗡️', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 38, atk: 4, def: 4 }, skill: { id: 'apprentice-guard-thrust', name: '長矛刺擊', desc: '以見習長矛刺擊逼近的目標，木盾只用於基礎防禦姿態。' }, reference: '../assets/characters/recruit-apprentices/gate-guard.png', line: '城門守備系', desc: '普通卡池初階守衛：負責城門巡邏、木盾防守與基礎警戒，尚未學會職業被動。' },
+  { id: 'foresthunter', name: '森林採集獵人', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🏹', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 34, atk: 6, def: 2 }, skill: { id: 'apprentice-bow-shot', name: '短弓射擊', desc: '用木製短弓射出基礎箭矢，也能設置簡易陷阱保護採集路線。' }, reference: '../assets/characters/recruit-apprentices/forest-hunter.png', line: '山林採集系', desc: '普通卡池初階獵人：熟悉森林巡視、素材採集與遠程警戒，戰鬥能力仍屬基礎。' },
+  { id: 'magicapprentice', name: '初階魔法學徒', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '📖', attackType: 'fire', production: { dust: 1, food: 1 }, combat: { hp: 32, atk: 5, def: 2 }, skill: { id: 'apprentice-spark', name: '火花彈', desc: '揮動木杖釋出基礎火花彈，只會最簡易的元素感應與護盾姿態。' }, reference: '../assets/characters/recruit-apprentices/magic-apprentice.png', line: '初階法術系', desc: '普通卡池初階法師：在村莊服務中學習基礎元素、簡易支援與照明，尚未獲得專屬被動。' },
   { id: 'kaelo', name: '風切槍士・凱洛', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🔱', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 48, atk: 8, def: 4 }, skill: { id: 'gale-thrust', name: '疾風突刺', desc: '化風為勢，以長槍貫穿前排敵人，並用迴旋槍勢掃開周圍敵陣。' }, reference: '../assets/characters/npc-friends/kaelo.png', line: '疾風槍騎系', desc: '可靠的前線旅伴，擅長突進、穿刺與機動壓制。' },
   { id: 'mikan', name: '赤晶拳姬・蜜柑', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🥊', attackType: 'fire', production: { iron: 1 }, combat: { hp: 52, atk: 9, def: 3 }, skill: { id: 'crystal-combo', name: '赤晶連拳', desc: '以赤晶拳套連打近戰目標，拳心晶核爆裂時造成短暫爆發。' }, reference: '../assets/characters/npc-friends/mikan.png', line: '赤晶格鬥系', desc: '開朗好勝的熱血拳手，近戰連擊與晶核爆發並存。' },
   { id: 'ruka', name: '星燈守衛・魯卡', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 62, atk: 6, def: 7, heal: 4 }, skill: { id: 'star-lamp-bulwark', name: '星燈護幕', desc: '展開星光護盾減輕同伴傷害，並以引星重錘震擊前排敵人。' }, reference: '../assets/characters/npc-friends/ruka.png', line: '星燈守護系', desc: '穩重的前線守衛，用燈火與盾牌照亮隊伍的夜間旅途。' },
@@ -224,10 +239,10 @@ const JOBS = [
   { id: 'mage', name: '秘法術士', type: 'hero', icon: '🔮', attackType: 'fire', reference: '../assets/characters/mage/mage-stage4.png', production: {}, combat: { hp: 95, atk: 29, def: 4 }, skill: { id: 'flame-wave', name: '元素波動', desc: '召喚冰霜、火焰或雷電元素，對所有怪物造成少量範圍傷害' } },
   { id: 'priest', name: '神聖祭司', type: 'hero', icon: '✚', attackType: 'holy', reference: '../assets/characters/priest/priest-stage4.png', production: {}, combat: { hp: 115, atk: 11, def: 8, heal: 10 }, skill: { id: 'heal-aura', name: '祝福光環', desc: '展開治療與增益光環，治療最虛弱的駐守單位' } },
   { id: 'rogue', name: '暗影遊俠', type: 'hero', icon: '🗡️', attackType: 'poison', reference: '../assets/characters/rogue/rogue-stage4.png', production: {}, combat: { hp: 100, atk: 23, def: 7 }, skill: { id: 'critical-edge', name: '十字斬', desc: '35% 機率造成 1.8 倍暗影雙刀傷害' } },
-  { id: 'summoner', name: '四靈神使', type: 'final', draft: true, unlockDay: 7, icon: '🪄', attackType: 'water', reference: '../assets/characters/summoner/summoner-stage4.png', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'spirit-contract', name: '四靈神使契約', desc: '召喚水、火、大地與風之精靈夥伴，以結界與元素共鳴支援隊伍。' } },
-  { id: 'shadowblade', name: '影刃刺客', type: 'final', draft: true, unlockDay: 7, icon: '🗡️', attackType: 'poison', reference: '../assets/characters/shadowblade/shadowblade-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 7 }, skill: { id: 'shadow-assassinate', name: '影遁瞬殺', desc: '藉煙幕、毒刃與瞬步接近目標，雙刃造成高爆發傷害。' } },
-  { id: 'berserker', name: '聖誓狂戰士', type: 'final', draft: true, unlockDay: 7, icon: '⚔️', attackType: 'fire', reference: '../assets/characters/berserker/berserker-stage4.png', production: {}, combat: { hp: 210, atk: 23, def: 10 }, skill: { id: 'berserker-roar', name: '怒火狂暴', desc: '以聖誓與烈焰進入無畏狂暴，提升旋風斬、跳斬與前線壓制力。' } },
-  { id: 'beastrider', name: '皇家馴獸騎兵', type: 'final', draft: true, unlockDay: 7, icon: '🐎', attackType: 'pierce', reference: '../assets/characters/beastrider/beastrider-stage4.png', production: {}, combat: { hp: 150, atk: 22, def: 9 }, skill: { id: 'beast-charge', name: '皇家陣型衝鋒', desc: '與獅鷲夥伴一同衝鋒，以騎槍、空中突擊與守護屏障壓制敵陣。' } },
+  { id: 'summoner', name: '四靈神使', type: 'hero', icon: '🪄', attackType: 'water', reference: '../assets/characters/summoner/summoner-stage4.png', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'spirit-contract', name: '四靈神使契約', desc: '召喚水、火、大地與風之精靈夥伴，以結界與元素共鳴支援隊伍。' } },
+  { id: 'shadowblade', name: '影刃刺客', type: 'hero', icon: '🗡️', attackType: 'poison', reference: '../assets/characters/shadowblade/shadowblade-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 7 }, skill: { id: 'shadow-assassinate', name: '影遁瞬殺', desc: '藉煙幕、毒刃與瞬步接近目標，雙刃造成高爆發傷害。' } },
+  { id: 'berserker', name: '聖誓狂戰士', type: 'hero', icon: '⚔️', attackType: 'fire', reference: '../assets/characters/berserker/berserker-stage4.png', production: {}, combat: { hp: 210, atk: 23, def: 10 }, skill: { id: 'berserker-roar', name: '怒火狂暴', desc: '以聖誓與烈焰進入無畏狂暴，提升旋風斬、跳斬與前線壓制力。' } },
+  { id: 'beastrider', name: '皇家馴獸騎兵', type: 'hero', icon: '🐎', attackType: 'pierce', reference: '../assets/characters/beastrider/beastrider-stage4.png', production: {}, combat: { hp: 150, atk: 22, def: 9 }, skill: { id: 'beast-charge', name: '皇家陣型衝鋒', desc: '與獅鷲夥伴一同衝鋒，以騎槍、空中突擊與守護屏障壓制敵陣。' } },
   { id: 'angelknight', name: '聖光天使騎士', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '👼', attackType: 'holy', production: {}, combat: { hp: 170, atk: 15, def: 12, heal: 7 }, skill: { id: 'holy-judgement', name: '聖光審判', desc: '展開羽翼聖盾，以聖光審判減傷並制裁前排敵人。' }, line: '聖光守護系', reference: '../assets/characters/legend/holy-angel-knight.jpg', desc: '守護光明與淨化的天使騎士，金色羽翼與聖杖結界是她最醒目的特徵；三轉後納入常駐傳說池。' },
   { id: 'radiantgiver', name: '光輝賜予者', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '🌟', attackType: 'holy', production: {}, combat: { hp: 115, atk: 10, def: 7, heal: 12 }, skill: { id: 'sacred-heal', name: '聖域治療', desc: '治療最虛弱同伴，並給予守護聖盾與群體光環增益。' }, line: '光輝支援系', reference: '../assets/characters/legend/radiant-giver.png', desc: '以光芒守護希望的支援者，擅長持續治療、團體增益與團隊守護；三轉後納入常駐傳說池。' },
   { id: 'earthwalker', name: '憾地行者', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🗿', attackType: 'physical', production: {}, combat: { hp: 225, atk: 18, def: 16 }, skill: { id: 'earth-quake', name: '碎岩重擊', desc: '巨鎚撼地，召喚岩柱與岩壁守護前線，束縛並壓制敵人。' }, line: '大地守護系', reference: '../assets/characters/legend/earth-walker.png', story: '以大地為盾的前排戰場控制者，高耐久、範圍打擊與岩壁守護是他的核心定位；規劃於後續四轉常駐池開放。' },
@@ -246,7 +261,7 @@ const JOB_META = {
   traveler: {
     tier: 'protagonist', line: '星界旅人系', first: '見習旅人',
     chain: ['見習旅人', '轉職分支'],
-    story: '玩家開場的基礎狀態；第一次轉職時從五條戰鬥成長線中選擇，主角階段會影響高階家園 NPC 卡池開放。',
+    story: '玩家開場的基礎狀態；第一次轉職時從九條戰鬥成長線中選擇，主角階段會影響高階家園 NPC 卡池開放。',
     stages: [
       { name: '見習旅人', level: 'Lv.1', equip: '木杖、布袋、樸素布衣', skills: ['基本探索'], note: '開場獨自探索；Lv.8 與轉職結晶可用於選擇第一條主角分支。' }
     ]
@@ -324,47 +339,51 @@ const JOB_META = {
     ]
   },
   summoner: {
-    tier: 'draft', line: '四靈契約系', first: '元素靈契師',
-    chain: ['元素靈契師', '萬靈召契師', '元素召喚師', '四靈神使'],
-    story: '草稿鏈保留為未來元素召喚支援方向；四階美術依水、火、大地、風精靈夥伴設計，正式守城定位與前置轉職仍待規劃。',
+    tier: 'final', line: '四靈契約系', first: '見習旅人',
+    chain: ['見習旅人', '元素靈契師', '萬靈召契師', '元素召喚師', '四靈神使'],
+    story: '從見習旅人締結第一個元素契約，成長為召喚水、火、大地與風精靈的四靈神使。',
     stages: [
+      { name: '見習旅人', level: 'Lv.1–10', equip: '木杖、布袋、樸素布衣', skills: ['元素感應'], note: '尚未締結精靈契約；轉職後成為元素靈契師。' },
       { name: '元素靈契師', icon: '💧', level: 'Stage 1', equip: '木杖、見習魔法書、小腰包', skills: ['小精靈召喚', '水滴彈'], note: '水之小精靈陪伴的初階靈契支援。', image: '../assets/characters/summoner/summoner-stage1.png' },
       { name: '萬靈召契師', icon: '✨', level: 'Stage 2', equip: '星泉木杖、召喚魔法書、隨身腰包', skills: ['水靈召喚', '焰狐擊', '苔岩守護', '共鳴法陣'], note: '可同時召喚水、火、大地夥伴，進行陣法支援。', image: '../assets/characters/summoner/summoner-stage2.png' },
       { name: '元素召喚師', icon: '🍃', level: 'Stage 3', equip: '星輝木杖・潮語、召喚師法典、冒險腰包', skills: ['水靈契約', '焰狐擊', '苔岩守護', '風羽穿梭', '元素共鳴'], note: '四靈契約成形，支援、治療與干擾兼備。', image: '../assets/characters/summoner/summoner-stage3.png' },
-      { name: '四靈神使', icon: '🌟', level: 'Stage 4', equip: '星輝聖杖・四靈之約、永恆契約法典、召喚師禮包', skills: ['潮汐神使', '焰靈契約', '森城守護', '天風使者', '四靈共鳴', '終極合契'], note: '傳說神使形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/summoner/summoner-stage4.png' }
+      { name: '四靈神使', icon: '🌟', level: 'Stage 4', equip: '星輝聖杖・四靈之約、永恆契約法典、召喚師禮包', skills: ['潮汐神使', '焰靈契約', '森城守護', '天風使者', '四靈共鳴', '終極合契'], note: '傳說神使形態；四靈契約支援隊伍，可治療、結界與元素共鳴。', image: '../assets/characters/summoner/summoner-stage4.png' }
     ]
   },
   shadowblade: {
-    tier: 'draft', line: '暗殺迅擊系', first: '暗巷學徒',
-    chain: ['暗巷學徒', '夜行遊俠', '紫刃獵手', '影刃刺客'],
-    story: '草稿鏈保留為未來暗殺迅擊方向；四階美術依潛行、煙霧、毒刃與飛刃設計，正式守城定位與前置轉職仍待規劃。',
+    tier: 'final', line: '暗殺迅擊系', first: '見習旅人',
+    chain: ['見習旅人', '暗巷學徒', '夜行遊俠', '紫刃獵手', '影刃刺客'],
+    story: '從見習旅人磨練身法與觀察力，成長為潛行、煙霧、毒刃與飛刃並用的影刃刺客。',
     stages: [
+      { name: '見習旅人', level: 'Lv.1–10', equip: '木劍、布袋、樸素布衣', skills: ['身法基礎'], note: '尚未接觸煙霧與毒刃；轉職後成為暗巷學徒。' },
       { name: '暗巷學徒', icon: '🗡️', level: 'Stage 1', equip: '短刀、腰間小袋、兜帽披風、頸巾與腰帶', skills: ['影步', '迅影斬'], note: '敏捷近戰起步，以短刀與影步在暗巷接近目標。', image: '../assets/characters/shadowblade/shadowblade-stage1.png' },
       { name: '夜行遊俠', icon: '🌙', level: 'Stage 2', equip: '雙刃、短刀、煙霧瓶、腰包、腿帶與披風', skills: ['影步閃避', '雙刃連擊', '煙霧掩護', '投擲煙霧瓶'], note: '潛行、機動與連擊兼備，可利用煙霧掩護突襲。', image: '../assets/characters/shadowblade/shadowblade-stage2.png' },
       { name: '紫刃獵手', icon: '🔪', level: 'Stage 3', equip: '紫刃雙刀、飛刃、毒煙瓶、隱身斗篷、兜帽與腰包', skills: ['影遁突襲', '雙刃連斬', '瞬投飛刃', '毒煙隱身', '精準伏擊'], note: '潛行爆發、毒煙隱身與伏擊定位成形。', image: '../assets/characters/shadowblade/shadowblade-stage3.png' },
-      { name: '影刃刺客', icon: '🌑', level: 'Stage 4', equip: '雙刃、飛刀、毒刃、隱身斗篷、暗部裝飾配件', skills: ['影遁瞬殺', '雙刃連舞', '毒刃突刺', '暗影飛刀', '十字斬擊', '煙幕隱身'], note: '傳說暗殺形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/shadowblade/shadowblade-stage4.png' }
+      { name: '影刃刺客', icon: '🌑', level: 'Stage 4', equip: '雙刃、飛刀、毒刃、隱身斗篷、暗部裝飾配件', skills: ['影遁瞬殺', '雙刃連舞', '毒刃突刺', '暗影飛刀', '十字斬擊', '煙幕隱身'], note: '傳說暗殺形態；以煙幕、瞬步與雙刃完成高爆發突擊。', image: '../assets/characters/shadowblade/shadowblade-stage4.png' }
     ]
   },
   berserker: {
-    tier: 'draft', line: '怒火近戰系', first: '赤刃傭兵',
-    chain: ['赤刃傭兵', '烈火劍士', '焰誓鬥將', '聖誓狂戰士'],
-    story: '草稿鏈保留為未來怒火近戰突破方向；四階美術依直劍、雙手巨劍、焰誓鎧甲與聖誓裁決設計，正式守城定位與前置轉職仍待規劃。',
+    tier: 'final', line: '怒火近戰系', first: '見習旅人',
+    chain: ['見習旅人', '赤刃傭兵', '烈火劍士', '焰誓鬥將', '聖誓狂戰士'],
+    story: '從見習旅人學習基礎格鬥與護體姿態，成長為以巨劍、焰誓與狂暴壓制前線的聖誓狂戰士。',
     stages: [
+      { name: '見習旅人', level: 'Lv.1–10', equip: '木劍、布袋、樸素布衣', skills: ['基礎格鬥'], note: '尚未配備重甲與巨劍；轉職後成為赤刃傭兵。' },
       { name: '赤刃傭兵', icon: '🗡️', level: 'Stage 1', equip: '直劍、小盾、皮革甲、紅色披風、頭盔與腰包', skills: ['斬擊', '突刺', '防禦姿態', '回身斬'], note: '以劍為生，攻守兼備的近戰起步形態。', image: '../assets/characters/berserker/berserker-stage1.png' },
       { name: '烈火劍士', icon: '🔥', level: 'Stage 2', equip: '雙手巨劍、焰紋鎧甲、護手護靴、牛角頭盔', skills: ['旋炎斬', '烈火橫斬', '劍氣守勢', '瞬影突進', '踏斬', '餘燼斬'], note: '烈焰之刃壓制敵人，攻守與機動兼備。', image: '../assets/characters/berserker/berserker-stage2.png' },
       { name: '焰誓鬥將', icon: '⚔️', level: 'Stage 3', equip: '誓焰大劍、誓約紋章、紅黑鎧甲、護手護脛與披風', skills: ['焰掃橫斬', '烈焰十字斬', '裂地重斬', '焰之護息', '躍炎突斬', '誓守之陣'], note: '鬥將級誓約近戰，兼具火焰突破與防禦陣勢。', image: '../assets/characters/berserker/berserker-stage3.png' },
-      { name: '聖誓狂戰士', icon: '⚜️', level: 'Stage 4', equip: '雙手聖誓巨劍、聖誓鎧甲、紅色披風、誓約紋章與護甲配件', skills: ['旋風斬', '怒火狂暴', '崩裂重擊', '嗜血咆哮', '跳斬', '聖誓裁決'], note: '傳說聖誓狂戰形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/berserker/berserker-stage4.png' }
+      { name: '聖誓狂戰士', icon: '⚜️', level: 'Stage 4', equip: '雙手聖誓巨劍、聖誓鎧甲、紅色披風、誓約紋章與護甲配件', skills: ['旋風斬', '怒火狂暴', '崩裂重擊', '嗜血咆哮', '跳斬', '聖誓裁決'], note: '傳說聖誓狂戰形態；以無畏狂暴與巨劍壓制前線。', image: '../assets/characters/berserker/berserker-stage4.png' }
     ]
   },
   beastrider: {
-    tier: 'draft', line: '騎乘夥伴系', first: '見習獸騎手',
-    chain: ['見習獸騎手', '風翼馴獸師', '獅鷲騎士', '皇家馴獸騎兵'],
-    story: '草稿鏈保留為未來騎乘夥伴突破方向；四階美術依幼獅鷲、風翼機動、騎槍突刺與皇家陣型設計，正式守城定位與前置轉職仍待規劃。',
+    tier: 'final', line: '騎乘夥伴系', first: '見習旅人',
+    chain: ['見習旅人', '見習獸騎手', '風翼馴獸師', '獅鷲騎士', '皇家馴獸騎兵'],
+    story: '從見習旅人學習騎乘預備與夥伴默契，成長為與獅鷲並肩衝鋒的皇家馴獸騎兵。',
     stages: [
+      { name: '見習旅人', level: 'Lv.1–10', equip: '短矛、布袋、樸素布衣', skills: ['騎乘預備'], note: '尚未與坐騎締結默契；轉職後成為見習獸騎手。' },
       { name: '見習獸騎手', icon: '🐾', level: 'Stage 1', equip: '短矛、旅人圍巾、皮製護甲、皮手套、長靴、幼獅鷲與鞍具', skills: ['吹哨呼喚', '騎乘馳行'], note: '與幼年獅鷲結下羈絆，在旅途中累積夥伴默契。', image: '../assets/characters/beastrider/beastrider-stage1.png' },
       { name: '風翼馴獸師', icon: '🦅', level: 'Stage 2', equip: '騎槍、長槍、毛皮披肩、手套靴子、鞍具與繩繩', skills: ['風翼躍升', '羽風突進', '騎槍突擊', '羽翼守護'], note: '乘風而行，與翼獸共戰的機動突擊形態。', image: '../assets/characters/beastrider/beastrider-stage2.png' },
       { name: '獅鷲騎士', icon: '🛡️', level: 'Stage 3', equip: '長槍騎槍、披風紋章、鞍具、騎士鎧甲與成年獅鷲', skills: ['騎槍突刺', '翼風之刃', '空中斬擊', '守護壁障', '獅鷲衝鋒', '獅鷲協同攻擊'], note: '騎乘與空中攻擊兼備的騎士形態。', image: '../assets/characters/beastrider/beastrider-stage3.png' },
-      { name: '皇家馴獸騎兵', icon: '👑', level: 'Stage 4', equip: '騎士槍、長劍、皇家板甲、皇家披風、獅鷲坐騎與紋章旗', skills: ['皇家陣型衝鋒', '獅鷲之爪', '羽翼屏障', '空中槍墜', '人馬一心', '王翼聖裁'], note: '傳說皇家騎乘形態；目前仍為草稿資料，不開放守城特化。', image: '../assets/characters/beastrider/beastrider-stage4.png' }
+      { name: '皇家馴獸騎兵', icon: '👑', level: 'Stage 4', equip: '騎士槍、長劍、皇家板甲、皇家披風、獅鷲坐騎與紋章旗', skills: ['皇家陣型衝鋒', '獅鷲之爪', '羽翼屏障', '空中槍墜', '人馬一心', '王翼聖裁'], note: '傳說皇家騎乘形態；與獅鷲夥伴衝鋒、空中突擊與守護屏障並重。', image: '../assets/characters/beastrider/beastrider-stage4.png' }
     ]
   }
 };
@@ -488,6 +507,77 @@ function monsterAvatarHtml(unit) {
       ${eyes}${mouth}${crown}
     </svg>
   </span>`;
+}
+
+function escapeSpriteUrl(value) {
+  return String(value || '').replace(/[&"<>'']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function getFallbackPorSheet() {
+  if (cachedFallbackSheetUrl) return cachedFallbackSheetUrl;
+  if (typeof document === 'undefined' || !document.createElement) return '';
+  const cell = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = cell * 4;
+  canvas.height = cell * 6;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const drawPorFrame = (row, col) => {
+    const x = col * cell;
+    const y = row * cell;
+    const bounce = row === 0 ? [0, -2, 0, -1][col] : 0;
+    const squash = row === 4 ? 1.12 - col * 0.08 : 1;
+    ctx.save();
+    ctx.translate(x + cell / 2, y + cell / 2 + bounce);
+    ctx.scale(col % 2 ? -1 : 1, 1);
+    if (row === 5) ctx.translate(0, 5);
+    ctx.fillStyle = row === 4 ? '#ffd6e7' : '#f48fb1';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 11 * squash, row === 5 ? 7 : 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.24)';
+    ctx.beginPath();
+    ctx.ellipse(-3, -2, 4, 3, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#33222b';
+    if (row === 5) {
+      ctx.fillRect(-5, -2, 3, 1); ctx.fillRect(2, -2, 3, 1);
+    } else {
+      ctx.beginPath(); ctx.arc(-4, -1, 1.4, 0, Math.PI * 2); ctx.arc(4, -1, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 3, 1.6, 0, Math.PI); ctx.strokeStyle = '#33222b'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    if (row === 2) {
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(10, -5, 5, 2); ctx.fillRect(10, 3, 5, 2);
+    }
+    if (row === 3) {
+      ctx.strokeStyle = '#7bf1a8';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-8, -8, 16, 16);
+    }
+    ctx.restore();
+  };
+
+  for (let row = 0; row < 6; row += 1) {
+    for (let col = 0; col < 4; col += 1) drawPorFrame(row, col);
+  }
+  cachedFallbackSheetUrl = canvas.toDataURL('image/png');
+  return cachedFallbackSheetUrl;
+}
+
+function enemySpriteAsset(unit) {
+  const profile = unit.id && BOSS_PROFILES[unit.id] ? BOSS_PROFILES[unit.id] : null;
+  const spriteUrl = unit.spriteUrl || profile?.spriteSheet || getFallbackPorSheet();
+  return { spriteUrl, nativeLeft: Boolean(unit.spriteNativeLeft || profile?.nativeLeft) };
+}
+
+function enemySpriteHtml(unit) {
+  const asset = enemySpriteAsset(unit);
+  const artFacing = asset.nativeLeft ? 'left' : 'right';
+  return `<span class="ro-enemy-sheet" aria-label="${escapeSpriteUrl(unit.name || '怪物')}" data-art-facing="${artFacing}" style="background-image:url(&quot;${escapeSpriteUrl(asset.spriteUrl)}&quot;)"></span><span class="enemy-fallback-badge" aria-hidden="true">${unit.icon || '👾'}</span>`;
 }
 
 const BUILDINGS = {
@@ -683,6 +773,9 @@ const MONSTERS = [
   { id: 'cave-crawler', name: '洞窟蛛獸', icon: '🕷️', race: '蟲族', weakness: ['fire', 'pierce'], hp: 46, atk: 12, power: 15, dodge: 7, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
   { id: 'crystal-bat', name: '水晶蝠', icon: '🦇', race: '不死', weakness: ['fire', 'holy'], hp: 44, atk: 12, power: 15, dodge: 10, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
   { id: 'gem-lizard', name: '晶鱗蜥蜴', icon: '🦎', race: '龍族', weakness: ['ice', 'holy'], hp: 50, atk: 13, power: 16, dodge: 6, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'flower-wraith', name: '花葬怨靈', icon: '👻', race: '不死', weakness: ['holy', 'fire'], hp: 45, atk: 11, power: 14, dodge: 7, crit: 7, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'moon-bone-sentinel', name: '噬月骸骨衛', icon: '💀', race: '不死', weakness: ['holy', 'pierce'], hp: 52, atk: 13, power: 16, dodge: 6, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
+  { id: 'core-chain-sentinel', name: '赤鋼鎚鏊兵', icon: '⚙️', race: '巨人', weakness: ['ice', 'holy'], hp: 62, atk: 14, power: 18, dodge: 4, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
   { id: 'wheat-beetle', name: '金麥甲蟲', icon: '🪲', race: '蟲族', weakness: ['wind', 'pierce'], hp: 30, atk: 7, power: 10, dodge: 5, crit: 6, critDmg: 150, hit: 100, minWave: 1, worldOnly: true },
   { id: 'crystal-slime', name: '水晶史萊姆', icon: '🫧', race: '獸型', weakness: ['lightning', 'ice'], hp: 48, atk: 12, power: 15, dodge: 5, crit: 6, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
   { id: 'sun-vulture', name: '烈日禿鷲', icon: '🦅', race: '飛禽', weakness: ['wind', 'holy'], hp: 50, atk: 14, power: 17, dodge: 8, crit: 8, critDmg: 155, hit: 100, minWave: 1, worldOnly: true },
@@ -724,6 +817,8 @@ const BOSS_PROFILES = {
   'moss-titan': {
     name: '腐森巨靈「苔魁」', icon: '🌳', race: '巨人', weakness: ['fire', 'pierce'],
     trait: '苔蘚與藤蔓再生；火焰灼燒孢子可壓制回復。',
+    spriteSheet: '../assets/sprites/moss-titan-sprite-sheet.png',
+    reference: '../assets/enemies/bosses/moss-titan-reference.png',
     home: { hp: 215, atk: 16, power: 32, dodge: 4, crit: 6, critDmg: 155 },
     world: { hp: 380, atk: 13, power: 47, dodge: 4, crit: 6, critDmg: 155 }
   },
@@ -742,12 +837,16 @@ const BOSS_PROFILES = {
   'abyss-dragon': {
     name: '深淵古龍「夜淵」', icon: '🐉', race: '龍族', weakness: ['holy', 'pierce'],
     trait: '深海結晶守衛咽喉；破壞結晶後可削弱吐息。',
+    spriteSheet: '../assets/sprites/abyss-dragon-sprite-sheet.png',
+    reference: '../assets/enemies/bosses/abyss-dragon-reference.png',
     home: { hp: 225, atk: 21, power: 34, dodge: 7, crit: 12, critDmg: 170 },
     world: { hp: 420, atk: 18, power: 54, dodge: 7, crit: 12, critDmg: 170 }
   },
   'magma-tyrant': {
     tier: 'boss', name: '熔核暴君「赤髓」', icon: '🌋', race: '巨人', weakness: ['ice', 'holy'],
     trait: '岩甲冷卻後會露出熔核；冰霜與神聖可打斷爆發。',
+    spriteSheet: '../assets/sprites/magma-tyrant-sprite-sheet.png',
+    reference: '../assets/enemies/bosses/magma-tyrant-reference.png',
     home: { hp: 210, atk: 22, power: 35, dodge: 4, crit: 8, critDmg: 160 },
     world: { hp: 470, atk: 20, power: 58, dodge: 4, crit: 8, critDmg: 160 }
   },
@@ -938,10 +1037,10 @@ const ZONE_ENCOUNTERS = {
   'golden-plains': { races: ['巨人', '飛禽', '獸型', '不死', '蟲族'], loot: { food: 5, wood: 3, leather: 2, coin: 5 }, boss: { profile: 'wheat-warden' }, elite: 'plains-rook' },
   'frost-peak': { races: ['獸型', '巨人', '不死'], loot: { stone: 3, leather: 2, dust: 2, coin: 4 }, boss: { profile: 'frost-wolf' }, elite: 'rime-ogre' },
   'mist-marsh': { races: ['獸型', '不死', '人形'], loot: { dust: 2, leather: 2, food: 2, coin: 4 }, boss: { profile: 'poison-toad' }, elite: 'bog-stalker' },
-  'emerald-woods': { races: ['巨人', '蛇族', '人形', '獸型'], loot: { wood: 6, leather: 3, dust: 2, coin: 4 }, boss: { profile: 'moss-titan' }, elite: 'valley-snake' },
+  'emerald-woods': { races: ['巨人', '蛇族', '人形', '獸型', '不死'], loot: { wood: 6, leather: 3, dust: 2, coin: 4 }, boss: { profile: 'moss-titan' }, elite: 'valley-snake' },
   'ancient-ruins': { races: ['惡魔', '蟲族', '巨人', '不死'], loot: { stone: 5, dust: 3, coin: 5, essence: 1 }, boss: { profile: 'ruins-wyvern' }, elite: 'crystal-worm' },
   'crystal-cavern': { races: ['巨人', '獸型', '蟲族', '不死', '龍族'], loot: { dust: 3, essence: 1, stone: 3, leather: 2, coin: 5 }, boss: { profile: 'crystal-golem' }, elite: 'gem-hound' },
-  'floating-isles': { races: ['龍族', '軟體', '人形', '蟲族'], loot: { food: 5, leather: 3, coin: 6, dust: 1 }, boss: { profile: 'abyss-dragon' }, elite: 'black-snail' },
+  'floating-isles': { races: ['龍族', '軟體', '蟲族', '不死'], loot: { food: 5, leather: 3, coin: 6, dust: 1 }, boss: { profile: 'abyss-dragon' }, elite: 'black-snail' },
   'cloud-highland': { races: ['獸型', '飛禽', '人形', '不死'], loot: { dust: 4, essence: 1, coin: 5, stone: 3 }, boss: { profile: 'thunder-deer' }, elite: 'sky-eagle' },
   'sand-expanse': { races: ['蟲族', '獸型', '蛇族', '飛禽'], loot: { stone: 4, leather: 2, dust: 2, coin: 6, essence: 1 }, boss: { profile: 'dune-emperor' }, elite: 'dune-stalker' },
   'red-canyon': { races: ['巨人', '蟲族', '獸型', '人形', '龍族'], loot: { iron: 5, ore: 1, stone: 3, coin: 6 }, boss: { profile: 'magma-tyrant' }, elite: 'sand-beetle' },
@@ -955,13 +1054,13 @@ const ZONE_NORMAL_POOL = {
   'golden-plains': ['grain-sparrow', 'meadow-mole', 'straw-warden', 'wheat-beetle'],
   'frost-peak': ['frost-yeti', 'wolf', 'ice-bat', 'snow-fox'],
   'mist-marsh': ['bog-wisp', 'goblin', 'bog-moss', 'mud-lizard'],
-  'emerald-woods': ['thorn-dryad', 'wolf', 'spore-fairy', 'bramble-wolf'],
+  'emerald-woods': ['thorn-dryad', 'flower-wraith', 'spore-fairy', 'bramble-wolf'],
   'ancient-ruins': ['ruin-golem', 'skeleton', 'cursed-guard', 'ruin-spirit'],
   'crystal-cavern': ['cave-crawler', 'crystal-bat', 'gem-lizard', 'crystal-slime'],
-  'floating-isles': ['reef-maw', 'goblin', 'reef-crab', 'tide-koi'],
+  'floating-isles': ['reef-maw', 'moon-bone-sentinel', 'reef-crab', 'tide-koi'],
   'cloud-highland': ['cloud-harpy', 'skeleton', 'wind-sprite', 'thunder-bat'],
   'sand-expanse': ['sand-scorpion', 'dune-hyena', 'sun-cobra', 'sun-vulture'],
-  'red-canyon': ['canyon-salamander', 'orc', 'ember-imp', 'magma-basilisk'],
+  'red-canyon': ['canyon-salamander', 'core-chain-sentinel', 'ember-imp', 'magma-basilisk'],
   'meteor-wastes': ['meteor-golem', 'star-jackal', 'void-moth', 'star-wisp'],
   'eclipse-sanctum': ['corona-ravager', 'eclipse-revenant', 'eclipse-owl', 'shadow-wisp'],
   'abyss-horizon': ['abyss-rorqual', 'abyss-seal', 'abyss-eel', 'pearl-jelly']
@@ -978,8 +1077,8 @@ WORLD_ZONES.forEach((zone, index) => {
   zone.loot = preset.loot;
   const bossProfile = preset.boss.profile ? BOSS_PROFILES[preset.boss.profile] : null;
   zone.boss = bossProfile
-    ? { profile: preset.boss.profile, tier: bossProfile.tier || 'boss', name: bossProfile.name, icon: bossProfile.icon, race: bossProfile.race, weakness: [...bossProfile.weakness], trait: bossProfile.trait }
-    : { profile: null, tier: 'boss', name: preset.boss.name, icon: preset.boss.icon, race: preset.boss.race, weakness: [...preset.boss.weakness], trait: preset.boss.trait || '' };
+    ? { profile: preset.boss.profile, tier: bossProfile.tier || 'boss', name: bossProfile.name, icon: bossProfile.icon, race: bossProfile.race, weakness: [...bossProfile.weakness], trait: bossProfile.trait, reference: bossProfile.reference }
+    : { profile: null, tier: 'boss', name: preset.boss.name, icon: preset.boss.icon, race: preset.boss.race, weakness: [...preset.boss.weakness], trait: preset.boss.trait || '', reference: undefined };
   const eliteProfile = preset.elite ? BOSS_PROFILES[preset.elite] : null;
   zone.elite = eliteProfile
     ? { profile: preset.elite, name: eliteProfile.name, icon: eliteProfile.icon, race: eliteProfile.race, weakness: [...eliteProfile.weakness], trait: eliteProfile.trait }
@@ -1062,6 +1161,7 @@ function defaultState() {
     world: { active: false, mode: 'idle', targetEid: null, defenders: [], enemies: [], cooldown: 0, zoneId: WORLD_ZONES[0].id, zone: WORLD_ZONES[0].name, zoneLevel: WORLD_ZONES[0].level, zoneDesc: WORLD_ZONES[0].desc, report: '尚未派出遠征小隊。', power: 0, enemyPower: 0, lastDamage: 0, lastDefenderDamage: 0, lastLoot: null },
     advancement: { traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 },
     market: { day: 0, listings: [] },
+    potions: { hp: 3, sp: 2 },
     stats: { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {}, bossKills: 0 },
     milestones: { claimed: {} },
     worldQuests: {},
@@ -1140,6 +1240,9 @@ function normalizeState(s) {
   s.world.enemies = s.world.enemies || [];
   s.world.defenders.forEach(defender => { delete defender.visual; });
   s.world.enemies.forEach(enemy => { delete enemy.visual; });
+  s.world.lootPending = false;
+  s.world.lootDrops = [];
+  s.world.lootAt = 0;
   s.world.approaching = Boolean(s.world.approaching);
   const savedZone = WORLD_ZONES.find(z => z.id === s.world.zoneId || z.name === s.world.zone) || WORLD_ZONES[0];
   s.world.zoneId = savedZone.id;
@@ -1157,6 +1260,9 @@ function normalizeState(s) {
   s.stats.punched = s.stats.punched || 0;
   s.advancement = Object.assign({ traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 }, s.advancement || {});
   s.market = Object.assign({ day: 0, listings: [] }, s.market || {});
+  s.potions = Object.assign({ hp: 3, sp: 2 }, s.potions || {});
+  s.potions.hp = Math.max(0, Math.round(Number(s.potions.hp) || 0));
+  s.potions.sp = Math.max(0, Math.round(Number(s.potions.sp) || 0));
   s.milestones = s.milestones || { claimed: {} };
   s.milestones.claimed = s.milestones.claimed || {};
   s.worldQuests = s.worldQuests || {};
@@ -1771,7 +1877,7 @@ function stageInfo(hero) {
   };
 }
 
-const PROTAGONIST_BRANCHES = ['knight', 'archer', 'mage', 'priest', 'rogue'];
+const PROTAGONIST_BRANCHES = ['knight', 'archer', 'mage', 'priest', 'rogue', 'summoner', 'shadowblade', 'berserker', 'beastrider'];
 
 function branchPromotionCost() {
   return { coin: 35, essence: 1 };
@@ -1924,7 +2030,7 @@ function worldSkillBarHtml() {
     const cd = h.worldSkillCooldown || 0;
     if (!job || !job.skill) return `<span class="chip">${h.icon} ${h.name} 支援</span>`;
     return `<button type="button" data-action="world-skill" data-id="${h.uid}" ${cd > 0 ? 'disabled' : ''}>${job.icon} ${job.skill.name}${cd > 0 ? `（${cd}）` : ''}</button>`;
-  }).join('');
+  }).join('') + `<button type="button" class="auto-hunt-button ${autoHuntEnabled ? 'active' : ''}" data-action="auto-hunt">⚙ 自動練功：${autoHuntEnabled ? 'ON' : 'OFF'}</button>`;
 }
 
 function worldPower() {
@@ -1959,6 +2065,238 @@ function worldExpGain(zone, isBoss = false) {
 function targetEnemy() {
   const w = state.world;
   return w.enemies.find(e => e.eid === w.targetEid && e.hp > 0) || w.enemies.find(e => e.hp > 0);
+}
+
+function aliveWorldEnemies() {
+  return (state.world.enemies || []).filter(e => e.hp > 0);
+}
+
+function nearestAliveEnemy() {
+  const enemies = aliveWorldEnemies();
+  const defenders = (state.world.defenders || []).filter(d => !d.dead);
+  const anchor = defenders[0]?.visual || { x: 22, y: 50 };
+  return enemies.sort((a, b) => {
+    const va = a.visual || { x: 78, y: 50 };
+    const vb = b.visual || { x: 78, y: 50 };
+    const da = Math.hypot((va.x || 78) - anchor.x, (va.y || 50) - anchor.y);
+    const db = Math.hypot((vb.x || 78) - anchor.x, (vb.y || 50) - anchor.y);
+    return da - db;
+  })[0];
+}
+
+function autoHuntActive() {
+  return autoHuntEnabled;
+}
+
+const PATHFIND_GRID_SIZE = 10;
+const BLOCKED_PATH_CELLS = new Set(['2,2', '7,2', '2,7', '7,7', '4,4', '5,5']);
+
+function pathGridClamp(value) {
+  return Math.max(0, Math.min(PATHFIND_GRID_SIZE - 1, Math.round(value)));
+}
+
+function pathCell(point) {
+  return [
+    pathGridClamp(Math.floor((point?.x ?? 50) / 10)),
+    pathGridClamp(Math.floor((point?.y ?? 50) / 10))
+  ];
+}
+
+function blockedPathCell(x, z) {
+  return BLOCKED_PATH_CELLS.has(`${x},${z}`);
+}
+
+function passablePathPoint(point) {
+  const [x, z] = pathCell(point);
+  return !blockedPathCell(x, z);
+}
+
+function nearestFreePathPoint(point) {
+  if (passablePathPoint(point)) return { x: point.x, y: point.y };
+  for (let radius = 1; radius <= 3; radius += 1) {
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      for (let dz = -radius; dz <= radius; dz += 1) {
+        const x = pathGridClamp(Math.floor((point?.x ?? 50) / 10) + dx);
+        const z = pathGridClamp(Math.floor((point?.y ?? 50) / 10) + dz);
+        if (!blockedPathCell(x, z)) return { x: x * 10 + 5, y: z * 10 + 5 };
+      }
+    }
+  }
+  return { x: 50, y: 50 };
+}
+
+function pathHeuristic(a, b) {
+  const [ax, az] = a.split(',').map(Number);
+  const [bx, bz] = b.split(',').map(Number);
+  return Math.abs(ax - bx) + Math.abs(az - bz);
+}
+
+function findPath(start, goal) {
+  const safeStart = nearestFreePathPoint(start || { x: 22, y: 50 });
+  const safeGoal = nearestFreePathPoint(goal || { x: 50, y: 50 });
+  const startKey = pathCell(safeStart).join(',');
+  const goalKey = pathCell(safeGoal).join(',');
+  if (startKey === goalKey) return [safeGoal];
+
+  const open = [{ key: startKey, g: 0, h: pathHeuristic(startKey, goalKey), parent: null }];
+  const closed = new Set();
+  const gScore = new Map([[startKey, 0]]);
+
+  while (open.length) {
+    open.sort((a, b) => (a.g + a.h) - (b.g + b.h));
+    const current = open.shift();
+    if (current.key === goalKey) {
+      const cells = [];
+      let node = current;
+      while (node) { cells.unshift(node.key); node = node.parent; }
+      return cells.slice(1).map(key => {
+        const [x, z] = key.split(',').map(Number);
+        return { x: x * 10 + 5, y: z * 10 + 5 };
+      }).concat([safeGoal]);
+    }
+    closed.add(current.key);
+    const [cx, cz] = current.key.split(',').map(Number);
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz]) => {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= PATHFIND_GRID_SIZE || nz >= PATHFIND_GRID_SIZE || blockedPathCell(nx, nz)) return;
+      const nextKey = `${nx},${nz}`;
+      if (closed.has(nextKey)) return;
+      const tentative = (gScore.get(current.key) || 0) + 1;
+      if (!gScore.has(nextKey) || tentative < gScore.get(nextKey)) {
+        gScore.set(nextKey, tentative);
+        open.push({ key: nextKey, g: tentative, h: pathHeuristic(nextKey, goalKey), parent: current });
+      }
+    });
+  }
+  return [safeGoal];
+}
+
+function randomPatrolPoint() {
+  let point = { x: 50, y: 50 };
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    point = { x: 15 + Math.random() * 70, y: 32 + Math.random() * 36 };
+    if (passablePathPoint(point)) return point;
+  }
+  return nearestFreePathPoint(point);
+}
+
+function rangedWorldUnit(unit) {
+  return ['archer', 'mage', 'priest', 'rogue', 'summoner', 'silveredge', 'doomgiver', 'batranger', 'tideclockalchemist', 'midnightnecromancer', 'abyssqueen', 'foresthunter', 'magicapprentice', 'saif', 'xiya', 'roen', 'crimsonembercannon', 'waltzgunner'].includes(unit.job);
+}
+
+function nearestLootDrop(visual, drops) {
+  if (!drops?.length) return null;
+  return drops.reduce((best, drop) => {
+    const distance = Math.hypot((drop.x - visual.x || 0), (drop.y - visual.y || 0));
+    return !best || distance < best.distance ? { drop, distance } : best;
+  }, null)?.drop;
+}
+
+function updateAutoHunt() {
+  const w = state.world;
+  if (!autoHuntActive()) return;
+  if (w.mode === 'roam') {
+    const roamingTarget = nearestAliveEnemy();
+    if (roamingTarget) beginWorldCombat(roamingTarget.eid);
+    return;
+  }
+  if (w.mode !== 'combat') return;
+  const defenders = w.defenders.filter(d => !d.dead);
+  if (!defenders.length) return;
+  const target = nearestAliveEnemy();
+  if (target) w.targetEid = target.eid;
+
+  defenders.forEach((defender, index) => {
+    if (defender.potionCooldown > 0) defender.potionCooldown -= 1;
+    defender.sp = defender.sp ?? defender.maxSp ?? 100;
+    defender.maxSp = defender.maxSp ?? 100;
+    const hpRatio = defender.hp / Math.max(1, defender.maxHp);
+    const needHp = hpRatio < 0.5;
+    const needSp = defender.sp < 30;
+    const useHpPotion = needHp && state.potions.hp > 0;
+    const useSpPotion = !needHp && needSp && state.potions.sp > 0;
+    if ((useHpPotion || useSpPotion) && defender.potionCooldown <= 0) {
+      if (useHpPotion) {
+        state.potions.hp -= 1;
+        const heal = Math.max(POTION_DEFS.hp.heal, Math.round(defender.maxHp * 0.18));
+        defender.hp = Math.min(defender.maxHp, defender.hp + heal);
+        defender.lastHeal = heal;
+      } else {
+        state.potions.sp -= 1;
+        defender.sp = Math.min(defender.maxSp, defender.sp + POTION_DEFS.sp.restore);
+        defender.lastHeal = 0;
+      }
+      defender.lastDamage = 0;
+      defender.potionCooldown = 3;
+      markCastVisual(defender);
+    }
+    if (defender.skill && defender.skillCooldown <= 0 && defender.sp >= 25) {
+      castWorldSkill(defender.uid, true);
+    }
+
+    const v = ensureUnitVisual(defender, 'def', index, w.defenders.length);
+    v.path = Array.isArray(v.path) ? v.path : [];
+    const laneY = 50 + (index - (defenders.length - 1) / 2) * 12;
+    let goal = null;
+
+    if (w.lootPending) {
+      goal = nearestLootDrop(v, w.lootDrops);
+    } else if (target) {
+      const stopX = rangedWorldUnit(defender) ? 36 : 45;
+      const stopDistance = rangedWorldUnit(defender) ? 22 : 9;
+      const targetDistance = Math.hypot((target.visual?.x || 78) - v.x, (target.visual?.y || 50) - v.y);
+      if (targetDistance > stopDistance) {
+        goal = { x: stopX, y: laneY };
+      } else {
+        v.path = [];
+        v.tx = v.x;
+        v.ty = v.y;
+      }
+      v.facing = (target.visual?.x || 78) > v.x ? 'right' : 'left';
+    } else {
+      goal = randomPatrolPoint();
+      v.facing = goal.x > v.x ? 'right' : 'left';
+    }
+
+    if (goal) v.path = findPath(v, goal);
+    if (v.path.length) {
+      v.state = 'walk';
+      v.walkAt = v.walkAt || performance.now();
+    }
+
+    const now = performance.now();
+    if (v.path.length) {
+      if (typeof v.lastX !== 'number' || typeof v.lastY !== 'number') {
+        v.lastX = v.x;
+        v.lastY = v.y;
+        v.stuckAt = now;
+      }
+      const moved = Math.hypot(v.x - v.lastX, v.y - v.lastY);
+      if (moved < 1.2) {
+        if (!v.stuckAt) v.stuckAt = now;
+        if (now - v.stuckAt >= 1000) {
+          v.path = [];
+          v.x = Math.max(12, Math.min(88, v.x + (Math.random() * 4 - 2)));
+          v.y = Math.max(30, Math.min(72, v.y + (Math.random() * 4 - 2)));
+          v.stuckAt = 0;
+          v.lastX = v.x;
+          v.lastY = v.y;
+        }
+      } else {
+        v.lastX = v.x;
+        v.lastY = v.y;
+        v.stuckAt = 0;
+      }
+    }
+  });
+
+  w.enemies.forEach(enemy => {
+    const v = enemy.visual;
+    if (!v) return;
+    const anchor = defenders[0]?.visual || { x: 22, y: 50 };
+    v.facing = anchor.x > (v.x || 78) ? 'right' : 'left';
+  });
 }
 
 function beginWorldCombat(eid) {
@@ -2058,7 +2396,10 @@ function snapshotDefender(hero) {
     dead: false,
     lastDamage: 0,
     skillCooldown: 0,
-    shieldTurns: 0
+    shieldTurns: 0,
+    sp: 100,
+    maxSp: 100,
+    potionCooldown: 0
   };
 }
 
@@ -2080,7 +2421,11 @@ function ensureVisualFields(unit, side) {
     deadAt: v.deadAt || 0,
     castAt: v.castAt || 0,
     kbx: v.kbx || 0,
-    attackPhase: v.attackPhase || ''
+    attackPhase: v.attackPhase || '',
+    path: Array.isArray(v.path) ? v.path : [],
+    stuckAt: v.stuckAt || 0,
+    lastX: typeof v.lastX === 'number' ? v.lastX : null,
+    lastY: typeof v.lastY === 'number' ? v.lastY : null
   });
   return v;
 }
@@ -2113,13 +2458,15 @@ function markCastVisual(unit) {
   v.castAt = performance.now();
 }
 
+const SHEET_NATIVE_LEFT = new Set(['lunadrakepriest', 'midnightnecromancer', 'batranger', 'tideclockalchemist', 'doomgiver', 'silveredge', 'earthwalker']);
+
 function worldSpriteFrame(state, now, visual) {
   if (state === 'dead') return 0;
   if (state === 'walk') return Math.floor((now - visual.walkAt) / 130) % 4;
-  if (state === 'attack') return Math.floor((now - visual.attackAt) / 150) % 3;
-  if (state === 'cast') return Math.floor((now - visual.castAt) / 170) % 2;
-  if (state === 'hit') return 1;
-  return Math.floor(now / 700) % 2;
+  if (state === 'attack') return Math.floor((now - visual.attackAt) / 150) % 4;
+  if (state === 'cast') return Math.floor((now - visual.castAt) / 170) % 4;
+  if (state === 'hit') return Math.floor((now - visual.hitAt) / 160) % 2;
+  return Math.floor(now / 650) % 4;
 }
 
 let worldVisualRaf = 0;
@@ -2142,6 +2489,12 @@ function updateWorldVisuals() {
     const { u, side } = entry;
     const v = ensureUnitVisual(u, side, index, units.length);
     const deadUnit = Boolean(u.dead) || u.hp <= 0;
+    if (Array.isArray(v.path) && v.path.length && !deadUnit) {
+      const waypoint = v.path[0];
+      v.tx = waypoint.x;
+      v.ty = waypoint.y;
+      if (Math.hypot(v.x - waypoint.x, v.y - waypoint.y) <= 3) v.path.shift();
+    }
     if (deadUnit) {
       v.state = 'dead';
       v.deadAt = v.deadAt || now;
@@ -2211,6 +2564,13 @@ function updateWorldVisuals() {
     el.dataset.facing = v.facing || (side === 'enemy' ? 'left' : 'right');
     el.dataset.attackPhase = v.attackPhase || '';
     el.dataset.frame = String(v.frame);
+    const sheet = el.querySelector('.ro-enemy-sheet, .ro-traveler-sheet, .ro-satsuki-sheet, .ro-voidruler-sheet, .ro-lunadrakepriest-sheet, .ro-midnightnecromancer-sheet, .ro-batranger-sheet, .ro-tideclockalchemist-sheet, .ro-doomgiver-sheet, .ro-silveredge-sheet, .ro-frostthundersaint-sheet, .ro-waltzgunner-sheet, .ro-malek-sheet, .ro-earthwalker-sheet, .ro-crimsonembercannon-sheet, .ro-abyssqueen-sheet, .ro-farmer-sheet, .ro-miner-sheet, .ro-lumberjack-sheet, .ro-mimiprincess-sheet, .ro-eclipseempress-sheet, .ro-seniorblacksmith-sheet, .ro-legendblacksmith-sheet, .ro-herbalist-sheet, .ro-elitefarmer-sheet, .ro-seniorfarmer-sheet, .ro-masterfarmer-sheet, .ro-eliteminer-sheet, .ro-seniorminer-sheet, .ro-masterminer-sheet, .ro-elitelumber-sheet, .ro-gateguard-sheet, .ro-foresthunter-sheet, .ro-magicapprentice-sheet, .ro-beastrider-sheet, .ro-smith-sheet, .ro-blacksmith-sheet, .ro-advblacksmith-sheet, .ro-advherbalist-sheet, .ro-seniorherbalist-sheet, .ro-seniorlumber-sheet, .ro-masterlumber-sheet, .ro-masterherbalist-sheet, .ro-knight-stage1-sheet, .ro-knight-stage4-sheet, .ro-beastrider-stage3-sheet, .ro-summoner-stage2-sheet, .ro-summoner-stage3-sheet');
+    if (sheet) {
+      const sheetRow = { idle: 0, walk: 1, attack: 2, cast: 3, hit: 4, dead: 5 };
+      const row = sheetRow[v.state] ?? 0;
+      const col = Math.min(3, Number(v.frame) || 0);
+      sheet.style.backgroundPosition = `${(col / 3) * 100}% ${(row / 5) * 100}%`;
+    }
   });
 }
 
@@ -2707,7 +3067,7 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   if (!squad.length) { addLog('先從角色清單指派一名角色到大世界探索。'); render(); return; }
   if (isBoss && !defenders().length) { addLog('挑戰區域首領前，先派一名角色駐守家園；首領會考驗守城與遠征雙線培養。'); render(); return; }
   if (w.mode === 'combat') { addLog('大世界遭遇戰進行中。'); render(); return; }
-  if (w.mode === 'roam') { addLog('野外怪物已出現，點選怪物開始戰鬥。'); render(); return; }
+  if (w.mode === 'roam') { addLog('野外怪物已出現，自動索敵中。'); render(); return; }
   if (w.cooldown > 0) { addLog(`遠征小隊尚未回營，冷卻 ${w.cooldown} 秒。`); render(); return; }
   if (!spendStamina(isBoss ? 25 : 15, isBoss ? '首領挑戰' : '野外探索')) return;
 
@@ -2743,6 +3103,8 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
       critDmg: template.critDmg ?? 150,
       hit: template.hit ?? 100,
       elite,
+      spriteUrl: template.spriteUrl || '',
+      spriteNativeLeft: Boolean(template.spriteNativeLeft),
       lastDamage: 0,
       eid: state.uid++
     });
@@ -2769,6 +3131,7 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
       elite: true,
       miniBoss: true,
       trait: zone.elite.trait || '',
+      spriteUrl: eliteProfile?.spriteSheet || '',
       lastDamage: 0,
       eid: state.uid++
     });
@@ -2798,6 +3161,7 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
       boss: true,
       apocalypse,
       trait: zone.boss.trait || '',
+      spriteUrl: bossProfile?.spriteSheet || '',
       lastDamage: 0,
       eid: state.uid++
     });
@@ -2838,12 +3202,15 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   if (autoEngage && enemies.length) beginWorldCombat(enemies[0].eid);
 }
 
-function castWorldSkill(heroId) {
+function castWorldSkill(heroId, auto = false) {
   const w = state.world;
   if (w.mode !== 'combat') { addLog('要先點選怪物進入戰鬥才能施放技能。'); return afterChange(); }
   const hero = heroById(Number(heroId));
   const defender = w.defenders.find(d => d.uid === Number(heroId));
   if (!hero || !defender || defender.dead || defender.skillCooldown > 0) return afterChange();
+  defender.sp = defender.sp ?? defender.maxSp ?? 100;
+  defender.maxSp = defender.maxSp ?? 100;
+  if (defender.sp < 25) { if (!auto) addLog('SP 不足，無法施放技能。'); return afterChange(); }
 
   const enemies = w.enemies.filter(e => e.hp > 0);
   const alive = w.defenders.filter(d => !d.dead);
@@ -2903,6 +3270,7 @@ function castWorldSkill(heroId) {
     addLog(`${hero.name}使用${skillName}，對 ${target.name} 造成 ${damage} 傷害。`);
   }
 
+  defender.sp = Math.max(0, defender.sp - 25);
   defender.skillCooldown = SKILL_COOLDOWNS[defender.job] || 3;
   hero.worldSkillCooldown = defender.skillCooldown;
   afterChange();
@@ -2919,6 +3287,9 @@ function worldTick() {
   aliveDefenders.forEach(defender => {
     if (defender.skillCooldown > 0) defender.skillCooldown -= 1;
     if (defender.shieldTurns > 0) defender.shieldTurns -= 1;
+    defender.sp = defender.sp ?? defender.maxSp ?? 100;
+    defender.maxSp = defender.maxSp ?? 100;
+    defender.sp = Math.min(defender.maxSp, defender.sp + 6);
     const linkedHero = heroById(defender.uid);
     if (linkedHero) linkedHero.worldSkillCooldown = defender.skillCooldown;
 
@@ -2993,8 +3364,31 @@ function worldTick() {
   w.lastDamage = aliveDefenders.reduce((sum, d) => sum + (d.lastDamage || 0), 0);
   w.report = `大世界戰鬥：我方造成 ${w.lastDamage} 傷害，小隊承受 ${w.lastDefenderDamage} 傷害。`;
 
-  if (w.enemies.every(u => u.hp <= 0)) return settleWorld(true);
   if (defenders.every(d => d.dead)) return settleWorld(false);
+  if (w.enemies.every(u => u.hp <= 0)) {
+    if (!w.lootPending) {
+      w.lootPending = true;
+      w.lootAt = Date.now();
+      w.lootDrops = w.enemies.map((enemy, index) => ({
+        x: 64 - index * 5,
+        y: 50 + (index - (w.enemies.length - 1) / 2) * 12,
+        icon: enemy.icon || '🪙',
+        label: enemy.name || '戰利品'
+      }));
+      aliveDefenders.forEach((defender, index) => {
+        const v = ensureUnitVisual(defender, 'def', index, aliveDefenders.length);
+        const drop = w.lootDrops[index % w.lootDrops.length];
+        v.state = 'walk';
+        v.tx = drop.x;
+        v.ty = drop.y;
+        v.walkAt = performance.now();
+      });
+      w.report = '怪物已擊倒，隊伍正在拾取掉落物與金幣。';
+      return;
+    }
+    if (Date.now() - w.lootAt >= 2200) return settleWorld(true);
+    return;
+  }
 }
 
 function settleWorld(win) {
@@ -3153,6 +3547,9 @@ function settleWorld(win) {
   w.approaching = false;
   w.isBoss = false;
   w.homeSupport = 0;
+  w.lootPending = false;
+  w.lootDrops = [];
+  w.lootAt = 0;
   w.defenders = [];
   w.enemies = [];
   state.roster.forEach(h => { h.worldSkillCooldown = 0; });
@@ -4171,6 +4568,26 @@ function openEventBossPreview(bossId) {
     </div>`, { hideClosePreview: true });
 }
 
+function openZoneBossPreview(bossId) {
+  const boss = BOSS_PROFILES[bossId];
+  if (!boss) return;
+  const combat = `大世界血量 ${boss.world.hp}｜大世界攻擊 ${boss.world.atk}｜大世界戰力 ${boss.world.power}｜弱點：${boss.weakness.map(attackTypeLabel).join('、')}`;
+  openModal(`
+    <div class="job-preview-modal rarity-border-eventEpic">
+      <div class="preview-hero-card">
+        <div class="preview-avatar">${monsterAvatarHtml(boss)}</div>
+        <div>
+          <h2 class="rarity-eventEpic">${boss.icon} ${boss.name}</h2>
+          <p>種族：${boss.race}｜定位：區域首領</p>
+          <p class="muted">${boss.trait}</p>
+          <p class="muted">${combat}</p>
+        </div>
+      </div>
+      ${boss.reference ? `<img class="preview-ref-large" src="${boss.reference}" alt="${boss.name}完整參考圖" loading="eager"/>` : ''}
+      <div class="unit-actions"><button data-close>關閉預覽</button></div>
+    </div>`, { hideClosePreview: true });
+}
+
 function renderGacha() {
   const box = document.getElementById('gachaContent');
   if (!box) return;
@@ -4327,7 +4744,7 @@ function renderGacha() {
       <div>
         <span class="gacha-kicker">STAR REALM SUMMON ARCHIVE</span>
         <h2>✦ 星界召喚台</h2>
-        <p class="muted">召喚台會先展開星空召喚陣與星塵卡包；卡包集結完成後會化為漂浮的星靈卡片，點擊卡片才會打開揭示結果。卡池包含基礎、資深、稀有、菁英與里程碑支援家園 NPC，以及低機率特殊角色；傳說、史詩、神話與活動神話保留給未來戰鬥預覽或活動角色。主角未來戰鬥分支與草稿最終職業暫不進入抽取，後續依主角轉職階段或家園進度規劃對應開放。單次召喚消耗 ${SUMMON_SINGLE_COST} 金幣與 ${SUMMON_SINGLE_STAMINA} 體力；十連召喚金幣 9 折為 ${SUMMON_TEN_COST}，體力 ${SUMMON_TEN_STAMINA}。重複職業會依稀有度轉成卡片碎片，高稀有度額外給結晶。</p>
+        <p class="muted">召喚台會先展開星空召喚陣與星塵卡包；卡包集結完成後會化為漂浮的星靈卡片，點擊卡片才會打開揭示結果。卡池包含基礎、資深、稀有、菁英與里程碑支援家園 NPC，以及低機率特殊角色；傳說、史詩、神話與活動神話保留給未來戰鬥預覽或活動角色。主角轉職分支不進入抽取，後續依主角轉職階段或家園進度規劃對應開放。單次召喚消耗 ${SUMMON_SINGLE_COST} 金幣與 ${SUMMON_SINGLE_STAMINA} 體力；十連召喚金幣 9 折為 ${SUMMON_TEN_COST}，體力 ${SUMMON_TEN_STAMINA}。重複職業會依稀有度轉成卡片碎片，高稀有度額外給結晶。</p>
       </div>
       <div class="gacha-status"><span>同伴 ${state.roster.length}/${rosterCap()}</span><span>金幣 ${Math.floor(state.resources.coin)}</span><span>體力 ${state.stamina}</span></div>
       <div class="summon-button-row">
@@ -4579,6 +4996,15 @@ function renderBattle() {
     const lockText = zoneUnlocked(zone) ? '' : `｜${zoneLockReasonText(zone)}`;
     zoneInfo.textContent = `${zone.biome}${lockText}｜${zone.desc}｜據點：${zone.nodes.slice(0, 6).join('、')} 等`;
   }
+  const worldStage = document.getElementById('worldStage');
+  if (worldStage) worldStage.dataset.zone = zone.id;
+  const worldTerrain = document.getElementById('worldTerrain');
+  if (worldTerrain) {
+    worldTerrain.style.backgroundImage = `url("${zone.map}")`;
+    worldTerrain.style.backgroundPosition = 'center';
+    worldTerrain.style.backgroundSize = 'cover';
+    worldTerrain.style.backgroundRepeat = 'no-repeat';
+  }
   const record = document.getElementById('worldRecord');
   if (record) {
     const clearedCount = Object.keys(state.stats.clearedZones || {}).length;
@@ -4650,6 +5076,7 @@ function renderUnits() {
     const dead = hp <= 0;
     const skill = unit.skill?.name ? `<span class="skill-bubble">${unit.skill.name}</span>` : '';
     const shield = unit.shieldTurns > 0 ? '<span class="skill-bubble shield">聖盾</span>' : '';
+    const spText = !isEnemy && typeof unit.sp === 'number' ? `<span class="skill-bubble sp">SP ${Math.round(unit.sp)}/${unit.maxSp || 100}</span>` : '';
     const damage = unit.lastDamage
       ? `<span class="damage-number ${unit.lastCrit ? 'crit' : ''} ${unit.lastWeak ? 'weak' : ''}">${unit.lastDamage}${unit.lastWeak ? ' 克制' : ''}</span>`
       : (unit.lastMiss ? '<span class="damage-number miss">閃避</span>' : '');
@@ -4662,7 +5089,7 @@ function renderUnits() {
     const attackLine = attackText
       ? `<div class="unit-attack">屬性：${attackText}${counterReady ? '｜<strong>克制</strong>' : ''}</div>`
       : '';
-    const portrait = isEnemy ? monsterAvatarHtml(unit) : avatarHtml(unit.job || 'knight', unit.rarity || 'common');
+    const portrait = !isEnemy ? avatarHtml(unit.job || 'knight', unit.rarity || 'common') : mode === 'world' ? enemySpriteHtml(unit) : monsterAvatarHtml(unit);
     const targeted = mode === 'world' && isEnemy && unit.eid === state.world.targetEid;
     const rankY = unit.position === 'front' ? 10 : unit.position === 'back' ? -10 : (index % 3 - 1) * 6;
     const approachClass = mode === 'world' && state.world.mode === 'combat' && state.world.approaching && !dead ? ' approaching' : '';
@@ -4671,25 +5098,80 @@ function renderUnits() {
     const weakClass = !dead && unit.lastDamage && unit.lastWeak ? ' recent-weak' : '';
     const missClass = !dead && unit.lastMiss ? ' recent-miss' : '';
     const attackClass = !dead && unit.lastAttack ? ' recent-attack' : '';
-    const spriteSheetJob = mode === 'world' && !isEnemy && (unit.job === 'knight' || unit.job === 'rogue') ? unit.job : '';
+    const summonerStageSprite = mode === 'world' && !isEnemy && unit.job === 'summoner' && (unit.advanceStage === 2 || unit.advanceStage === 3) ? `summoner-stage${unit.advanceStage}` : '';
+const knightStageSprite = mode === 'world' && !isEnemy && unit.job === 'knight' ? (unit.advanceStage === 1 ? 'knight-stage1' : unit.advanceStage === 4 ? 'knight-stage4' : '') : '';
+const beastriderStageSprite = mode === 'world' && !isEnemy && unit.job === 'beastrider' && unit.advanceStage === 3 ? 'beastrider-stage3' : '';
+const branchStageSprite = knightStageSprite || beastriderStageSprite;
+    const spriteSheetJob = summonerStageSprite || branchStageSprite || (mode === 'world' && !isEnemy && (unit.job === 'traveler' || unit.job === 'knight' || unit.job === 'rogue' || unit.job === 'satsuki' || unit.job === 'voidruler' || unit.job === 'lunadrakepriest' || unit.job === 'midnightnecromancer' || unit.job === 'batranger' || unit.job === 'tideclockalchemist' || unit.job === 'doomgiver' || unit.job === 'silveredge' || unit.job === 'frostthundersaint' || unit.job === 'waltzgunner' || unit.job === 'malek' || unit.job === 'earthwalker' || unit.job === 'crimsonembercannon' || unit.job === 'abyssqueen' || unit.job === 'farmer' || unit.job === 'miner' || unit.job === 'lumberjack' || unit.job === 'mimiprincess' || unit.job === 'eclipseempress' || unit.job === 'seniorblacksmith' || unit.job === 'legendblacksmith' || unit.job === 'herbalist' || unit.job === 'elitefarmer' || unit.job === 'seniorfarmer' || unit.job === 'masterfarmer' || unit.job === 'eliteminer' || unit.job === 'seniorminer' || unit.job === 'masterminer' || unit.job === 'elitelumber' || unit.job === 'gateguard' || unit.job === 'foresthunter' || unit.job === 'magicapprentice' || unit.job === 'beastrider' || unit.job === 'smith' || unit.job === 'blacksmith' || unit.job === 'advblacksmith' || unit.job === 'advherbalist' || unit.job === 'seniorherbalist' || unit.job === 'seniorlumber' || unit.job === 'masterlumber' || unit.job === 'masterherbalist') ? unit.job : '');
+    const travelerSheet = spriteSheetJob === 'traveler' ? '<span class="ro-traveler-sheet" aria-hidden="true"></span>' : '';
     const knightSheet = spriteSheetJob === 'knight' ? '<span class="ro-knight-sheet" aria-hidden="true"></span>' : '';
     const rogueSheet = spriteSheetJob === 'rogue' ? '<span class="ro-rogue-sheet" aria-hidden="true"></span>' : '';
-    const spriteSheetClass = spriteSheetJob === 'knight' ? 'knight-sheet-on' : spriteSheetJob === 'rogue' ? 'rogue-sheet-on' : '';
+    const satsukiSheet = spriteSheetJob === 'satsuki' ? '<span class="ro-satsuki-sheet" aria-hidden="true"></span>' : '';
+    const voidrulerSheet = spriteSheetJob === 'voidruler' ? '<span class="ro-voidruler-sheet" aria-hidden="true"></span>' : '';
+    const lunadrakepriestSheet = spriteSheetJob === 'lunadrakepriest' ? '<span class="ro-lunadrakepriest-sheet" aria-hidden="true"></span>' : '';
+    const midnightnecromancerSheet = spriteSheetJob === 'midnightnecromancer' ? '<span class="ro-midnightnecromancer-sheet" aria-hidden="true"></span>' : '';
+    const batrangerSheet = spriteSheetJob === 'batranger' ? '<span class="ro-batranger-sheet" aria-hidden="true"></span>' : '';
+    const tideclockalchemistSheet = spriteSheetJob === 'tideclockalchemist' ? '<span class="ro-tideclockalchemist-sheet" aria-hidden="true"></span>' : '';
+    const doomgiverSheet = spriteSheetJob === 'doomgiver' ? '<span class="ro-doomgiver-sheet" aria-hidden="true"></span>' : '';
+    const silveredgeSheet = spriteSheetJob === 'silveredge' ? '<span class="ro-silveredge-sheet" aria-hidden="true"></span>' : '';
+    const frostthundersaintSheet = spriteSheetJob === 'frostthundersaint' ? '<span class="ro-frostthundersaint-sheet" aria-hidden="true"></span>' : '';
+    const waltzgunnerSheet = spriteSheetJob === 'waltzgunner' ? '<span class="ro-waltzgunner-sheet" aria-hidden="true"></span>' : '';
+    const malekSheet = spriteSheetJob === 'malek' ? '<span class="ro-malek-sheet" aria-hidden="true"></span>' : '';
+    const earthwalkerSheet = spriteSheetJob === 'earthwalker' ? '<span class="ro-earthwalker-sheet" aria-hidden="true"></span>' : '';
+    const crimsonembercannonSheet = spriteSheetJob === 'crimsonembercannon' ? '<span class="ro-crimsonembercannon-sheet" aria-hidden="true"></span>' : '';
+    const abyssqueenSheet = spriteSheetJob === 'abyssqueen' ? '<span class="ro-abyssqueen-sheet" aria-hidden="true"></span>' : '';
+    const farmerSheet = spriteSheetJob === 'farmer' ? '<span class="ro-farmer-sheet" aria-hidden="true"></span>' : '';
+    const minerSheet = spriteSheetJob === 'miner' ? '<span class="ro-miner-sheet" aria-hidden="true"></span>' : '';
+    const lumberjackSheet = spriteSheetJob === 'lumberjack' ? '<span class="ro-lumberjack-sheet" aria-hidden="true"></span>' : '';
+    const mimiprincessSheet = spriteSheetJob === 'mimiprincess' ? '<span class="ro-mimiprincess-sheet" aria-hidden="true"></span>' : '';
+    const eclipseempressSheet = spriteSheetJob === 'eclipseempress' ? '<span class="ro-eclipseempress-sheet" aria-hidden="true"></span>' : '';
+    const seniorblacksmithSheet = spriteSheetJob === 'seniorblacksmith' ? '<span class="ro-seniorblacksmith-sheet" aria-hidden="true"></span>' : '';
+    const legendblacksmithSheet = spriteSheetJob === 'legendblacksmith' ? '<span class="ro-legendblacksmith-sheet" aria-hidden="true"></span>' : '';
+    const herbalistSheet = spriteSheetJob === 'herbalist' ? '<span class="ro-herbalist-sheet" aria-hidden="true"></span>' : '';
+    const elitefarmerSheet = spriteSheetJob === 'elitefarmer' ? '<span class="ro-elitefarmer-sheet" aria-hidden="true"></span>' : '';
+    const seniorfarmerSheet = spriteSheetJob === 'seniorfarmer' ? '<span class="ro-seniorfarmer-sheet" aria-hidden="true"></span>' : '';
+    const masterfarmerSheet = spriteSheetJob === 'masterfarmer' ? '<span class="ro-masterfarmer-sheet" aria-hidden="true"></span>' : '';
+    const eliteminerSheet = spriteSheetJob === 'eliteminer' ? '<span class="ro-eliteminer-sheet" aria-hidden="true"></span>' : '';
+    const seniorminerSheet = spriteSheetJob === 'seniorminer' ? '<span class="ro-seniorminer-sheet" aria-hidden="true"></span>' : '';
+    const masterminerSheet = spriteSheetJob === 'masterminer' ? '<span class="ro-masterminer-sheet" aria-hidden="true"></span>' : '';
+    const elitelumberSheet = spriteSheetJob === 'elitelumber' ? '<span class="ro-elitelumber-sheet" aria-hidden="true"></span>' : '';
+    const gateguardSheet = spriteSheetJob === 'gateguard' ? '<span class="ro-gateguard-sheet" aria-hidden="true"></span>' : '';
+    const foresthunterSheet = spriteSheetJob === 'foresthunter' ? '<span class="ro-foresthunter-sheet" aria-hidden="true"></span>' : '';
+    const magicapprenticeSheet = spriteSheetJob === 'magicapprentice' ? '<span class="ro-magicapprentice-sheet" aria-hidden="true"></span>' : '';
+    const beastriderSheet = spriteSheetJob === 'beastrider' ? '<span class="ro-beastrider-sheet" aria-hidden="true"></span>' : '';
+    const smithSheet = spriteSheetJob === 'smith' ? '<span class="ro-smith-sheet" aria-hidden="true"></span>' : '';
+    const blacksmithSheet = spriteSheetJob === 'blacksmith' ? '<span class="ro-blacksmith-sheet" aria-hidden="true"></span>' : '';
+    const advblacksmithSheet = spriteSheetJob === 'advblacksmith' ? '<span class="ro-advblacksmith-sheet" aria-hidden="true"></span>' : '';
+    const advherbalistSheet = spriteSheetJob === 'advherbalist' ? '<span class="ro-advherbalist-sheet" aria-hidden="true"></span>' : '';
+    const seniorherbalistSheet = spriteSheetJob === 'seniorherbalist' ? '<span class="ro-seniorherbalist-sheet" aria-hidden="true"></span>' : '';
+    const seniorlumberSheet = spriteSheetJob === 'seniorlumber' ? '<span class="ro-seniorlumber-sheet" aria-hidden="true"></span>' : '';
+    const masterlumberSheet = spriteSheetJob === 'masterlumber' ? '<span class="ro-masterlumber-sheet" aria-hidden="true"></span>' : '';
+    const masterherbalistSheet = spriteSheetJob === 'masterherbalist' ? '<span class="ro-masterherbalist-sheet" aria-hidden="true"></span>' : '';
+    const summonerStageSheet = summonerStageSprite ? `<span class="ro-${summonerStageSprite}-sheet" aria-hidden="true"></span>` : '';
+    const branchStageSheet = branchStageSprite ? `<span class="ro-${branchStageSprite}-sheet" aria-hidden="true"></span>` : '';
+    const spriteSheetBaseClass = spriteSheetJob === 'traveler' ? 'traveler-sheet-on' : spriteSheetJob === 'knight' ? 'knight-sheet-on' : spriteSheetJob === 'rogue' ? 'rogue-sheet-on' : spriteSheetJob === 'satsuki' ? 'satsuki-sheet-on' : spriteSheetJob === 'voidruler' ? 'voidruler-sheet-on' : spriteSheetJob === 'lunadrakepriest' ? 'lunadrakepriest-sheet-on' : spriteSheetJob === 'midnightnecromancer' ? 'midnightnecromancer-sheet-on' : spriteSheetJob === 'batranger' ? 'batranger-sheet-on' : spriteSheetJob === 'tideclockalchemist' ? 'tideclockalchemist-sheet-on' : spriteSheetJob === 'doomgiver' ? 'doomgiver-sheet-on' : spriteSheetJob === 'silveredge' ? 'silveredge-sheet-on' : spriteSheetJob === 'frostthundersaint' ? 'frostthundersaint-sheet-on' : spriteSheetJob === 'waltzgunner' ? 'waltzgunner-sheet-on' : spriteSheetJob === 'malek' ? 'malek-sheet-on' : spriteSheetJob === 'earthwalker' ? 'earthwalker-sheet-on' : spriteSheetJob === 'crimsonembercannon' ? 'crimsonembercannon-sheet-on' : spriteSheetJob === 'abyssqueen' ? 'abyssqueen-sheet-on' : spriteSheetJob === 'farmer' ? 'farmer-sheet-on' : spriteSheetJob === 'miner' ? 'miner-sheet-on' : spriteSheetJob === 'lumberjack' ? 'lumberjack-sheet-on' : spriteSheetJob === 'mimiprincess' ? 'mimiprincess-sheet-on' : spriteSheetJob === 'eclipseempress' ? 'eclipseempress-sheet-on' : spriteSheetJob === 'seniorblacksmith' ? 'seniorblacksmith-sheet-on' : spriteSheetJob === 'legendblacksmith' ? 'legendblacksmith-sheet-on' : spriteSheetJob === 'herbalist' ? 'herbalist-sheet-on' : spriteSheetJob === 'elitefarmer' ? 'elitefarmer-sheet-on' : spriteSheetJob === 'seniorfarmer' ? 'seniorfarmer-sheet-on' : spriteSheetJob === 'masterfarmer' ? 'masterfarmer-sheet-on' : spriteSheetJob === 'eliteminer' ? 'eliteminer-sheet-on' : spriteSheetJob === 'seniorminer' ? 'seniorminer-sheet-on' : spriteSheetJob === 'masterminer' ? 'masterminer-sheet-on' : spriteSheetJob === 'elitelumber' ? 'elitelumber-sheet-on' : spriteSheetJob === 'gateguard' ? 'gateguard-sheet-on' : spriteSheetJob === 'foresthunter' ? 'foresthunter-sheet-on' : spriteSheetJob === 'magicapprentice' ? 'magicapprentice-sheet-on' : spriteSheetJob === 'beastrider' ? 'beastrider-sheet-on' : spriteSheetJob === 'smith' ? 'smith-sheet-on' : spriteSheetJob === 'blacksmith' ? 'blacksmith-sheet-on' : spriteSheetJob === 'advblacksmith' ? 'advblacksmith-sheet-on' : spriteSheetJob === 'advherbalist' ? 'advherbalist-sheet-on' : spriteSheetJob === 'seniorherbalist' ? 'seniorherbalist-sheet-on' : spriteSheetJob === 'seniorlumber' ? 'seniorlumber-sheet-on' : spriteSheetJob === 'masterlumber' ? 'masterlumber-sheet-on' : spriteSheetJob === 'masterherbalist' ? 'masterherbalist-sheet-on' : summonerStageSprite ? `${summonerStageSprite}-sheet-on` : branchStageSprite ? `${branchStageSprite}-sheet-on` : '';
+    const spriteSheetClass = spriteSheetBaseClass ? `${spriteSheetBaseClass}${SHEET_NATIVE_LEFT.has(spriteSheetJob) ? ' sheet-native-left' : ''}` : '';
     const visual = mode === 'world' ? ensureUnitVisual(unit, isEnemy ? 'enemy' : 'def', index, total || (isEnemy ? enemies.length : lineDefenders.length)) : null;
+    const castBar = visual?.state === 'cast' ? '<span class="cast-bar"><i></i></span>' : '';
     const visualKey = mode === 'world' ? unitVisualKey(unit, isEnemy) : '';
     const spriteClass = mode === 'world' ? ' sprite-unit' : '';
     const rankZ = unit.position === 'front' ? 5 : unit.position === 'back' ? 2 : 4;
     const visualAttrs = mode === 'world' ? `data-unit-key="${visualKey}" data-sprite-state="${visual?.state || 'idle'}" data-frame="${visual?.frame || 0}" data-job="${unit.job || ''}" data-race="${unit.race || ''}"` : '';
     const unitLeft = visual ? `${visual.x}%` : '50%';
     const unitTop = visual ? `${visual.y}%` : '50%';
-    const targetAttr = mode === 'world' && isEnemy ? `data-action="world-target" data-eid="${unit.eid}"` : '';
+    const targetAttr = '';
     return `<div class="battle-unit${spriteClass} ${dead ? 'dead' : ''} ${isEnemy ? 'enemy-unit' : 'defender-unit'} ${unit.elite ? 'elite-unit' : ''} ${targeted ? 'targeted' : ''}${spriteSheetClass ? ` ${spriteSheetClass}` : ''}${approachClass}${hitClass}${critClass}${weakClass}${missClass}${attackClass}" style="left:${unitLeft};top:${unitTop};z-index:${rankZ};--rank-y:${rankY}px" ${targetAttr} ${visualAttrs}>
-      <span class="unit-portrait">${portrait}<span class="ro-pixel-sprite" aria-hidden="true"><i class="px-leg px-leg-a"></i><i class="px-leg px-leg-b"></i><i class="px-torso"></i><i class="px-arm px-arm-a"></i><i class="px-arm px-arm-b"></i><i class="px-head"></i><i class="px-cloak"></i><i class="px-shield"></i><i class="px-weapon"></i></span>${knightSheet}${rogueSheet}${feedback}<span class="ro-weapon-slash" aria-hidden="true"></span><span class="ro-particles" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ro-foot-dust" aria-hidden="true"><i></i><i></i></span></span>
-      <div class="unit-info">${skill}${shield}<div class="unit-name">${unit.boss ? '👑 ' : ''}${unit.name}${unit.level ? ` Lv.${unit.level}` : ''}${unit.race ? ` · ${unit.race}` : ''}</div>${weaknessText ? `<div class="unit-weak">弱點：${weaknessText}</div>` : ''}${unit.trait ? `<div class="unit-trait">${unit.trait}</div>` : ''}${attackLine}<div class="mini-bar"><i style="width:${pct}%"></i></div></div>
+      <span class="unit-portrait">${portrait}<span class="ro-pixel-sprite${isEnemy ? ' enemy-pixel-hidden' : ''}" aria-hidden="true"><i class="px-leg px-leg-a"></i><i class="px-leg px-leg-b"></i><i class="px-torso"></i><i class="px-arm px-arm-a"></i><i class="px-arm px-arm-b"></i><i class="px-head"></i><i class="px-cloak"></i><i class="px-shield"></i><i class="px-weapon"></i></span>${travelerSheet}${knightSheet}${rogueSheet}${satsukiSheet}${voidrulerSheet}${lunadrakepriestSheet}${midnightnecromancerSheet}${batrangerSheet}${tideclockalchemistSheet}${doomgiverSheet}${silveredgeSheet}${frostthundersaintSheet}${waltzgunnerSheet}${malekSheet}${earthwalkerSheet}${crimsonembercannonSheet}${abyssqueenSheet}${farmerSheet}${minerSheet}${lumberjackSheet}${mimiprincessSheet}${eclipseempressSheet}${seniorblacksmithSheet}${legendblacksmithSheet}${herbalistSheet}${elitefarmerSheet}${seniorfarmerSheet}${masterfarmerSheet}${eliteminerSheet}${seniorminerSheet}${masterminerSheet}${elitelumberSheet}${gateguardSheet}${foresthunterSheet}${magicapprenticeSheet}${beastriderSheet}${smithSheet}${blacksmithSheet}${advblacksmithSheet}${advherbalistSheet}${seniorherbalistSheet}${seniorlumberSheet}${masterlumberSheet}${masterherbalistSheet}${summonerStageSheet}${branchStageSheet}${feedback}${castBar}<span class="ro-weapon-slash" aria-hidden="true"></span><span class="ro-particles" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ro-foot-dust" aria-hidden="true"><i></i><i></i></span></span><span class="blob-shadow" aria-hidden="true"></span>
+      <div class="unit-info">${skill}${shield}${spText}<div class="unit-name">${unit.boss ? '👑 ' : ''}${unit.name}${unit.level ? ` Lv.${unit.level}` : ''}${unit.race ? ` · ${unit.race}` : ''}</div>${weaknessText ? `<div class="unit-weak">弱點：${weaknessText}</div>` : ''}${unit.trait ? `<div class="unit-trait">${unit.trait}</div>` : ''}${attackLine}<div class="mini-bar"><i style="width:${pct}%"></i></div></div>
     </div>`;
   };
 
+  const w = state.world;
+  const lootMarkup = mode === 'world' && w.lootDrops?.length
+    ? `<div class="loot-drops">${w.lootDrops.map(drop => `<span class="loot-drop" style="left:${drop.x}%;top:${drop.y}%"><i>${drop.icon}</i><em>${drop.label}</em></span>`).join('')}</div>`
+    : '';
   box.innerHTML = `
+    ${lootMarkup}
     <div class="unit-group"><h4>${defenderLabel}</h4><div class="unit-row">${lineDefenders.map((d, i) => unitHtml(d, false, i, lineDefenders.length)).join('') || '<span class="muted">無</span>'}</div></div>
     <div class="unit-group"><h4>${enemyLabel}</h4><div class="unit-row">${enemies.map((e, i) => unitHtml(e, true, i, enemies.length)).join('') || `<span class="muted">${emptyEnemy}</span>`}</div></div>`;
 }
@@ -4748,7 +5230,7 @@ function renderWorldMap() {
     <div class="stat-line muted">野外遭遇：${fieldMonsterText}</div>
     <div class="stat-line muted">野外弱點：${fieldWeaknessText}</div>
     <div class="stat-line muted">預估 EXP：一般戰 +${fieldExp}｜首領戰 +${bossExp}；額外掉落依既有規則整理為裝備、鑲嵌卡、首領結晶與礦石。</div>
-    <div class="stat-line muted">${zone.boss.tier === 'apocalypse' ? '滅世級首領' : '區域首領'}：${zone.boss.icon} ${zone.boss.name} Lv.${zone.bossLevel}｜弱點：${bossWeaknessText}${counterText}${zone.boss.trait ? `｜特性：${zone.boss.trait}` : ''}｜建議同時編制家園防守角色。</div>
+    <div class="stat-line muted">${zone.boss.tier === 'apocalypse' ? '滅世級首領' : '區域首領'}：${zone.boss.icon} ${zone.boss.name} Lv.${zone.bossLevel}｜弱點：${bossWeaknessText}${counterText}${zone.boss.trait ? `｜特性：${zone.boss.trait}` : ''}｜建議同時編制家園防守角色。${zone.boss.reference && zone.boss.profile ? ` <button type="button" class="boss-ref-button" data-action="preview-zone-boss" data-id="${zone.boss.profile}">完整美術圖</button>` : ''}</div>
     ${zone.elite ? `<div class="stat-line muted">菁英小王：${zone.elite.icon} ${zone.elite.name} Lv.${zone.bossLevel - 1}｜弱點：${eliteWeaknessText}${zone.elite.trait ? `｜特性：${zone.elite.trait}` : ''}</div>` : ''}
     <div class="chips">${zone.nodes.map(node => `<span class="chip">${node}</span>`).join('')}</div>
     <div class="zone-progress">
@@ -4760,23 +5242,20 @@ function renderWorldMap() {
 
 function ensureMarket() {
   if (state.market.day === state.day && state.market.listings.length) return;
-  const resKeys = ['food', 'wood', 'stone', 'iron', 'leather', 'dust'];
-  const pick = resKeys[Math.floor(Math.random() * resKeys.length)];
-  const swapTo = resKeys.filter(k => k !== pick)[Math.floor(Math.random() * 4)];
-  const advJob = 'traveler';
   state.market = {
     day: state.day,
     listings: [
-      { id: state.uid++, kind: 'resource', resource: pick, amount: 4 + Math.floor(Math.random() * 4), cost: { coin: 12 + state.day * 2 } },
-      { id: state.uid++, kind: 'equipment', quality: state.day >= 4 ? 'rare' : 'common', cost: { coin: 20 + state.day * 3, scrap: 2 } },
-      { id: state.uid++, kind: 'card', cost: { shard: 2, coin: 14 } },
-      { id: state.uid++, kind: 'exchange', from: pick, to: swapTo, amount: 4, cost: { [pick]: 4 } },
-      { id: state.uid++, kind: 'adv', job: advJob, cost: { essence: 1, coin: 18 } }
+      { id: state.uid++, kind: 'potion', potion: 'hp', amount: 1, cost: { coin: 10 + state.day * 2 } },
+      { id: state.uid++, kind: 'potion', potion: 'sp', amount: 1, cost: { coin: 12 + state.day * 2 } }
     ]
   };
 }
 
 function listingText(listing) {
+  if (listing.kind === 'potion') {
+    const potion = POTION_DEFS[listing.potion];
+    return `${potion.icon} ${potion.name} ×${listing.amount}（持有 ${state.potions[listing.potion] || 0}）`;
+  }
   if (listing.kind === 'resource') return resourceText(listing.resource, listing.amount, '×');
   if (listing.kind === 'equipment') return `隨機${EQUIP_QUALITY[listing.quality]?.name || '普通'}裝備`;
   if (listing.kind === 'card') return '隨機鑲嵌卡 ×1';
@@ -4790,7 +5269,9 @@ function buyListing(listingId) {
   const listing = state.market.listings.find(l => l.id === Number(listingId));
   if (!listing || listing.sold) return;
   if (!payCost(listing.cost)) return;
-  if (listing.kind === 'resource') state.resources[listing.resource] = (state.resources[listing.resource] || 0) + listing.amount;
+  if (listing.kind === 'potion') {
+    state.potions[listing.potion] = (state.potions[listing.potion] || 0) + listing.amount;
+  } else if (listing.kind === 'resource') state.resources[listing.resource] = (state.resources[listing.resource] || 0) + listing.amount;
   else if (listing.kind === 'equipment') {
     const eq = makeEquipment(EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)].id);
     eq.quality = listing.quality;
@@ -4800,7 +5281,7 @@ function buyListing(listingId) {
     state.socketCards.push({ ...t, uid: state.uid++, level: 1, boundEquip: null });
   } else if (listing.kind === 'exchange') state.resources[listing.to] = (state.resources[listing.to] || 0) + listing.amount;
   else if (listing.kind === 'adv') state.advancement[listing.job] = (state.advancement[listing.job] || 0) + 1;
-  listing.sold = true;
+  if (listing.kind !== 'potion') listing.sold = true;
   addLog(`交易所成交：${listingText(listing)}。`);
   afterChange();
 }
@@ -4831,16 +5312,12 @@ function renderMarket() {
     const cost = resourceEntriesText(listing.cost, { sep: ' / ' });
     return `<div class="item-card">
       <div class="item-top"><strong>${listingText(listing)}</strong><span class="muted">${listing.sold ? '已成交' : cost}</span></div>
-      <div class="item-actions"><button data-action="market-buy" data-id="${listing.id}" ${listing.sold ? 'disabled' : ''}>購買 / 兌換</button></div>
+      <div class="item-actions"><button data-action="market-buy" data-id="${listing.id}" ${listing.sold ? 'disabled' : ''}>購買藥水</button></div>
     </div>`;
   }).join('');
-  const sellableEq = state.equipment.filter(e => !e.boundHero).map(e => `<div class="item-card"><div class="item-top"><strong>${e.name}</strong><span class="muted">未裝備</span></div><div class="item-actions"><button data-action="sell-equipment" data-id="${e.uid}">出售換金幣</button></div></div>`).join('');
-  const sellableCard = state.socketCards.filter(c => !c.boundEquip).map(c => `<div class="item-card"><div class="item-top"><strong>${c.name}</strong><span class="muted">未鑲嵌</span></div><div class="item-actions"><button data-action="sell-card" data-id="${c.uid}">出售換金幣</button></div></div>`).join('');
   return `<h3>世界交易所（本地原型）</h3>
-    <p class="muted">目前為離線模擬市集：可使用金幣、材料、碎片或結晶兌換物品。真正玩家對玩家即時交易需要後端伺服器、帳號、物品唯一 ID 與防重複驗證。</p>
-    <div class="card-row">${listings}</div>
-    <h3>出售背包物品</h3>
-    <div class="card-row">${sellableEq || '<p class="muted">沒有可出售的未裝備裝備。</p>'}${sellableCard || '<p class="muted">沒有可出售的未鑲嵌卡片。</p>'}</div>`;
+    <p class="muted">目前交易所只販賣 HP 與 SP 藥水；自動練功會從持有庫存扣除，不提供免費補給。真正玩家對玩家即時交易需要後端伺服器、帳號、物品唯一 ID 與防重複驗證。</p>
+    <div class="card-row">${listings}</div>`;
 }
 
 function renderHomeRewardPanel() {
@@ -5415,8 +5892,12 @@ document.addEventListener('click', (ev) => {
   if (action === 'claim-world-quest') return claimWorldQuest(id);
   if (action === 'world-start') return startWorldSkirmish(false);
   if (action === 'world-boss') return startWorldSkirmish(false, true);
-  if (action === 'world-target') return beginWorldCombat(btn.dataset.eid);
   if (action === 'world-skill') return castWorldSkill(id);
+  if (action === 'auto-hunt') {
+    autoHuntEnabled = !autoHuntEnabled;
+    addLog(autoHuntEnabled ? '自動練功已開啟，隊伍會自動索敵、尋路追擊、撿寶並喝水續航。' : '自動練功已暫停。');
+    return afterChange();
+  }
   if (action === 'promote-hero') return promoteHero(id);
   if (action === 'choose-branch') return chooseBranch(btn.dataset.hero, btn.dataset.id);
   if (action === 'market-buy') return buyListing(id);
@@ -5453,6 +5934,7 @@ document.addEventListener('click', (ev) => {
   }
   if (action === 'preview-job') return openRecruitJobPreview(id);
   if (action === 'preview-event-boss') return openEventBossPreview(id);
+  if (action === 'preview-zone-boss') return openZoneBossPreview(id);
   if (action === 'admin-login') {
     const account = prompt('管理員帳號（本機除錯測試）', 'admin');
     if (account === null) return;
@@ -5691,8 +6173,12 @@ setInterval(() => {
   } else {
     battleTick();
   }
+  updateAutoHunt();
   if (state.world.mode === 'combat') worldTick();
   if (state.world.mode === 'idle' && state.world.cooldown > 0) state.world.cooldown -= 1;
+  if (autoHuntEnabled && state.world.mode === 'idle' && state.world.cooldown <= 0 && state.phase === 'day' && state.stamina >= 15 && worldDefenders().length) {
+    startWorldSkirmish(false);
+  }
   afterChange();
 }, 1000);
 

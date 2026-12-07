@@ -115,7 +115,47 @@ button.danger { background: rgba(255, 107, 107, 0.16); }
 .loot-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .loot-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06); font-size: 12px; }
 .loot-hint { font-size: 12px; line-height: 1.6; }
-.world-stage { position: relative; min-height: 72vh; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.world-stage {
+  --sky-top: rgba(24, 48, 38, 0.74);
+  --sky-bottom: rgba(38, 72, 48, 0.56);
+  --ground: rgba(44, 72, 42, 0.94);
+  --ground-line: rgba(255, 255, 255, 0.05);
+  --tint: rgba(125, 227, 150, 0.18);
+  position: relative; min-height: 72vh; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
+}
+.world-terrain {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit;
+  background-position: center; background-size: cover; background-repeat: no-repeat;
+}
+.world-terrain::before {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 24% 22%, var(--tint), transparent 26%),
+    linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 46%, var(--ground) 64%, rgba(22, 35, 23, 0.96) 100%);
+}
+.world-terrain::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 48%;
+  background:
+    repeating-linear-gradient(90deg, var(--ground-line) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(0deg, var(--ground-line) 0 1px, transparent 1px 38px),
+    radial-gradient(ellipse 54% 32% at 50% 78%, var(--tint), transparent 66%),
+    linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.30));
+  mask-image: linear-gradient(180deg, transparent, black 42%);
+  -webkit-mask-image: linear-gradient(180deg, transparent, black 42%);
+}
+#worldStage[data-zone="golden-plains"] { --sky-top: rgba(74, 68, 32, 0.72); --sky-bottom: rgba(104, 96, 44, 0.54); --ground: rgba(92, 78, 42, 0.94); --tint: rgba(255, 214, 112, 0.20); }
+#worldStage[data-zone="frost-peak"] { --sky-top: rgba(38, 58, 82, 0.78); --sky-bottom: rgba(54, 78, 96, 0.56); --ground: rgba(52, 72, 84, 0.94); --tint: rgba(170, 220, 255, 0.20); }
+#worldStage[data-zone="mist-marsh"] { --sky-top: rgba(34, 52, 44, 0.76); --sky-bottom: rgba(58, 54, 76, 0.56); --ground: rgba(48, 62, 48, 0.95); --tint: rgba(126, 214, 154, 0.16); }
+#worldStage[data-zone="emerald-woods"] { --sky-top: rgba(18, 52, 34, 0.78); --sky-bottom: rgba(26, 68, 42, 0.58); --ground: rgba(28, 58, 34, 0.95); --tint: rgba(110, 230, 154, 0.16); }
+#worldStage[data-zone="ancient-ruins"] { --sky-top: rgba(52, 44, 34, 0.76); --sky-bottom: rgba(74, 62, 48, 0.56); --ground: rgba(64, 56, 44, 0.95); --tint: rgba(214, 184, 126, 0.18); }
+#worldStage[data-zone="crystal-cavern"] { --sky-top: rgba(34, 34, 68, 0.78); --sky-bottom: rgba(54, 44, 92, 0.58); --ground: rgba(42, 38, 70, 0.95); --tint: rgba(176, 150, 255, 0.20); }
+#worldStage[data-zone="floating-isles"] { --sky-top: rgba(28, 64, 84, 0.76); --sky-bottom: rgba(44, 92, 108, 0.56); --ground: rgba(38, 72, 70, 0.94); --tint: rgba(160, 238, 255, 0.18); }
+#worldStage[data-zone="cloud-highland"] { --sky-top: rgba(58, 50, 82, 0.74); --sky-bottom: rgba(86, 72, 104, 0.54); --ground: rgba(72, 64, 84, 0.94); --tint: rgba(255, 220, 148, 0.18); }
+#worldStage[data-zone="sand-expanse"] { --sky-top: rgba(84, 58, 32, 0.74); --sky-bottom: rgba(116, 82, 44, 0.54); --ground: rgba(100, 72, 40, 0.95); --tint: rgba(255, 206, 128, 0.18); }
+#worldStage[data-zone="red-canyon"] { --sky-top: rgba(72, 34, 30, 0.78); --sky-bottom: rgba(100, 48, 36, 0.56); --ground: rgba(84, 44, 34, 0.95); --tint: rgba(255, 128, 96, 0.18); }
+#worldStage[data-zone="meteor-wastes"] { --sky-top: rgba(38, 34, 44, 0.80); --sky-bottom: rgba(54, 48, 58, 0.58); --ground: rgba(44, 40, 48, 0.96); --tint: rgba(180, 160, 255, 0.16); }
+#worldStage[data-zone="eclipse-sanctum"] { --sky-top: rgba(42, 26, 54, 0.82); --sky-bottom: rgba(68, 38, 72, 0.58); --ground: rgba(52, 32, 58, 0.96); --tint: rgba(255, 214, 126, 0.18); }
+#worldStage[data-zone="abyss-horizon"] { --sky-top: rgba(18, 32, 58, 0.82); --sky-bottom: rgba(34, 42, 82, 0.60); --ground: rgba(28, 34, 60, 0.96); --tint: rgba(126, 170, 255, 0.18); }
 .gacha-page { padding: 14px 18px; min-height: calc(100vh - 120px); }
 .gacha-panel { min-height: 0; }
 .gacha-hero { display: grid; gap: 12px; place-items: center; text-align: center; margin-bottom: 18px; padding: 22px 18px; border: 1px solid rgba(255, 209, 102, 0.32); border-radius: 24px; overflow: hidden; position: relative; background: radial-gradient(circle at 18% 0%, rgba(255, 212, 84, 0.16), transparent 34%), radial-gradient(circle at 84% 18%, rgba(125, 227, 255, 0.14), transparent 36%), linear-gradient(135deg, rgba(255, 209, 102, 0.10), rgba(92, 230, 255, 0.08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 44px rgba(0, 0, 0, 0.28); }
@@ -470,7 +510,7 @@ a:focus-visible {
 .world-hud { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; position: relative; z-index: 2; }
 .world-hud h2 { margin: 0; }
 .world-stage .log { position: relative; z-index: 3; }
-.field-decor { position: absolute; top: 64px; bottom: 190px; left: 0; right: 0; z-index: 2; pointer-events: none; }
+.field-decor { position: absolute; top: 64px; bottom: 190px; left: 0; right: 0; z-index: 1; pointer-events: none; }
 .field-decor span { position: absolute; opacity: 0.45; font-size: 28px; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.35)); }
 .tree-a { left: 7%; top: 16%; }
 .tree-b { right: 9%; top: 22%; }
@@ -480,7 +520,7 @@ a:focus-visible {
 .bush-b { right: 42%; bottom: 24%; }
 .units.big-world {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   flex: 1;
   min-height: 58vh;
   display: flex;
@@ -489,11 +529,7 @@ a:focus-visible {
   justify-content: space-between;
   gap: 5vw;
   padding: 16% 7% 9%;
-  background:
-    radial-gradient(circle at 22% 30%, rgba(255,255,255,0.10), transparent 18%),
-    radial-gradient(circle at 78% 68%, rgba(255,255,255,0.08), transparent 20%),
-    linear-gradient(115deg, transparent 33%, rgba(174,132,78,0.20) 42%, rgba(174,132,78,0.30) 58%, transparent 67%),
-    linear-gradient(180deg, rgba(88,139,82,0.48), rgba(42,82,56,0.62));
+  background: transparent;
 }
 .big-world { min-height: 290px; }
 .big-world.roam { /* 編隊站位交由 world visual 座標系統處理。 */ }
@@ -529,6 +565,29 @@ a:focus-visible {
 .big-world .ro-pixel-sprite { display: block; position: absolute; inset: 9px; z-index: 0; pointer-events: none; }
 .big-world .unit-portrait > .avatar,
 .big-world .unit-portrait > .monster-badge { opacity: 0.2; filter: saturate(0.72); }
+.big-world .ro-enemy-sheet { display: block; position: absolute; inset: 8px; z-index: 0; background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; pointer-events: none; }
+.big-world .enemy-pixel-hidden { display: none !important; }
+.big-world .enemy-fallback-badge { position: absolute; inset: 12px; z-index: -1; display: grid; place-items: center; font-size: 28px; opacity: 0.18; }
+.big-world .enemy-unit[data-facing="left"] .ro-enemy-sheet[data-art-facing="right"] { transform: scaleX(-1); }
+.big-world .enemy-unit[data-facing="right"] .ro-enemy-sheet[data-art-facing="left"] { transform: scaleX(-1); }
+.big-world .blob-shadow { position: absolute; left: 50%; bottom: -4px; width: 76px; height: 16px; transform: translateX(-50%); background: rgba(0,0,0,0.34); border-radius: 50%; filter: blur(1.5px); z-index: -1; pointer-events: none; }
+.big-world .enemy-unit.targeted { outline-color: #ff4d5e; box-shadow: 0 0 18px rgba(255,77,94,0.45); }
+.big-world [data-sprite-state="hit"] .ro-enemy-sheet { filter: brightness(1.9) saturate(0.7); animation: enemy-hit-flash 0.26s ease both; }
+.big-world .sprite-unit[data-sprite-state="hit"] .unit-portrait { animation: enemy-squash 0.26s ease both; }
+.big-world .unit-group { position: relative; z-index: 1; }
+.loot-drops { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.loot-drop { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; filter: drop-shadow(0 0 8px rgba(125,241,168,0.8)); animation: loot-pulse 0.8s ease-in-out infinite; }
+.loot-drop i { font-style: normal; font-size: 22px; }
+.loot-drop em { font-style: normal; font-size: 10px; color: #fff; text-shadow: 0 1px 3px #000; background: rgba(0,0,0,0.35); border-radius: 999px; padding: 1px 6px; }
+.auto-hunt-button { border: 1px solid rgba(142,197,255,0.45); background: rgba(18,32,52,0.72); color: #8ec5ff; }
+.auto-hunt-button.active { background: rgba(125,241,168,0.16); color: #7bf1a8; border-color: rgba(125,241,168,0.55); }
+.skill-bubble.sp { background: rgba(125,180,255,0.18); color: #8ec5ff; }
+.cast-bar { position: absolute; left: 50%; top: -12px; width: 56px; height: 6px; transform: translateX(-50%); border: 1px solid rgba(142,197,255,0.7); border-radius: 999px; background: rgba(10,20,40,0.55); overflow: hidden; }
+.cast-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg,#58a6ff,#7bf1a8); animation: cast-progress 0.52s linear both; }
+@keyframes enemy-hit-flash { 0% { filter: brightness(2.4); } 100% { filter: brightness(1); } }
+@keyframes enemy-squash { 0% { transform: scale(1.12, 0.84); } 60% { transform: scale(0.95, 1.08); } 100% { transform: scale(1, 1); } }
+@keyframes loot-pulse { 50% { transform: translate(-50%, -62%); } }
+@keyframes cast-progress { from { width: 0; } to { width: 100%; } }
 .big-world .ro-pixel-sprite i { position: absolute; display: block; image-rendering: pixelated; }
 .big-world .px-head { left: 21px; top: 3px; width: 18px; height: 14px; background: #f2c9a5; border: 1px solid rgba(0,0,0,0.22); }
 .big-world .enemy-unit .px-head { background: #8fbf78; }
@@ -602,6 +661,136 @@ a:focus-visible {
 .big-world .rogue-sheet-on[data-sprite-state="cast"][data-frame="1"] .ro-rogue-sheet { background-position: 33.333% 100%; }
 .big-world .rogue-sheet-on[data-sprite-state="cast"][data-frame="2"] .ro-rogue-sheet { background-position: 66.667% 100%; }
 .big-world .rogue-sheet-on[data-sprite-state="cast"][data-frame="3"] .ro-rogue-sheet { background-position: 100% 100%; }
+.ro-satsuki-sheet { display: none; }
+.big-world .satsuki-sheet-on .ro-satsuki-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/satsuki-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .satsuki-sheet-on .avatar, .big-world .satsuki-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-voidruler-sheet { display: none; }
+.big-world .voidruler-sheet-on .ro-voidruler-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/voidruler-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .voidruler-sheet-on .avatar, .big-world .voidruler-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-traveler-sheet { display: none; }
+.big-world .traveler-sheet-on .ro-traveler-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/traveler-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .traveler-sheet-on .avatar, .big-world .traveler-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-lunadrakepriest-sheet { display: none; }
+.big-world .lunadrakepriest-sheet-on .ro-lunadrakepriest-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/lunadrakepriest-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .lunadrakepriest-sheet-on .avatar, .big-world .lunadrakepriest-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-midnightnecromancer-sheet { display: none; }
+.big-world .midnightnecromancer-sheet-on .ro-midnightnecromancer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/midnightnecromancer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .midnightnecromancer-sheet-on .avatar, .big-world .midnightnecromancer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-batranger-sheet { display: none; }
+.big-world .batranger-sheet-on .ro-batranger-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/batranger-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .batranger-sheet-on .avatar, .big-world .batranger-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-tideclockalchemist-sheet { display: none; }
+.big-world .tideclockalchemist-sheet-on .ro-tideclockalchemist-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/tideclockalchemist-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .tideclockalchemist-sheet-on .avatar, .big-world .tideclockalchemist-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-doomgiver-sheet { display: none; }
+.big-world .doomgiver-sheet-on .ro-doomgiver-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/doomgiver-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .doomgiver-sheet-on .avatar, .big-world .doomgiver-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-silveredge-sheet { display: none; }
+.big-world .silveredge-sheet-on .ro-silveredge-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/silveredge-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .silveredge-sheet-on .avatar, .big-world .silveredge-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-frostthundersaint-sheet { display: none; }
+.big-world .frostthundersaint-sheet-on .ro-frostthundersaint-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/frostthundersaint-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .frostthundersaint-sheet-on .avatar, .big-world .frostthundersaint-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-waltzgunner-sheet { display: none; }
+.big-world .waltzgunner-sheet-on .ro-waltzgunner-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/waltzgunner-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .waltzgunner-sheet-on .avatar, .big-world .waltzgunner-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-malek-sheet { display: none; }
+.big-world .malek-sheet-on .ro-malek-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/malek-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .malek-sheet-on .avatar, .big-world .malek-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-earthwalker-sheet { display: none; }
+.big-world .earthwalker-sheet-on .ro-earthwalker-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/earthwalker-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .earthwalker-sheet-on .avatar, .big-world .earthwalker-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-crimsonembercannon-sheet { display: none; }
+.big-world .crimsonembercannon-sheet-on .ro-crimsonembercannon-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/crimsonembercannon-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .crimsonembercannon-sheet-on .avatar, .big-world .crimsonembercannon-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-abyssqueen-sheet { display: none; }
+.big-world .abyssqueen-sheet-on .ro-abyssqueen-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/abyssqueen-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .abyssqueen-sheet-on .avatar, .big-world .abyssqueen-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-farmer-sheet { display: none; }
+.big-world .farmer-sheet-on .ro-farmer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/farmer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .farmer-sheet-on .avatar, .big-world .farmer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-miner-sheet { display: none; }
+.big-world .miner-sheet-on .ro-miner-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/miner-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .miner-sheet-on .avatar, .big-world .miner-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-lumberjack-sheet { display: none; }
+.big-world .lumberjack-sheet-on .ro-lumberjack-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/lumberjack-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .lumberjack-sheet-on .avatar, .big-world .lumberjack-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-mimiprincess-sheet { display: none; }
+.big-world .mimiprincess-sheet-on .ro-mimiprincess-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/mimiprincess-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .mimiprincess-sheet-on .avatar, .big-world .mimiprincess-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-eclipseempress-sheet { display: none; }
+.big-world .eclipseempress-sheet-on .ro-eclipseempress-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/eclipseempress-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .eclipseempress-sheet-on .avatar, .big-world .eclipseempress-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-seniorblacksmith-sheet { display: none; }
+.big-world .seniorblacksmith-sheet-on .ro-seniorblacksmith-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/seniorblacksmith-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .seniorblacksmith-sheet-on .avatar, .big-world .seniorblacksmith-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-legendblacksmith-sheet { display: none; }
+.big-world .legendblacksmith-sheet-on .ro-legendblacksmith-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/legendblacksmith-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .legendblacksmith-sheet-on .avatar, .big-world .legendblacksmith-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-herbalist-sheet { display: none; }
+.big-world .herbalist-sheet-on .ro-herbalist-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/herbalist-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .herbalist-sheet-on .avatar, .big-world .herbalist-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-elitefarmer-sheet { display: none; }
+.big-world .elitefarmer-sheet-on .ro-elitefarmer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/elitefarmer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .elitefarmer-sheet-on .avatar, .big-world .elitefarmer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-seniorfarmer-sheet { display: none; }
+.big-world .seniorfarmer-sheet-on .ro-seniorfarmer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/seniorfarmer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .seniorfarmer-sheet-on .avatar, .big-world .seniorfarmer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-masterfarmer-sheet { display: none; }
+.big-world .masterfarmer-sheet-on .ro-masterfarmer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/masterfarmer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .masterfarmer-sheet-on .avatar, .big-world .masterfarmer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-eliteminer-sheet { display: none; }
+.big-world .eliteminer-sheet-on .ro-eliteminer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/eliteminer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .eliteminer-sheet-on .avatar, .big-world .eliteminer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-seniorminer-sheet { display: none; }
+.big-world .seniorminer-sheet-on .ro-seniorminer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/seniorminer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .seniorminer-sheet-on .avatar, .big-world .seniorminer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-masterminer-sheet { display: none; }
+.big-world .masterminer-sheet-on .ro-masterminer-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/masterminer-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .masterminer-sheet-on .avatar, .big-world .masterminer-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-elitelumber-sheet { display: none; }
+.big-world .elitelumber-sheet-on .ro-elitelumber-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/elitelumber-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .elitelumber-sheet-on .avatar, .big-world .elitelumber-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-gateguard-sheet { display: none; }
+.big-world .gateguard-sheet-on .ro-gateguard-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/gateguard-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .gateguard-sheet-on .avatar, .big-world .gateguard-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-foresthunter-sheet { display: none; }
+.big-world .foresthunter-sheet-on .ro-foresthunter-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/foresthunter-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .foresthunter-sheet-on .avatar, .big-world .foresthunter-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-magicapprentice-sheet { display: none; }
+.big-world .magicapprentice-sheet-on .ro-magicapprentice-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/magicapprentice-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .magicapprentice-sheet-on .avatar, .big-world .magicapprentice-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-beastrider-sheet { display: none; }
+.big-world .beastrider-sheet-on .ro-beastrider-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/beastrider-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .beastrider-sheet-on .avatar, .big-world .beastrider-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-smith-sheet { display: none; }
+.big-world .smith-sheet-on .ro-smith-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/smith-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .smith-sheet-on .avatar, .big-world .smith-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-blacksmith-sheet { display: none; }
+.big-world .blacksmith-sheet-on .ro-blacksmith-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/blacksmith-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .blacksmith-sheet-on .avatar, .big-world .blacksmith-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-advblacksmith-sheet { display: none; }
+.big-world .advblacksmith-sheet-on .ro-advblacksmith-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/advblacksmith-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .advblacksmith-sheet-on .avatar, .big-world .advblacksmith-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-advherbalist-sheet { display: none; }
+.big-world .advherbalist-sheet-on .ro-advherbalist-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/advherbalist-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .advherbalist-sheet-on .avatar, .big-world .advherbalist-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-seniorherbalist-sheet { display: none; }
+.big-world .seniorherbalist-sheet-on .ro-seniorherbalist-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/seniorherbalist-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .seniorherbalist-sheet-on .avatar, .big-world .seniorherbalist-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-seniorlumber-sheet { display: none; }
+.big-world .seniorlumber-sheet-on .ro-seniorlumber-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/seniorlumber-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .seniorlumber-sheet-on .avatar, .big-world .seniorlumber-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-masterlumber-sheet { display: none; }
+.big-world .masterlumber-sheet-on .ro-masterlumber-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/masterlumber-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .masterlumber-sheet-on .avatar, .big-world .masterlumber-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-summoner-stage2-sheet { display: none; }
+.big-world .summoner-stage2-sheet-on .ro-summoner-stage2-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/summoner-stage2-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .summoner-stage2-sheet-on .avatar, .big-world .summoner-stage2-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-summoner-stage3-sheet { display: none; }
+.big-world .summoner-stage3-sheet-on .ro-summoner-stage3-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/summoner-stage3-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .summoner-stage3-sheet-on .avatar, .big-world .summoner-stage3-sheet-on .ro-pixel-sprite { opacity: 0; }
+.big-world .defender-unit.sheet-native-left [class*="-sheet"] { transform: scaleX(-1); transform-origin: center; }
 .big-world [data-sprite-state="walk"][data-frame="0"] .px-leg-a { transform: translateX(-3px) rotate(-10deg); }
 .big-world [data-sprite-state="walk"][data-frame="0"] .px-leg-b { transform: translateX(3px) rotate(10deg); }
 .big-world [data-sprite-state="walk"][data-frame="0"] .px-arm-a { transform: rotate(12deg); }
@@ -724,6 +913,8 @@ body.home-layout .panel-note { font-size: 11px; line-height: 1.5; }
 .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #32ad62, #8ee7a9); border-radius: 999px; transition: width 0.25s; }
 .enemy-bar i { background: linear-gradient(90deg, #cc292b, #ff8566); }
 .stat-line { margin: 8px 0; }
+.boss-ref-button { margin-left: 6px; padding: 4px 10px; border: 1px solid rgba(125, 227, 255, 0.35); border-radius: 10px; background: rgba(125, 227, 255, 0.1); color: inherit; font: inherit; cursor: pointer; }
+.boss-ref-button:hover { background: rgba(125, 227, 255, 0.18); border-color: rgba(125, 227, 255, 0.5); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,0.07); font-size: 13px; }
 .log { height: 180px; overflow: auto; padding: 10px; border-radius: 14px; background: rgba(0,0,0,0.22); color: var(--muted); font-size: 13px; line-height: 1.7; }
@@ -748,7 +939,7 @@ body.home-layout .panel-note { font-size: 11px; line-height: 1.5; }
 .units { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 260px; border-radius: 18px; padding: 12px; overflow: hidden; }
 .units.day-scene { background: radial-gradient(circle at 18% 22%, rgba(255,244,180,0.38) 0 28px, transparent 29px), linear-gradient(180deg, rgba(116,185,255,0.45) 0%, rgba(168,224,184,0.32) 52%, rgba(86,155,108,0.42) 100%); border: 1px solid rgba(255,255,255,0.16); }
 .units.night-scene { background: radial-gradient(circle at 82% 18%, rgba(255,255,220,0.5) 0 24px, transparent 25px), radial-gradient(circle at 30% 28%, rgba(255,255,255,0.35) 0 2px, transparent 3px), radial-gradient(circle at 58% 16%, rgba(255,255,255,0.28) 0 2px, transparent 3px), linear-gradient(180deg, rgba(20,33,61,0.72) 0%, rgba(58,42,74,0.62) 52%, rgba(36,28,52,0.72) 100%); border: 1px solid rgba(255,122,230,0.2); }
-.units.world-scene { background: radial-gradient(circle at 25% 30%, rgba(92,230,170,0.22), transparent 28%), radial-gradient(circle at 75% 25%, rgba(255,244,180,0.18), transparent 24%), linear-gradient(180deg, rgba(74,124,89,0.42), rgba(38,73,55,0.55)); border: 1px solid rgba(154,212,178,0.22); }
+.units.world-scene { background: transparent; border: 1px solid rgba(154,212,178,0.16); }
 .unit-group { position: relative; z-index: 1; border: 0; border-radius: 14px; padding: 0; background: transparent; backdrop-filter: none; }
 .unit-group h4 { color: #f2ecd9; text-shadow: 0 1px 4px rgba(0,0,0,0.55); opacity: 0.78; }
 .unit-row { display: flex; justify-content: center; align-items: flex-end; flex-wrap: wrap; gap: 18px; }
@@ -1265,14 +1456,14 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 .select-slot-meta, .select-slot-job { font-size: 11px; opacity: 0.78; }
 .select-slot-badge { font-size: 10px; color: #7a5b18; }
 .select-hit { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 10px; }
-.select-hit:nth-child(1) { top: 81.2%; left: 67.4%; width: 11.2%; height: 5.5%; }
-.select-hit:nth-child(2) { top: 87.4%; left: 67.4%; width: 11.2%; height: 5.5%; }
-.select-hit:nth-child(3) { top: 93.5%; left: 67.4%; width: 11.2%; height: 5.5%; }
-.select-hit:nth-child(4) { top: 85.4%; left: 79.8%; width: 16.9%; height: 10.2%; }
-.select-top-hit { top: 3.1%; height: 8.1%; }
-#selectSystem { left: 83.3%; width: 4.6%; }
-#selectHelp { left: 88.9%; width: 4.6%; }
-#selectQuit { left: 94.5%; width: 4.6%; }
+.select-hit:nth-child(1) { top: 82.8%; left: 67.2%; width: 11.2%; height: 3.8%; }
+.select-hit:nth-child(2) { top: 87.4%; left: 67.2%; width: 11.2%; height: 3.8%; }
+.select-hit:nth-child(3) { top: 92.0%; left: 67.2%; width: 11.2%; height: 3.8%; }
+.select-hit:nth-child(4) { top: 87.8%; left: 79.8%; width: 18.7%; height: 8.0%; }
+.select-top-hit { top: 2.4%; height: 11.0%; }
+#selectSystem { left: 80.3%; width: 5.6%; }
+#selectHelp { left: 87.0%; width: 5.6%; }
+#selectQuit { left: 93.8%; width: 5.6%; }
 .select-cloud { position: absolute; border-radius: 999px; background: rgba(255, 255, 255, 0.24); filter: blur(8px); animation: select-cloud-drift 26s ease-in-out infinite alternate; }
 .select-cloud-1 { left: 20%; top: 9%; width: 14%; height: 4%; }
 .select-cloud-2 { left: 52%; top: 6%; width: 12%; height: 3.6%; animation-delay: -8s; }
@@ -1294,3 +1485,17 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 @media (prefers-reduced-motion: reduce) { .select-motion * { animation: none !important; } }
 body.title-open .topbar, body.title-open .page-tabs, body.title-open main, body.title-open aside, body.title-open .world-layout { pointer-events: none; visibility: hidden; }
 body.title-open #titleMenu, body.title-open #titleMenu *, body.title-open #selectScreen, body.title-open #selectScreen * { visibility: visible; }
+.ro-masterherbalist-sheet { display: none; }
+.big-world .masterherbalist-sheet-on .ro-masterherbalist-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/masterherbalist-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .masterherbalist-sheet-on .avatar, .big-world .masterherbalist-sheet-on .ro-pixel-sprite { opacity: 0; }
+.ro-knight-stage1-sheet { display: none; }
+.big-world .knight-stage1-sheet-on .ro-knight-stage1-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/knight-stage1-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .knight-stage1-sheet-on .avatar, .big-world .knight-stage1-sheet-on .ro-pixel-sprite { opacity: 0; }
+
+.ro-knight-stage4-sheet { display: none; }
+.big-world .knight-stage4-sheet-on .ro-knight-stage4-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/knight-stage4-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .knight-stage4-sheet-on .avatar, .big-world .knight-stage4-sheet-on .ro-pixel-sprite { opacity: 0; }
+
+.ro-beastrider-stage3-sheet { display: none; }
+.big-world .beastrider-stage3-sheet-on .ro-beastrider-stage3-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/beastrider-stage3-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .beastrider-stage3-sheet-on .avatar, .big-world .beastrider-stage3-sheet-on .ro-pixel-sprite { opacity: 0; }
