@@ -77,8 +77,10 @@
   let lastTime = 0;
   let hitStop = 0;
   let shake = 0;
+  let screenFlash = 0;
   let muted = false;
   let audioCtx = null;
+  const camera = { x: 0, z: 0 };
   let levelBeam = 0;
   let combatLootPending = false;
   let zone = { id: 'morning-town', name: '晨星城周邊' };
@@ -108,7 +110,7 @@
 
   const player = {
     uid: null, name: '主角', icon: '🧙', job: 'traveler', rarity: 'common', level: 1, exp: 0, expNext: 20,
-    x: 0, z: 0, facing: 1, hp: 100, maxHp: 100, sp: 100, maxSp: 100, atk: 10, def: 0, aspd: 1.25,
+    x: 0, y: 0, z: 0, facing: 1, hp: 100, maxHp: 100, sp: 100, maxSp: 100, atk: 10, def: 0, aspd: 1.25,
     moveSpeed: 3.1, potions: { hp: 3, sp: 2 }, state: 'patrol', target: null,
     patrolTarget: null, patrolPause: 0, attackCooldown: 0, flash: 0, squash: 0, cast: null, lunge: 0,
     skillCooldowns: { skill1: 0, skill2: 0 }, potionCooldown: 0
@@ -154,11 +156,25 @@
   window.addEventListener('resize', resize);
   resize();
 
-  function screen(x, z) {
+  function terrainHeight(x, z) {
+    return Math.sin(x * 0.35) * 0.35 + Math.cos(z * 0.42) * 0.35;
+  }
+  function project3DTo2D(x, y = 0, z = 0) {
+    const dx = x - camera.x;
+    const dz = z - camera.z;
+    const perspective = Math.max(0.72, Math.min(1.18, 1 + dz * 0.035));
+    const sx = Math.min(W / 38, 22);
+    const sy = Math.min(H / 26, 15);
+    const heightScale = Math.min(H / 18, 10);
     return {
-      x: W / 2 + x * Math.min(W / 38, 22),
-      y: H * 0.58 + z * Math.min(H / 26, 15)
+      x: W / 2 + dx * sx * perspective,
+      y: H * 0.58 + dz * sy * perspective - y * heightScale * perspective,
+      scale: perspective
     };
+  }
+  function screen(x, z) {
+    const p = project3DTo2D(x, 0, z);
+    return { x: p.x, y: p.y };
   }
 
   function loadImage(url) {
@@ -240,7 +256,7 @@
         moveSpeed: Math.max(0.8, num(cfg.moveSpeed, 1.8)), isAggressive: cfg.isAggressive !== false,
         spriteUrl: cfg.spriteUrl || '', drops: Array.isArray(cfg.drops) ? cfg.drops : [],
         boss: Boolean(cfg.boss), elite: Boolean(cfg.elite), alive: true,
-        x: cfg.x ?? -8 + (slot % 4) * 5, z: cfg.z ?? -3 + Math.floor(slot / 4) * 2.3,
+        x: cfg.x ?? -8 + (slot % 4) * 5, y: 0, z: cfg.z ?? -3 + Math.floor(slot / 4) * 2.3,
         facing: -1, attackCooldown: 0, flash: 0, squash: 0, hitAge: 0, knockX: 0, knockZ: 0, combo: null
       });
     });
@@ -306,9 +322,10 @@
     const t0 = ctxAudio.currentTime + delay;
     const osc = ctxAudio.createOscillator();
     const gain = ctxAudio.createGain();
+    const detune = 1 + (Math.random() - 0.5) * 0.16;
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + duration);
+    osc.frequency.setValueAtTime(Math.max(30, freq * detune), t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo * detune), t0 + duration);
     gain.gain.setValueAtTime(volume, t0);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
     osc.connect(gain); gain.connect(ctxAudio.destination);
@@ -319,12 +336,13 @@
     if (kind === 'crit') { tone(880, 0.12, 'square', 0.08, 0, 1320); tone(1320, 0.1, 'triangle', 0.06, 0.02); }
     else if (kind === 'loot') { tone(880, 0.08, 'sine', 0.08); tone(1320, 0.1, 'sine', 0.08, 0.07); }
     else if (kind === 'miss') { tone(180, 0.08, 'sine', 0.05, 0, 120); }
+    else if (kind === 'squeak') { tone(480, 0.08, 'triangle', 0.05, 0, 220); }
     else if (kind === 'combo') { tone(520, 0.05, 'square', 0.055); }
     else { tone(190, 0.07, 'triangle', 0.08, 0, 110); tone(90, 0.05, 'square', 0.045); }
   }
   function spawnDamageNumber(x, z, text, kind = 'damage', opts = {}) {
     damageNumbers.push({
-      x, z, ox: 0, oy: 0, vx: opts.vx ?? (Math.random() - 0.5) * 46, vy: opts.vy ?? -(120 + Math.random() * 55),
+      x, y: opts.y || 0, z, ox: 0, oy: 0, vx: opts.vx ?? (Math.random() - 0.5) * 46, vy: opts.vy ?? -(120 + Math.random() * 55),
       gravity: 620, text, kind, life: opts.life || (kind === 'total' ? 1.1 : 0.9), age: 0
     });
   }
@@ -333,8 +351,11 @@
       particles.push({ x, z, vx: (Math.random() - 0.5) * 3.2, vz: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, life: 0.4 + Math.random() * 0.18, color, size: 2 + Math.random() * 2, shape: 'star' });
     }
   }
-  function spawnSlash(x, z, color = '#ffffff') {
-    particles.push({ x, z, vx: 0, vz: 0, vy: 0, h: 1, life: 0.12, color, size: 20, shape: 'slash' });
+  function spawnSlash(x, z, color = '#ffffff', size = 20) {
+    particles.push({ x, y: 0, z, vx: 0, vz: 0, vy: 0, h: 1, life: 0.12, color, size, shape: 'slash' });
+  }
+  function spawnFlare(x, z, crit = false) {
+    particles.push({ x, y: 0, z, vx: 0, vz: 0, vy: 0, h: 1, life: 0.12, color: crit ? '#FFD700' : '#ffffff', size: crit ? 26 : 18, shape: 'flare' });
   }
 
   function dealDamage(monster, amount, opts = {}) {
@@ -350,12 +371,18 @@
     if (crit || opts.finalCombo) {
       hitStop = Math.max(hitStop, 0.045);
       shake = Math.max(shake, 0.18);
+      screenFlash = 0.05;
     } else {
       hitStop = Math.max(hitStop, 0.02);
     }
-    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : opts.kind || 'damage', opts.kind === 'combo' ? { vx: (Math.random() - 0.5) * 12 } : {});
+    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : opts.kind || 'damage', Object.assign({ y: monster.y || 0 }, opts.kind === 'combo' ? { vx: (Math.random() - 0.5) * 12 } : {}));
     spawnSparks(monster.x, monster.z, crit ? '#ff5b6e' : opts.kind === 'combo' ? '#FFD700' : '#ffe08a', crit ? 7 : 6);
+    spawnFlare(monster.x, monster.z, crit);
+    for (let ghost = 0; ghost < 2; ghost += 1) {
+      particles.push({ x: monster.x - monster.knockX * ghost * 0.35, y: monster.y || 0, z: monster.z - monster.knockZ * ghost * 0.2, h: 1, life: 0.12 + ghost * 0.04, color: '#ffffff', size: monster.boss ? 24 : 18, shape: 'ghost' });
+    }
     playSound(crit || opts.finalCombo ? 'crit' : opts.kind === 'combo' ? 'combo' : 'hit');
+    playSound('squeak');
     postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: real, crit, miss: false });
     if (monster.hp <= 0) killMonster(monster);
   }
@@ -377,7 +404,7 @@
   function pickupDrop(drop) {
     drops.splice(drops.indexOf(drop), 1);
     const label = drop.type === 'coin' ? 'Zeny' : drop.type === 'equipment' ? '裝備' : drop.type === 'card' ? '卡片' : drop.type;
-    spawnDamageNumber(player.x, player.z, `取得 ${drop.amount} ${label}`, 'loot');
+    spawnDamageNumber(player.x, player.z, `取得 ${drop.amount} ${label}`, 'loot', { y: player.y || 0 });
     if (drop.type === 'hp') player.potions.hp += drop.amount;
     if (drop.type === 'sp') player.potions.sp += drop.amount;
     playSound('loot');
@@ -390,13 +417,13 @@
     if (kind === 'hp' && player.potions.hp > 0 && player.hp < player.maxHp) {
       player.potions.hp -= 1;
       player.hp = Math.min(player.maxHp, player.hp + 28);
-      spawnDamageNumber(player.x, player.z, 'HP +28', 'hp');
+      spawnDamageNumber(player.x, player.z, 'HP +28', 'hp', { y: player.y || 0 });
       used = true;
     }
     if (kind === 'sp' && player.potions.sp > 0 && player.sp < player.maxSp) {
       player.potions.sp -= 1;
       player.sp = Math.min(player.maxSp, player.sp + 30);
-      spawnDamageNumber(player.x, player.z, 'SP +30', 'sp');
+      spawnDamageNumber(player.x, player.z, 'SP +30', 'sp', { y: player.y || 0 });
       used = true;
     }
     if (used) {
@@ -440,7 +467,7 @@
       dealDamage(monster, amount, { kind: 'combo', finalCombo: final });
       monster.combo.remaining -= 1;
       if (monster.combo.remaining <= 0) {
-        spawnDamageNumber(monster.x, monster.z, `Total ${monster.combo.sum}`, 'total', { vy: -155, life: 1.1 });
+        spawnDamageNumber(monster.x, monster.z, `Total ${monster.combo.sum}`, 'total', { vy: -155, life: 1.1, y: monster.y || 0 });
         monster.combo = null;
       }
     });
@@ -492,14 +519,9 @@
 
     if (dist > 2.35) moveToward(player, target.x, target.z, player.moveSpeed, dt);
 
+    // Active skill casting is temporarily disabled; this pass focuses on basic attack and critical hit feel.
     player.skillCooldowns.skill1 = Math.max(0, player.skillCooldowns.skill1 - dt);
     player.skillCooldowns.skill2 = Math.max(0, player.skillCooldowns.skill2 - dt);
-    if (player.skillCooldowns.skill1 <= 0 && player.sp >= 25) {
-      player.sp -= 25; player.skillCooldowns.skill1 = 4; startCast('skill1'); return true;
-    }
-    if (player.skillCooldowns.skill2 <= 0 && player.sp >= 30) {
-      player.sp -= 30; player.skillCooldowns.skill2 = 6; startCast('skill2'); return true;
-    }
 
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     if (dist <= 2.35 && player.attackCooldown <= 0) {
@@ -508,13 +530,14 @@
       player.lunge = 0.12;
       const miss = Math.random() < 0.05;
       if (miss) {
-        spawnDamageNumber(target.x, target.z, 'Miss', 'miss');
+        spawnDamageNumber(target.x, target.z, 'Miss', 'miss', { y: target.y || 0 });
         playSound('miss');
         postParent({ type: 'ro:enemyDamage', eid: target.eid, amount: 0, crit: false, miss: true });
       } else {
         const crit = Math.random() < 0.12;
         dealDamage(target, player.atk || 10, { crit });
-        spawnSlash(target.x, target.z, crit ? '#FFD700' : '#ffffff');
+        spawnSlash(target.x, target.z, '#62C8FF', 24);
+        spawnSlash(target.x, target.z, '#ffffff', 18);
       }
     }
     return true;
@@ -522,6 +545,7 @@
 
   function updateEnemy(dt) {
     monsters.filter(m => m.alive).forEach(monster => {
+      monster.y = terrainHeight(monster.x, monster.z);
       monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
       const dx = player.x - monster.x;
       const dz = player.z - monster.z;
@@ -532,7 +556,7 @@
         const amount = Math.max(1, Math.round(monster.atk - 2));
         player.hp = Math.max(0, player.hp - amount);
         player.flash = 0.16; player.squash = 0.16;
-        spawnDamageNumber(player.x, player.z, `-${amount}`, 'damage');
+        spawnDamageNumber(player.x, player.z, `-${amount}`, 'damage', { y: player.y || 0 });
         postParent({ type: 'ro:playerDamage', amount, hp: player.hp, sp: player.sp });
       }
     });
@@ -540,6 +564,7 @@
 
   function updateDrops(dt) {
     drops.forEach(drop => {
+      drop.y = terrainHeight(drop.x, drop.z);
       if (!drop.landed) {
         drop.age += dt;
         drop.vy -= 6.5 * dt;
@@ -578,6 +603,10 @@
   function update(dt, time) {
     if (hitStop > 0) { hitStop -= dt; return; }
     updateAmbient(dt);
+    player.y = terrainHeight(player.x, player.z);
+    camera.x += (player.x - camera.x) * Math.min(1, dt * 3.5);
+    camera.z += (player.z - camera.z) * Math.min(1, dt * 3.5);
+    screenFlash = Math.max(0, screenFlash - dt);
     if (autoHunt) {
       const usedLoot = updateLoot(dt);
       const usedCombat = usedLoot ? false : updateCombat(dt);
@@ -633,6 +662,9 @@
     target.save();
     target.globalAlpha = 0.88;
     const x = W / 2, y = H * 0.28;
+    if (['town', 'forest', 'ruins', 'eclipse', 'abyss'].includes(v.landmark)) {
+      drawPrism(target, x, H * 0.42, 54, 34, 10, '#c9b9a8', '#8d7d72', '#eee2d8');
+    }
     switch (v.landmark) {
       case 'town':
         bakeEmoji(target, '🏰', x, y, 34); bakeEmoji(target, '🪧', W * 0.18, H * 0.38, 22); bakeEmoji(target, '⛺', W * 0.82, H * 0.36, 22);
@@ -702,6 +734,38 @@
     }
     target.restore();
   }
+  function drawPerspectiveGrid(target, v) {
+    target.save();
+    target.globalAlpha = 0.16;
+    target.strokeStyle = 'rgba(255,255,255,.5)';
+    target.lineWidth = 1;
+    const vp = { x: W / 2, y: H * 0.25 };
+    for (let i = -7; i <= 7; i += 1) {
+      target.beginPath(); target.moveTo(vp.x, vp.y); target.lineTo(W / 2 + i * W / 10, H); target.stroke();
+    }
+    for (let j = 1; j <= 5; j += 1) {
+      const t = j / 5;
+      const y = vp.y + (H - vp.y) * t * t;
+      const half = W * 0.12 * t;
+      target.beginPath(); target.moveTo(vp.x - half, y); target.quadraticCurveTo(vp.x, y + 6, vp.x + half, y); target.stroke();
+    }
+    target.restore();
+  }
+  function drawPrism(target, x, baseY, width, height, depth, front, side, top) {
+    const dx = depth * 0.5, dy = depth * 0.28;
+    target.fillStyle = 'rgba(0,0,0,.18)';
+    target.beginPath(); target.ellipse(x, baseY, width * 0.55, depth * 0.35, 0, 0, Math.PI * 2); target.fill();
+    target.fillStyle = side;
+    target.beginPath();
+    target.moveTo(x + width / 2, baseY - height); target.lineTo(x + width / 2 + dx, baseY - height - dy);
+    target.lineTo(x + width / 2 + dx, baseY - dy); target.lineTo(x + width / 2, baseY); target.closePath(); target.fill();
+    target.fillStyle = top;
+    target.beginPath();
+    target.moveTo(x - width / 2, baseY - height); target.lineTo(x - width / 2 + dx, baseY - height - dy);
+    target.lineTo(x + width / 2 + dx, baseY - height - dy); target.lineTo(x + width / 2, baseY - height); target.closePath(); target.fill();
+    target.fillStyle = front;
+    target.fillRect(x - width / 2, baseY - height, width, height);
+  }
   function bakeBackground() {
     const v = zoneVisual();
     const rand = seededRand(zone.id || 'field');
@@ -717,6 +781,7 @@
     }
     bg.save(); bg.translate(W / 2, H * 0.60); bg.rotate(-0.30); bg.globalAlpha = 0.52; bg.fillStyle = v.path;
     bg.beginPath(); bg.roundRect(-W * 0.38, -H * 0.08, W * 0.76, H * 0.16, 18); bg.fill(); bg.restore();
+    drawPerspectiveGrid(bg, v);
 
     for (let i = 0; i < 70; i += 1) {
       bg.fillStyle = `rgba(255,255,255,${0.035 + rand() * 0.05})`;
@@ -786,21 +851,22 @@
   }
 
   function drawShadow(x, z, rx = 18) {
-    const s = screen(x, z);
+    const p = project3DTo2D(x, 0, z);
     ctx.fillStyle = 'rgba(0,0,0,.28)';
-    ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, rx * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * p.scale, rx * p.scale * 0.34, 0, 0, Math.PI * 2); ctx.fill();
   }
 
   function drawMonster(monster) {
-    const s = screen(monster.x, monster.z);
+    const p = project3DTo2D(monster.x, monster.y || 0, monster.z);
+    const s = { x: p.x, y: p.y };
     drawShadow(monster.x, monster.z, monster.boss ? 26 : 17);
     const bounce = Math.abs(Math.sin(performance.now() / 320 + monster.eid)) * 2;
     const hitT = monster.hitAge > 0 ? monster.hitAge / 0.16 : 0;
     const air = Math.sin(Math.PI * (1 - hitT));
     const bodyX = s.x + (monster.knockX || 0) * air * 10;
     const bodyY = s.y - bounce - air * 16;
-    const scaleX = monster.facing * (hitT > 0 ? 1 + 0.38 * hitT : 1);
-    const scaleY = hitT > 0 ? 1 - 0.32 * hitT : 1;
+    const scaleX = monster.facing * p.scale * (hitT > 0 ? 1 + 0.38 * hitT : 1);
+    const scaleY = p.scale * (hitT > 0 ? 1 - 0.32 * hitT : 1);
     ctx.save();
     ctx.translate(bodyX, bodyY);
     ctx.scale(scaleX, scaleY);
@@ -821,6 +887,13 @@
       ctx.beginPath(); ctx.arc(0, -18, 22, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
     }
+    if (hitT > 0) {
+      ctx.font = 'bold 18px Microsoft JhengHei';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+      ctx.strokeText('> <', 0, -30);
+      ctx.fillStyle = '#fff'; ctx.fillText('> <', 0, -30);
+    }
     ctx.restore();
 
     const barW = monster.boss ? 76 : 56;
@@ -837,14 +910,15 @@
   }
 
   function drawPlayer() {
-    const s = screen(player.x, player.z);
+    const p = project3DTo2D(player.x, player.y || 0, player.z);
+    const s = { x: p.x, y: p.y };
     const bounce = Math.abs(Math.sin(performance.now() / 420)) * 2;
     const lungeT = player.lunge > 0 ? 1 - player.lunge / 0.12 : 0;
     const lungeX = player.facing * Math.sin(Math.PI * lungeT) * 10;
     const squash = player.squash > 0 ? 0.82 : 1;
     ctx.save();
     ctx.translate(s.x + lungeX, s.y - bounce);
-    ctx.scale(player.facing * (player.squash > 0 ? 1.15 : 1), squash);
+    ctx.scale(player.facing * p.scale * (player.squash > 0 ? 1.15 : 1), p.scale * squash);
     const robeColors = { knight: '#4f6fd8', archer: '#3f9d68', mage: '#7a5fd8', priest: '#e8e0f8', rogue: '#3a3548', smith: '#9a6b3f', traveler: '#3f6fd8' };
     ctx.fillStyle = robeColors[player.job] || '#3f6fd8';
     ctx.beginPath(); ctx.roundRect(-13, -28, 26, 25, 8); ctx.fill();
@@ -880,9 +954,10 @@
   }
 
   function drawDrop(drop) {
-    const s = screen(drop.x, drop.z);
-    drawShadow(drop.x, drop.z, 8);
-    const y = s.y - drop.h * 18 + (drop.bob || 0);
+    const p = project3DTo2D(drop.x, drop.y || 0, drop.z);
+    const s = { x: p.x, y: p.y };
+    drawShadow(drop.x, drop.z, 8 * p.scale);
+    const y = s.y - drop.h * 18 * p.scale + (drop.bob || 0);
     if (drop.rarity === 'rare' || drop.type === 'equipment' || drop.type === 'card') {
       ctx.fillStyle = 'rgba(255,212,84,.35)'; ctx.fillRect(s.x - 4, y - 28, 8, 28);
     }
@@ -894,29 +969,43 @@
     else if (drop.type === 'sp') { ctx.fillStyle = '#54a8ff'; ctx.beginPath(); ctx.roundRect(-7, -5, 14, 10, 4); ctx.fill(); }
     else { ctx.fillStyle = '#8fd88f'; ctx.fillRect(-6, -6, 12, 12); }
     ctx.restore();
+    const dropLabel = drop.name || (drop.type === 'coin' ? 'Zeny' : drop.type === 'equipment' ? '裝備' : drop.type === 'card' ? '卡片' : drop.type);
+    ctx.font = '11px Microsoft JhengHei';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+    ctx.strokeText(dropLabel, s.x, y + 13 * p.scale);
+    ctx.fillStyle = drop.rarity === 'rare' ? '#FFD700' : '#FFFFFF';
+    ctx.fillText(dropLabel, s.x, y + 13 * p.scale);
   }
 
   function drawParticles() {
-    particles.forEach(p => {
-      const s = screen(p.x, p.z);
-      const y = s.y - (p.h || 1) * 18;
-      ctx.globalAlpha = Math.max(0, p.life / 0.6);
-      ctx.strokeStyle = p.color;
-      ctx.fillStyle = p.color;
-      if (p.shape === 'slash') {
+    particles.forEach(pt => {
+      const p = project3DTo2D(pt.x, pt.y || 0, pt.z);
+      const s = { x: p.x, y: p.y };
+      const y = s.y - (pt.h || 1) * 18 * p.scale;
+      ctx.globalAlpha = Math.max(0, pt.life / 0.6);
+      ctx.strokeStyle = pt.color;
+      ctx.fillStyle = pt.color;
+      if (pt.shape === 'slash') {
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(s.x, y - 8, p.size, -Math.PI * 0.75, -Math.PI * 0.25);
+        ctx.arc(s.x, y - 8, pt.size * p.scale, -Math.PI * 0.75, -Math.PI * 0.25);
         ctx.stroke();
-      } else if (p.shape === 'star') {
-        ctx.lineWidth = 2;
+      } else if (pt.shape === 'star' || pt.shape === 'flare') {
+        const size = pt.size * p.scale;
+        ctx.lineWidth = pt.shape === 'flare' ? 3 : 2;
         ctx.beginPath();
-        ctx.moveTo(s.x - p.size, y); ctx.lineTo(s.x + p.size, y);
-        ctx.moveTo(s.x, y - p.size); ctx.lineTo(s.x, y + p.size);
+        ctx.moveTo(s.x - size, y); ctx.lineTo(s.x + size, y);
+        ctx.moveTo(s.x, y - size); ctx.lineTo(s.x, y + size);
+        ctx.moveTo(s.x - size * 0.55, y - size * 0.55); ctx.lineTo(s.x + size * 0.55, y + size * 0.55);
+        ctx.moveTo(s.x - size * 0.55, y + size * 0.55); ctx.lineTo(s.x + size * 0.55, y - size * 0.55);
         ctx.stroke();
-        ctx.beginPath(); ctx.arc(s.x, y, p.size * 0.32, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(s.x, y, size * 0.32, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.shape === 'ghost') {
+        ctx.globalAlpha = 0.22;
+        ctx.beginPath(); ctx.roundRect(s.x - 18 * p.scale, y - 34 * p.scale, 36 * p.scale, 36 * p.scale, 10); ctx.fill();
       } else {
-        ctx.fillRect(s.x - p.size / 2, y - p.size / 2, p.size, p.size);
+        ctx.fillRect(s.x - pt.size / 2, y - pt.size / 2, pt.size, pt.size);
       }
       ctx.globalAlpha = 1;
     });
@@ -935,11 +1024,11 @@
   }
   function drawDamageNumbers() {
     damageNumbers.forEach(n => {
-      const s = screen(n.x, n.z);
-      const x = s.x + n.ox;
-      const y = s.y + n.oy;
+      const p = project3DTo2D(n.x, n.y || 0, n.z);
+      const x = p.x + n.ox;
+      const y = p.y + n.oy;
       const pop = Math.min(1, n.age / 0.08);
-      const base = n.kind === 'crit' ? 24 : n.kind === 'total' ? 27 : 17;
+      const base = n.kind === 'loot' ? 11 : n.kind === 'crit' ? 31 : n.kind === 'total' ? 35 : n.kind === 'miss' ? 15 : 22;
       const size = base * (1.5 - 0.5 * pop);
       const italic = n.kind === 'miss' ? 'italic ' : '';
       ctx.font = `${italic}bold ${size}px Microsoft JhengHei`;
@@ -1001,6 +1090,10 @@
     });
     drawParticles();
     drawDamageNumbers();
+    if (screenFlash > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${0.22 * Math.min(1, screenFlash / 0.05)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
     ctx.restore();
   }
 
