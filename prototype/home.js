@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-278';
+const APP_VERSION = 'prototype-279';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
@@ -2378,7 +2378,7 @@ function roEnemyDrops(enemy) {
   return drops;
 }
 
-function roSnapshotMessage() {
+function roWorldSnapshotMessage() {
   const w = state.world;
   const zone = zoneById(w.zoneId) || currentZone();
   const defender = w.defenders.find(d => !d.dead) || w.defenders[0] || null;
@@ -2399,6 +2399,7 @@ function roSnapshotMessage() {
 
   return {
     type: 'ro:snapshot',
+    battle: 'world',
     active: roActiveBattle(),
     zone: { id: zone.id, name: zone.name },
     player,
@@ -2428,7 +2429,75 @@ function roSnapshotMessage() {
 function syncRoBattleFrame() {
   const frame = document.getElementById('roBattleFrame');
   const iframe = document.getElementById('roBattleIframe');
-  const message = roSnapshotMessage();
+  const message = roWorldSnapshotMessage();
+  if (frame) frame.classList.toggle('ro-active', message.active);
+  if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, '*');
+}
+
+function roDefenseSnapshotMessage() {
+  state.battle = state.battle || { defenders: [] };
+  if (!state.battle.defenders.length) setupDefenders();
+  const defenderList = state.battle?.defenders || [];
+  const aliveDefenderList = defenderList.filter(d => !d.dead);
+  const defender = aliveDefenderList[0] || defenderList[0] || null;
+  const hero = defender ? heroById(defender.uid) : defenders()[0] || null;
+  const playerBase = defender || { hp: 1, maxHp: 1, sp: 0, maxSp: 1, atk: 0, def: 0 };
+  const player = {
+    ...playerBase,
+    exp: hero?.exp || 0,
+    expNext: hero ? hero.level * 20 : 20,
+    level: hero?.level || playerBase.level || 1,
+    aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
+    moveSpeed: 3.1,
+    potions: { ...state.potions }
+  };
+  const enemies = (state.enemy?.units || []).filter(enemy => enemy.hp > 0).map((enemy, index) => {
+    const asset = enemySpriteAsset(enemy);
+    return {
+      eid: enemy.eid,
+      slot: index,
+      id: enemy.id,
+      name: enemy.name,
+      icon: enemy.icon,
+      race: enemy.race,
+      level: state.day,
+      hp: enemy.hp,
+      maxHp: enemy.maxHp,
+      atk: enemy.atk,
+      def: 0,
+      aspd: Math.max(0.65, 1 + (enemy.crit || 0) / 100),
+      moveSpeed: enemy.boss ? 1.4 : 2.0,
+      isAggressive: true,
+      spriteUrl: asset.spriteUrl,
+      boss: Boolean(enemy.boss),
+      elite: false,
+      drops: []
+    };
+  });
+  return {
+    type: 'ro:snapshot',
+    battle: 'defense',
+    active: state.page === 'home' && Boolean(state.enemy) && aliveDefenderList.length > 0,
+    zone: { id: 'home-siege', name: '城牆守備' },
+    player,
+    enemies,
+    wall: { hp: state.defense.wall.hp, maxHp: state.defense.wall.maxHp }
+  };
+}
+
+function refreshDefenseEnemyTotals() {
+  if (!state.enemy?.units) return;
+  const alive = state.enemy.units.filter(enemy => enemy.hp > 0);
+  state.enemy.count = alive.length;
+  state.enemy.hp = alive.reduce((sum, enemy) => sum + enemy.hp, 0);
+  state.enemy.maxHp = state.enemy.units.reduce((sum, enemy) => sum + enemy.maxHp, 0);
+  state.enemy.power = alive.reduce((sum, enemy) => sum + enemy.power, 0);
+}
+
+function syncDefenseBattleFrame() {
+  const frame = document.getElementById('defenseBattleFrame');
+  const iframe = document.getElementById('defenseBattleIframe');
+  const message = roDefenseSnapshotMessage();
   if (frame) frame.classList.toggle('ro-active', message.active);
   if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, '*');
 }
@@ -2463,6 +2532,13 @@ function applyRoLoot(drop) {
 function handleRoBridgeMessage(event) {
   const data = event.data;
   if (!data || typeof data !== 'object' || typeof data.type !== 'string' || !data.type.startsWith('ro:')) return;
+  const defenseIframe = document.getElementById('defenseBattleIframe');
+  const battle = data.battle || (event.source === defenseIframe?.contentWindow ? 'defense' : 'world');
+  if (battle === 'defense') return handleDefenseRoMessage(data);
+  handleWorldRoMessage(data);
+}
+
+function handleWorldRoMessage(data) {
   const w = state.world;
   if (!w) return;
 
@@ -2535,12 +2611,79 @@ function handleRoBridgeMessage(event) {
   }
 }
 
+function handleDefenseRoMessage(data) {
+  if (data.type === 'ro:ready') {
+    syncDefenseBattleFrame();
+    return;
+  }
+  if (!state.enemy) return;
+
+  if (data.type === 'ro:enemyDamage') {
+    const enemy = state.enemy.units.find(item => item.eid === Number(data.eid));
+    if (enemy) {
+      enemy.hp = Math.max(0, enemy.hp - (Number(data.amount) || 0));
+      enemy.lastDamage = Number(data.amount) || 0;
+      enemy.lastCrit = Boolean(data.crit);
+      refreshDefenseEnemyTotals();
+    }
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:enemyDead') {
+    const enemy = state.enemy.units.find(item => item.eid === Number(data.eid));
+    if (enemy) {
+      enemy.hp = 0;
+      enemy.lastDamage = 0;
+      refreshDefenseEnemyTotals();
+    }
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:playerDamage' || data.type === 'ro:playerStatus') {
+    const defender = (state.battle?.defenders || []).find(d => d.uid === Number(data.uid)) || (state.battle?.defenders || []).find(d => !d.dead) || state.battle?.defenders?.[0];
+    if (defender) {
+      defender.hp = Math.max(0, Number(data.hp ?? defender.hp) || 0);
+      defender.sp = Math.max(0, Number(data.sp ?? defender.sp) || 0);
+      defender.dead = defender.hp <= 0;
+    }
+    if (state.battle?.defenders?.length && state.battle.defenders.every(d => d.dead)) settleNight(false);
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:potion') {
+    if (data.kind === 'hp') state.potions.hp = Math.max(0, state.potions.hp - 1);
+    if (data.kind === 'sp') state.potions.sp = Math.max(0, state.potions.sp - 1);
+    const defender = (state.battle?.defenders || []).find(d => d.uid === Number(data.uid)) || state.battle?.defenders?.[0];
+    if (defender) {
+      defender.hp = Math.max(0, Number(data.hp ?? defender.hp) || 0);
+      defender.sp = Math.max(0, Number(data.sp ?? defender.sp) || 0);
+    }
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:lootPickup') {
+    applyRoLoot(data.drop);
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:lootDone') {
+    if (state.enemy.units.every(enemy => enemy.hp <= 0)) {
+      if ((state.battle?.roRound || 0) < NIGHT_MIN_ROUNDS) spawnNightReinforcement();
+      else settleNight(true);
+    }
+    afterChange();
+  }
+}
+
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('message', handleRoBridgeMessage);
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncRoBattleFrame();
+    if (!document.hidden) {
+      syncRoBattleFrame();
+      syncDefenseBattleFrame();
+    }
   });
 }
 
@@ -2858,7 +3001,8 @@ function startNight() {
       critDmg: template.critDmg ?? 150,
       hit: template.hit ?? 100,
       boss: isBoss,
-      lastDamage: 0
+      lastDamage: 0,
+      eid: state.uid++
     });
   }
 
@@ -2912,7 +3056,8 @@ function spawnNightReinforcement() {
       crit: template.crit ?? 5,
       critDmg: template.critDmg ?? 150,
       hit: template.hit ?? 100,
-      lastDamage: 0
+      lastDamage: 0,
+      eid: state.uid++
     });
   }
   state.enemy.units = units;
@@ -2931,6 +3076,30 @@ function setupDefenders() {
     const passive = jobPassive(defender.job);
     defender.shieldTurns = passive.shieldTurns || 0;
   });
+}
+
+function defenseRoTick() {
+  if (!state.enemy) return;
+  state.battle = state.battle || { defenders: [] };
+  if (!state.battle.defenders.length) setupDefenders();
+  if (!state.battle.defenders.length) {
+    state.battle.noDefenderRound = (state.battle.noDefenderRound || 0) + 1;
+    if (state.battle.noDefenderRound >= NIGHT_MIN_ROUNDS) settleNight(false);
+    afterChange();
+    return;
+  }
+  state.battle.roRound = (state.battle.roRound || 0) + 1;
+
+  const aliveEnemies = state.enemy.units.filter(enemy => enemy.hp > 0);
+  if (!aliveEnemies.length) {
+    if (state.battle.roRound < NIGHT_MIN_ROUNDS) spawnNightReinforcement();
+    else settleNight(true);
+    afterChange();
+    return;
+  }
+  const aliveDefenders = state.battle.defenders.filter(defender => !defender.dead);
+  if (!aliveDefenders.length) settleNight(false);
+  afterChange();
 }
 
 function battleTick() {
@@ -5103,6 +5272,7 @@ function renderBattle() {
   if (gachaPage) gachaPage.classList?.toggle('hidden', mode !== 'gacha');
   document.querySelectorAll('[data-action="switch-page"]').forEach(btn => btn.classList?.toggle('active', btn.dataset.page === mode));
   syncRoBattleFrame();
+  syncDefenseBattleFrame();
 
   const wall = state.defense.wall;
   document.getElementById('wallBar').style.width = `${Math.max(0, wall.hp / wall.maxHp * 100)}%`;
@@ -6309,6 +6479,7 @@ document.querySelectorAll('.tabs button').forEach(btn => btn.addEventListener('c
 
 setInterval(() => {
   productionTick();
+  defenseRoTick();
   if (state.world.mode === 'idle' && state.world.cooldown > 0) state.world.cooldown -= 1;
   afterChange();
 }, 1000);

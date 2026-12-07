@@ -127,7 +127,9 @@ button.danger { background: rgba(255, 107, 107, 0.16); }
   position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit;
   background-position: center; background-size: cover; background-repeat: no-repeat;
 }
-#worldUnits { display: none; }
+#worldUnits, #units { display: none; }
+.battlefield { position: relative; }
+.defense-ro-frame { position: relative; top: auto; bottom: auto; min-height: 320px; flex: 1; }
 .ro-battle-frame {
   display: none; position: absolute; left: 12px; right: 12px; top: 58px; bottom: 92px; z-index: 2;
   border: 1px solid rgba(196, 205, 255, 0.35); border-radius: 18px; overflow: hidden;
