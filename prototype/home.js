@@ -1,7 +1,8 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-276';
+const APP_VERSION = 'prototype-278';
 let autoHuntEnabled = true;
+const LEGACY_COMBAT_METHOD = false;
 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
@@ -2142,7 +2143,7 @@ function nearestLootDrop(visual, drops) {
 
 function updateAutoHunt() {
   const w = state.world;
-  if (!autoHuntActive()) return;
+  if (!LEGACY_COMBAT_METHOD || !autoHuntActive()) return;
   if (w.mode === 'roam') {
     const roamingTarget = nearestAliveEnemy();
     if (roamingTarget) beginWorldCombat(roamingTarget.eid);
@@ -2250,6 +2251,11 @@ function beginWorldCombat(eid) {
   const w = state.world;
   const enemy = w.enemies.find(e => e.eid === Number(eid));
   if (!enemy || enemy.hp <= 0) return;
+  if (!LEGACY_COMBAT_METHOD) {
+    w.report = '舊大世界戰鬥方式已移除，等待新戰鬥規格。';
+    addLog(w.report);
+    return afterChange();
+  }
   if (w.mode === 'combat') {
     w.targetEid = enemy.eid;
     w.report = `切換目標：${enemy.name}。`;
@@ -2348,6 +2354,194 @@ function snapshotDefender(hero) {
     maxSp: 100,
     potionCooldown: 0
   };
+}
+
+function roActiveBattle() {
+  return state.page === 'world' && state.world.mode !== 'idle' && state.world.defenders.some(defender => !defender.dead);
+}
+
+function roEnemyDrops(enemy) {
+  const zone = zoneById(state.world.zoneId) || currentZone();
+  const drops = [];
+  const zeny = Math.max(3, Math.round(4 + enemy.level * 1.2 + (enemy.boss ? 20 : enemy.elite ? 8 : 0)));
+  drops.push({ type: 'coin', amount: zeny, rarity: enemy.boss ? 'rare' : 'common', label: 'Zeny' });
+  Object.entries(zone.loot || {}).forEach(([key, value]) => {
+    drops.push({
+      type: key,
+      amount: Math.max(1, Math.round(value * 0.8 + enemy.level * 0.08)),
+      rarity: key === 'essence' || key === 'ore' ? 'rare' : 'common'
+    });
+  });
+  if (enemy.elite || enemy.boss) {
+    drops.push({ type: enemy.boss ? 'card' : 'equipment', amount: 1, rarity: 'rare' });
+  }
+  return drops;
+}
+
+function roSnapshotMessage() {
+  const w = state.world;
+  const zone = zoneById(w.zoneId) || currentZone();
+  const defender = w.defenders.find(d => !d.dead) || w.defenders[0] || null;
+  const hero = defender ? heroById(defender.uid) : worldDefenders()[0];
+  const oldLevel = w.roPlayerLevel || hero?.level || 1;
+  const playerBase = defender || { hp: 100, maxHp: 100, sp: 100, maxSp: 100, atk: 10, def: 0 };
+  const player = {
+    ...playerBase,
+    exp: hero?.exp || 0,
+    expNext: hero ? hero.level * 20 : 20,
+    level: hero?.level || playerBase.level || 1,
+    aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
+    moveSpeed: 3.1,
+    potions: { ...state.potions }
+  };
+  player.leveledUpAt = hero && hero.level > oldLevel ? Date.now() : null;
+  w.roPlayerLevel = hero?.level || oldLevel;
+
+  return {
+    type: 'ro:snapshot',
+    active: roActiveBattle(),
+    zone: { id: zone.id, name: zone.name },
+    player,
+    enemies: w.enemies.filter(enemy => enemy.hp > 0).map((enemy, index) => ({
+      eid: enemy.eid,
+      slot: index,
+      id: enemy.id,
+      name: enemy.name,
+      icon: enemy.icon,
+      race: enemy.race,
+      level: enemy.level,
+      hp: enemy.hp,
+      maxHp: enemy.maxHp,
+      atk: enemy.atk,
+      def: enemy.def || 0,
+      aspd: Math.max(0.65, 1 + (enemy.crit || 0) / 100),
+      moveSpeed: enemy.boss ? 1.4 : 2.0,
+      isAggressive: Boolean(enemy.boss || enemy.elite),
+      spriteUrl: enemy.spriteUrl || '',
+      boss: Boolean(enemy.boss),
+      elite: Boolean(enemy.elite),
+      drops: roEnemyDrops(enemy)
+    }))
+  };
+}
+
+function syncRoBattleFrame() {
+  const frame = document.getElementById('roBattleFrame');
+  const iframe = document.getElementById('roBattleIframe');
+  const message = roSnapshotMessage();
+  if (frame) frame.classList.toggle('ro-active', message.active);
+  if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, '*');
+}
+
+function applyRoLoot(drop) {
+  if (!drop) return;
+  const amount = Math.max(1, Number(drop.amount) || 1);
+  if (drop.type === 'coin') {
+    state.resources.coin = (state.resources.coin || 0) + amount;
+  } else if (RESOURCE_LABELS[drop.type]) {
+    state.resources[drop.type] = (state.resources[drop.type] || 0) + amount;
+  } else if (drop.type === 'hp') {
+    state.potions.hp = Math.max(0, state.potions.hp + amount);
+  } else if (drop.type === 'sp') {
+    state.potions.sp = Math.max(0, state.potions.sp + amount);
+  } else if (drop.type === 'equipment') {
+    const template = EQUIPMENT_POOL.find(item => item.id === drop.templateId) || EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+    const eq = makeEquipment(template.id);
+    eq.quality = drop.quality || 'common';
+    state.equipment.push(eq);
+    addLog(`自動撿取裝備：${eq.name}（${EQUIP_QUALITY[eq.quality]?.name || '普通'}）。`);
+  } else if (drop.type === 'card') {
+    const template = SOCKET_POOL.find(card => card.id === drop.cardId) || SOCKET_POOL[Math.floor(Math.random() * SOCKET_POOL.length)];
+    state.socketCards.push({ ...template, uid: state.uid++, level: 1, boundEquip: null });
+    addLog(`自動撿取鑲嵌卡：${template.name}。`);
+  } else if (drop.type === 'exp') {
+    const hero = worldDefenders()[0] || state.roster.find(h => h.isPlayer);
+    if (hero) gainExp(hero, amount);
+  }
+}
+
+function handleRoBridgeMessage(event) {
+  const data = event.data;
+  if (!data || typeof data !== 'object' || typeof data.type !== 'string' || !data.type.startsWith('ro:')) return;
+  const w = state.world;
+  if (!w) return;
+
+  if (data.type === 'ro:ready') {
+    syncRoBattleFrame();
+    return;
+  }
+  if (data.type === 'ro:enemyDamage') {
+    const enemy = w.enemies.find(item => item.eid === Number(data.eid));
+    if (enemy) {
+      enemy.hp = Math.max(0, enemy.hp - (Number(data.amount) || 0));
+      enemy.lastDamage = Number(data.amount) || 0;
+      enemy.lastCrit = Boolean(data.crit);
+    }
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:enemyDead') {
+    const enemy = w.enemies.find(item => item.eid === Number(data.eid));
+    if (enemy && !enemy.roRewarded) {
+      enemy.roRewarded = true;
+      enemy.hp = 0;
+      const hero = worldDefenders()[0] || heroById(w.defenders[0]?.uid);
+      const exp = Math.max(2, Math.round(enemy.level * 1.6 + (enemy.boss ? 18 : enemy.elite ? 8 : 0)));
+      if (hero) gainExp(hero, exp);
+    }
+    if (w.enemies.length && w.enemies.every(item => item.hp <= 0)) {
+      w.lootPending = true;
+      w.lootAt = Date.now();
+      window.setTimeout(() => {
+        if (state.world === w && w.mode !== 'idle' && w.enemies.length && w.enemies.every(item => item.hp <= 0)) {
+          settleWorld(true);
+          afterChange();
+        }
+      }, 2500);
+    }
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:lootDone') {
+    if (w.enemies.length && w.enemies.every(item => item.hp <= 0)) settleWorld(true);
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:playerDamage' || data.type === 'ro:playerStatus') {
+    const defender = w.defenders.find(d => !d.dead) || w.defenders[0];
+    if (defender) {
+      defender.hp = Math.max(0, Number(data.hp ?? defender.hp) || 0);
+      defender.sp = Math.max(0, Number(data.sp ?? defender.sp) || 0);
+      defender.dead = defender.hp <= 0;
+    }
+    if (w.defenders.length && w.defenders.every(d => d.dead)) settleWorld(false);
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:potion') {
+    if (data.kind === 'hp') state.potions.hp = Math.max(0, state.potions.hp - 1);
+    if (data.kind === 'sp') state.potions.sp = Math.max(0, state.potions.sp - 1);
+    const defender = w.defenders.find(d => !d.dead) || w.defenders[0];
+    if (defender) {
+      defender.hp = Math.max(0, Number(data.hp ?? defender.hp) || 0);
+      defender.sp = Math.max(0, Number(data.sp ?? defender.sp) || 0);
+    }
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:lootPickup') {
+    applyRoLoot(data.drop);
+    afterChange();
+  }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('message', handleRoBridgeMessage);
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncRoBattleFrame();
+  });
 }
 
 function unitVisualKey(unit, isEnemy) {
@@ -2623,6 +2817,7 @@ function openSiegeWarning() {
 }
 
 function standbyTick() {
+  if (!LEGACY_COMBAT_METHOD) return;
   state.prepareLeft -= 1;
   if (state.prepareLeft <= 0 && defensePower() <= 0) {
     state.prepareLeft = 10;
@@ -2739,7 +2934,7 @@ function setupDefenders() {
 }
 
 function battleTick() {
-  if (!state.enemy) return;
+  if (!LEGACY_COMBAT_METHOD || !state.enemy) return;
   if (!state.battle || !state.battle.defenders.length) setupDefenders();
   state.battle.round = (state.battle.round || 0) + 1;
 
@@ -3151,6 +3346,7 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
 
 function castWorldSkill(heroId, auto = false) {
   const w = state.world;
+  if (!LEGACY_COMBAT_METHOD) { addLog('舊大世界戰鬥方式已移除，等待新戰鬥規格。'); return afterChange(); }
   if (w.mode !== 'combat') { addLog('要先點選怪物進入戰鬥才能施放技能。'); return afterChange(); }
   const hero = heroById(Number(heroId));
   const defender = w.defenders.find(d => d.uid === Number(heroId));
@@ -3225,7 +3421,7 @@ function castWorldSkill(heroId, auto = false) {
 
 function worldTick() {
   const w = state.world;
-  if (!w.active) return;
+  if (!LEGACY_COMBAT_METHOD || !w.active) return;
 
   const defenders = w.defenders;
   const aliveDefenders = defenders.filter(d => !d.dead);
@@ -4906,6 +5102,7 @@ function renderBattle() {
   if (worldPage) worldPage.classList?.toggle('hidden', mode !== 'world');
   if (gachaPage) gachaPage.classList?.toggle('hidden', mode !== 'gacha');
   document.querySelectorAll('[data-action="switch-page"]').forEach(btn => btn.classList?.toggle('active', btn.dataset.page === mode));
+  syncRoBattleFrame();
 
   const wall = state.defense.wall;
   document.getElementById('wallBar').style.width = `${Math.max(0, wall.hp / wall.maxHp * 100)}%`;
@@ -6111,21 +6308,8 @@ document.querySelectorAll('.tabs button').forEach(btn => btn.addEventListener('c
 }));
 
 setInterval(() => {
-  if (state.phase === 'day' || state.postNight) {
-    if (state.siegeStandby) standbyTick();
-    else {
-      productionTick();
-      if (state.world.mode === 'idle' && state.stamina <= SIEGE_WARN_STAMINA) enterSiegeStandby(staminaReminderEnabled());
-    }
-  } else {
-    battleTick();
-  }
-  updateAutoHunt();
-  if (state.world.mode === 'combat') worldTick();
+  productionTick();
   if (state.world.mode === 'idle' && state.world.cooldown > 0) state.world.cooldown -= 1;
-  if (autoHuntEnabled && state.world.mode === 'idle' && state.world.cooldown <= 0 && state.phase === 'day' && state.stamina >= 15 && worldDefenders().length) {
-    startWorldSkirmish(false);
-  }
   afterChange();
 }, 1000);
 

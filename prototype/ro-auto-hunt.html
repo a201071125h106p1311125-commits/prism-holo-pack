@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>RO 2.5D 自動掛機戰鬥框</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #9fd8ff; font-family: "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; }
+    #frame { position: relative; width: 100%; height: 100%; overflow: hidden; background: #86c96f; }
+    canvas { position: absolute; inset: 0; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+    #hud { position: absolute; inset: 0; z-index: 5; pointer-events: none; color: #fff; }
+    #autoButton { position: absolute; right: 14px; top: 12px; pointer-events: auto; border: 1px solid rgba(196,205,255,.55); background: rgba(24,18,42,.72); color: #fff; border-radius: 12px; padding: 9px 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(20,10,40,.25); }
+    #autoButton.off { opacity: .62; }
+    #stateBadge { position: absolute; left: 14px; top: 12px; padding: 9px 13px; border-radius: 12px; background: rgba(24,18,42,.72); border: 1px solid rgba(196,205,255,.35); font-size: 13px; }
+    #skillBar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 10px; padding: 9px; border: 1px solid rgba(196,205,255,.45); background: rgba(38,30,62,.72); border-radius: 16px; }
+    .slot { position: relative; width: 60px; height: 60px; border: 1px solid rgba(196,205,255,.35); border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04)); display: grid; place-items: center; overflow: hidden; }
+    .slot .key { position: absolute; left: 6px; top: 4px; font-size: 12px; opacity: .85; }
+    .slot .icon { font-size: 25px; }
+    .slot .label { position: absolute; bottom: 4px; font-size: 10px; white-space: nowrap; opacity: .9; }
+    .slot .count { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: #ffd454; }
+    .cooldown { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(8,5,18,.62); pointer-events: none; }
+    #zoneBadge { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 7px 12px; border-radius: 999px; background: rgba(24,18,42,.55); border: 1px solid rgba(255,255,255,.18); font-size: 12px; }
+    #errorBanner { position: absolute; left: 10px; right: 10px; top: 52px; z-index: 20; display: none; background: #7a1020; color: #fff; padding: 10px; border-radius: 12px; white-space: pre-wrap; font: 12px/1.55 monospace; }
+  </style>
+</head>
+<body>
+  <div id="frame">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="zoneBadge">等待遠征資料</div>
+      <div id="stateBadge">待命 Idle</div>
+      <button id="autoButton" type="button">自動掛機：ON</button>
+      <div id="skillBar">
+        <div class="slot"><span class="key">1</span><span class="icon">🔥</span><span class="label">火箭術</span><span class="cooldown" data-skill="skill1"></span></div>
+        <div class="slot"><span class="key">2</span><span class="icon">❄️</span><span class="label">暴風雪</span><span class="cooldown" data-skill="skill2"></span></div>
+        <div class="slot"><span class="key">3</span><span class="icon">❤️</span><span class="label">紅水</span><span class="count" id="hpPotionCount">3</span></div>
+        <div class="slot"><span class="key">4</span><span class="icon">🔵</span><span class="label">藍水</span><span class="count" id="spPotionCount">2</span></div>
+      </div>
+    </div>
+    <div id="errorBanner" role="alert"></div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  const errorBanner = document.getElementById('errorBanner');
+  function showError(message) {
+    if (!errorBanner) return;
+    errorBanner.style.display = 'block';
+    errorBanner.textContent = `Canvas RO 錯誤：${message}`;
+    console.error(message);
+  }
+  window.addEventListener('error', event => showError(`${event.message || '未知錯誤'}（${event.filename || ''}:${event.lineno || 0}）`));
+  window.addEventListener('unhandledrejection', event => showError(event.reason && event.reason.message ? event.reason.message : String(event.reason)));
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const autoButton = document.getElementById('autoButton');
+  const stateBadge = document.getElementById('stateBadge');
+  const zoneBadge = document.getElementById('zoneBadge');
+  const hpCount = document.getElementById('hpPotionCount');
+  const spCount = document.getElementById('spPotionCount');
+  const images = {};
+
+  let W = 320;
+  let H = 260;
+  let active = true;
+  let autoHunt = true;
+  let raf = 0;
+  let lastTime = 0;
+  let hitStop = 0;
+  let levelBeam = 0;
+  let combatLootPending = false;
+  let zone = { id: 'morning-town', name: '晨星城周邊' };
+
+  const palettes = {
+    'golden-plains': { grass: '#c9b75f', ground: '#a99448', path: '#e0c98a', tree: '#78923d' },
+    'frost-peak': { grass: '#cfe7ef', ground: '#9ec8d8', path: '#eef7fa', tree: '#5f8ea8' },
+    'mist-marsh': { grass: '#4f7d5c', ground: '#365b46', path: '#8b7a55', tree: '#2f5d43' },
+    'emerald-woods': { grass: '#5ea86b', ground: '#3f7d50', path: '#9a7a52', tree: '#236b3e' },
+    'ancient-ruins': { grass: '#9c8b68', ground: '#75684f', path: '#c9b98d', tree: '#6b5a43' },
+    'crystal-cavern': { grass: '#7469a8', ground: '#504879', path: '#a89ad0', tree: '#5e548c' },
+    'floating-isles': { grass: '#63b7a8', ground: '#438a80', path: '#b7e6dc', tree: '#37746d' },
+    'cloud-highland': { grass: '#9aa8d8', ground: '#7280ad', path: '#d6def2', tree: '#5d6b99' },
+    'sand-expanse': { grass: '#d8b873', ground: '#b88f52', path: '#ecd29a', tree: '#8a7040' },
+    'red-canyon': { grass: '#b87558', ground: '#8a4e3c', path: '#d89a78', tree: '#663b31' },
+    'meteor-wastes': { grass: '#7d7480', ground: '#56505c', path: '#aaa2ae', tree: '#4a444f' },
+    'eclipse-sanctum': { grass: '#6b4f78', ground: '#463452', path: '#a88ab8', tree: '#3d2e47' },
+    'abyss-horizon': { grass: '#48648a', ground: '#31465f', path: '#8fb6d8', tree: '#283d55' }
+  };
+  const defaultPalette = { grass: '#86c96f', ground: '#6fb45f', path: '#c9a46b', tree: '#2f7d46' };
+
+  const player = {
+    uid: null, name: '主角', icon: '🧙', job: 'traveler', rarity: 'common', level: 1, exp: 0, expNext: 20,
+    x: 0, z: 0, facing: 1, hp: 100, maxHp: 100, sp: 100, maxSp: 100, atk: 10, def: 0, aspd: 1.25,
+    moveSpeed: 3.1, potions: { hp: 3, sp: 2 }, state: 'patrol', target: null,
+    patrolTarget: null, patrolPause: 0, attackCooldown: 0, flash: 0, squash: 0, cast: null,
+    skillCooldowns: { skill1: 0, skill2: 0 }, potionCooldown: 0
+  };
+
+  let monsters = [];
+  let drops = [];
+  let particles = [];
+  let damageNumbers = [];
+
+  const BOUND_X = 15;
+  const BOUND_Z = 9;
+
+  function postParent(message) {
+    if (window.parent && window.parent !== window) window.parent.postMessage(message, '*');
+  }
+  function num(value, fallback) { return Number.isFinite(Number(value)) ? Number(value) : fallback; }
+  function clampWorld(value) { return Math.max(-BOUND_X, Math.min(BOUND_X, value)); }
+  function clampZ(value) { return Math.max(-BOUND_Z, Math.min(BOUND_Z, value)); }
+
+  function resize() {
+    const rect = document.getElementById('frame').getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(320, rect.width || window.innerWidth);
+    H = Math.max(260, rect.height || window.innerHeight);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = `${W}px`;
+    canvas.style.height = `${H}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+  }
+  new ResizeObserver(resize).observe(document.documentElement);
+  new ResizeObserver(resize).observe(document.getElementById('frame'));
+  window.addEventListener('resize', resize);
+  resize();
+
+  function screen(x, z) {
+    return {
+      x: W / 2 + x * Math.min(W / 38, 22),
+      y: H * 0.58 + z * Math.min(H / 26, 15)
+    };
+  }
+
+  function loadImage(url) {
+    if (!url) return null;
+    let img = images[url];
+    if (!img) {
+      img = new Image();
+      img.src = url;
+      images[url] = img;
+    }
+    return img.complete && img.naturalWidth ? img : null;
+  }
+
+  function syncSnapshot(data) {
+    if (!data) return;
+    active = data.active !== false;
+    zone = data.zone || zone;
+    zoneBadge.textContent = zone.name || '野外遭遇戰';
+
+    if (data.player) {
+      const p = data.player;
+      player.uid = p.uid ?? player.uid;
+      player.name = p.name || player.name;
+      player.icon = p.icon || player.icon;
+      player.job = p.job || player.job;
+      player.rarity = p.rarity || player.rarity;
+      player.level = num(p.level, player.level);
+      player.exp = num(p.exp, player.exp);
+      player.expNext = Math.max(1, num(p.expNext, player.expNext));
+      player.maxHp = Math.max(1, num(p.maxHp, player.maxHp));
+      player.hp = Math.max(0, Math.min(player.maxHp, num(p.hp, player.hp)));
+      player.maxSp = Math.max(1, num(p.maxSp, player.maxSp));
+      player.sp = Math.max(0, Math.min(player.maxSp, num(p.sp, player.sp)));
+      player.atk = num(p.atk, player.atk);
+      player.def = num(p.def, player.def);
+      player.aspd = Math.max(0.35, num(p.aspd, player.aspd));
+      player.moveSpeed = Math.max(1.2, num(p.moveSpeed, player.moveSpeed));
+      if (p.potions) player.potions = { hp: Math.max(0, num(p.potions.hp, 0)), sp: Math.max(0, num(p.potions.sp, 0)) };
+      if (p.leveledUpAt) levelBeam = 1.2;
+    }
+
+    const incomingIds = new Set((data.enemies || []).map(enemy => String(enemy.eid)));
+    monsters.forEach(old => { if (!incomingIds.has(String(old.eid))) sceneRemove(old); });
+    monsters = monsters.filter(old => incomingIds.has(String(old.eid)));
+
+    (data.enemies || []).forEach((cfg, index) => {
+      const existing = monsters.find(monster => String(monster.eid) === String(cfg.eid));
+      if (existing) {
+        existing.maxHp = Math.max(1, num(cfg.maxHp, existing.maxHp));
+        existing.hp = Math.max(0, Math.min(existing.maxHp, num(cfg.hp, existing.hp)));
+        existing.atk = num(cfg.atk, existing.atk);
+        existing.def = num(cfg.def, existing.def);
+        existing.aspd = Math.max(0.35, num(cfg.aspd, existing.aspd));
+        existing.moveSpeed = Math.max(0.8, num(cfg.moveSpeed, existing.moveSpeed));
+        existing.name = cfg.name || existing.name;
+        existing.icon = cfg.icon || existing.icon;
+        existing.spriteUrl = cfg.spriteUrl || '';
+        existing.isAggressive = cfg.isAggressive !== false;
+        existing.drops = Array.isArray(cfg.drops) ? cfg.drops : existing.drops;
+        existing.alive = existing.hp > 0;
+        return;
+      }
+      const slot = Number(cfg.slot ?? index);
+      monsters.push({
+        eid: cfg.eid, name: cfg.name || '野外怪物', icon: cfg.icon || '👾', race: cfg.race || '',
+        level: num(cfg.level, 1), hp: num(cfg.hp, 40), maxHp: Math.max(1, num(cfg.maxHp, cfg.hp || 40)),
+        atk: num(cfg.atk, 8), def: num(cfg.def, 0), aspd: Math.max(0.35, num(cfg.aspd, 1)),
+        moveSpeed: Math.max(0.8, num(cfg.moveSpeed, 1.8)), isAggressive: cfg.isAggressive !== false,
+        spriteUrl: cfg.spriteUrl || '', drops: Array.isArray(cfg.drops) ? cfg.drops : [],
+        boss: Boolean(cfg.boss), elite: Boolean(cfg.elite), alive: true,
+        x: cfg.x ?? -6 + slot * 2.6, z: cfg.z ?? -1 + ((slot % 3) - 1) * 2.2,
+        facing: -1, attackCooldown: 0, flash: 0, squash: 0, hitStop: 0
+      });
+    });
+
+    if (!data.active || !(data.enemies && data.enemies.length)) drops = [];
+    refreshInventory();
+    setActive(active);
+  }
+
+  function sceneRemove(monster) {
+    const index = monsters.indexOf(monster);
+    if (index >= 0) monsters.splice(index, 1);
+    if (player.target === monster) player.target = null;
+  }
+
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (data && data.type === 'ro:snapshot') syncSnapshot(data);
+  });
+  postParent({ type: 'ro:ready' });
+
+  function nearestAliveMonster() {
+    return monsters.filter(m => m.alive).sort((a, b) => {
+      const da = Math.hypot(a.x - player.x, a.z - player.z);
+      const db = Math.hypot(b.x - player.x, b.z - player.z);
+      return da - db;
+    })[0] || null;
+  }
+  function nearestDrop() {
+    return drops.filter(drop => drop.landed).sort((a, b) => {
+      const da = Math.hypot(a.x - player.x, a.z - player.z);
+      const db = Math.hypot(b.x - player.x, b.z - player.z);
+      return da - db;
+    })[0] || null;
+  }
+
+  function moveToward(entity, tx, tz, speed, dt) {
+    const dx = tx - entity.x;
+    const dz = tz - entity.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.25) return true;
+    entity.x = clampWorld(entity.x + dx / dist * speed * dt);
+    entity.z = clampZ(entity.z + dz / dist * speed * dt);
+    if (Math.abs(dx) > 0.05) entity.facing = dx > 0 ? 1 : -1;
+    return dist < 0.4;
+  }
+
+  function randomPatrolTarget() {
+    return { x: clampWorld((Math.random() * 2 - 1) * 12), z: clampZ((Math.random() * 2 - 1) * 7) };
+  }
+
+  function spawnDamageNumber(x, z, text, kind = 'damage') {
+    damageNumbers.push({ x, z, vx: (Math.random() - 0.5) * 0.8, text, kind, life: 0.9, age: 0 });
+  }
+  function spawnSparks(x, z, color = '#ffe08a', count = 10) {
+    for (let i = 0; i < count; i += 1) {
+      particles.push({ x, z, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, life: 0.45 + Math.random() * 0.2, color, size: 2 + Math.random() * 2 });
+    }
+  }
+
+  function dealDamage(monster, amount, crit = false) {
+    if (!monster.alive) return;
+    const real = Math.max(1, Math.round(amount - monster.def));
+    monster.hp = Math.max(0, monster.hp - real);
+    monster.flash = 0.18;
+    monster.squash = 0.18;
+    monster.hitStop = crit ? 0.08 : 0.035;
+    spawnDamageNumber(monster.x, monster.z, crit ? `暴击 ${real}` : `${real}`, crit ? 'crit' : 'damage');
+    spawnSparks(monster.x, monster.z, crit ? '#ff5b6e' : '#ffe08a');
+    postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: real, crit });
+    if (monster.hp <= 0) killMonster(monster);
+  }
+
+  function killMonster(monster) {
+    monster.alive = false;
+    combatLootPending = true;
+    if (player.target === monster) player.target = null;
+    postParent({ type: 'ro:enemyDead', eid: monster.eid });
+    (monster.drops || []).forEach(drop => {
+      drops.push({
+        ...drop, type: drop.type || 'coin', amount: drop.amount || 1, rarity: drop.rarity || 'common',
+        x: monster.x, z: monster.z, h: 1.2, vy: 2.5 + Math.random(), vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 1.4,
+        landed: false, age: 0
+      });
+    });
+  }
+
+  function pickupDrop(drop) {
+    drops.splice(drops.indexOf(drop), 1);
+    const label = drop.type === 'coin' ? 'Zeny' : drop.type === 'equipment' ? '裝備' : drop.type === 'card' ? '卡片' : drop.type;
+    spawnDamageNumber(player.x, player.z, `取得 ${drop.amount} ${label}`, 'heal');
+    if (drop.type === 'hp') player.potions.hp += drop.amount;
+    if (drop.type === 'sp') player.potions.sp += drop.amount;
+    postParent({ type: 'ro:lootPickup', drop });
+    refreshInventory();
+  }
+
+  function drinkPotion(kind) {
+    let used = false;
+    if (kind === 'hp' && player.potions.hp > 0 && player.hp < player.maxHp) {
+      player.potions.hp -= 1;
+      player.hp = Math.min(player.maxHp, player.hp + 28);
+      spawnDamageNumber(player.x, player.z, 'HP +28', 'heal');
+      used = true;
+    }
+    if (kind === 'sp' && player.potions.sp > 0 && player.sp < player.maxSp) {
+      player.potions.sp -= 1;
+      player.sp = Math.min(player.maxSp, player.sp + 30);
+      spawnDamageNumber(player.x, player.z, 'SP +30', 'heal');
+      used = true;
+    }
+    if (used) {
+      postParent({ type: 'ro:potion', kind, hp: player.hp, sp: player.sp, potions: { ...player.potions } });
+    }
+    refreshInventory();
+  }
+
+  function refreshInventory() {
+    hpCount.textContent = player.potions.hp;
+    spCount.textContent = player.potions.sp;
+  }
+
+  function startCast(skill) { player.cast = { skill, age: 0, duration: 0.85 }; }
+  function finishCast(skill) {
+    if (skill === 'skill1') {
+      const target = player.target || nearestAliveMonster();
+      if (target) {
+        for (let i = 0; i < 3; i += 1) dealDamage(target, Math.max(6, player.atk + 8), i === 2);
+      }
+      spawnSparks(player.x, player.z - 1, '#ff8a3d', 14);
+    }
+    if (skill === 'skill2') {
+      monsters.filter(m => m.alive && Math.hypot(m.x - player.x, m.z - player.z) <= 5).forEach(monster => {
+        dealDamage(monster, Math.round((player.atk || 10) * 1.2), false);
+        monster.x = clampWorld(monster.x + Math.sign(monster.x - player.x || 1) * 1.4);
+        monster.z = clampZ(monster.z + Math.sign(monster.z - player.z || 1) * 1.2);
+      });
+      spawnSparks(player.x, player.z, '#8fd8ff', 16);
+    }
+    postParent({ type: 'ro:playerStatus', hp: player.hp, sp: player.sp });
+  }
+
+  autoButton.addEventListener('click', () => {
+    autoHunt = !autoHunt;
+    autoButton.textContent = `自動掛機：${autoHunt ? 'ON' : 'OFF'}`;
+    autoButton.classList.toggle('off', !autoHunt);
+  });
+
+  function updatePatrol(dt) {
+    player.state = 'patrol';
+    if (!player.patrolTarget || player.patrolPause > 0) {
+      player.patrolPause = Math.max(0, player.patrolPause - dt);
+      if (!player.patrolTarget || player.patrolPause <= 0) player.patrolTarget = randomPatrolTarget();
+      return;
+    }
+    const arrived = moveToward(player, player.patrolTarget.x, player.patrolTarget.z, player.moveSpeed * 0.55, dt);
+    if (arrived) { player.patrolTarget = null; player.patrolPause = 0.8 + Math.random() * 1.8; }
+  }
+
+  function updateLoot(dt) {
+    const drop = nearestDrop();
+    if (!drop) return false;
+    player.state = 'loot';
+    if (moveToward(player, drop.x, drop.z, player.moveSpeed, dt)) pickupDrop(drop);
+    return true;
+  }
+
+  function updateCombat(dt) {
+    const target = nearestAliveMonster();
+    if (!target) { player.target = null; return false; }
+    player.target = target;
+    player.state = 'combat';
+    const dist = Math.hypot(target.x - player.x, target.z - player.z);
+
+    if (player.cast) {
+      player.cast.age += dt;
+      if (player.cast.age >= player.cast.duration) { finishCast(player.cast.skill); player.cast = null; }
+      return true;
+    }
+
+    if (dist > 2.35) moveToward(player, target.x, target.z, player.moveSpeed, dt);
+
+    player.skillCooldowns.skill1 = Math.max(0, player.skillCooldowns.skill1 - dt);
+    player.skillCooldowns.skill2 = Math.max(0, player.skillCooldowns.skill2 - dt);
+    if (player.skillCooldowns.skill1 <= 0 && player.sp >= 25) {
+      player.sp -= 25; player.skillCooldowns.skill1 = 4; startCast('skill1'); return true;
+    }
+    if (player.skillCooldowns.skill2 <= 0 && player.sp >= 30) {
+      player.sp -= 30; player.skillCooldowns.skill2 = 6; startCast('skill2'); return true;
+    }
+
+    player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+    if (dist <= 2.35 && player.attackCooldown <= 0) {
+      player.attackCooldown = 1 / Math.max(0.35, player.aspd);
+      const crit = Math.random() < 0.12;
+      dealDamage(target, player.atk || 10, crit);
+      spawnSparks(target.x, target.z, '#ffffff', 6);
+    }
+    return true;
+  }
+
+  function updateEnemy(dt) {
+    monsters.filter(m => m.alive).forEach(monster => {
+      monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
+      const dx = player.x - monster.x;
+      const dz = player.z - monster.z;
+      const dist = Math.hypot(dx, dz);
+      if (monster.isAggressive && dist < 6) moveToward(monster, player.x, player.z, monster.moveSpeed, dt);
+      if (dist <= 2.15 && monster.attackCooldown <= 0) {
+        monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd));
+        const amount = Math.max(1, Math.round(monster.atk - 2));
+        player.hp = Math.max(0, player.hp - amount);
+        player.flash = 0.16; player.squash = 0.16;
+        spawnDamageNumber(player.x, player.z, `-${amount}`, 'damage');
+        postParent({ type: 'ro:playerDamage', amount, hp: player.hp, sp: player.sp });
+      }
+    });
+  }
+
+  function updateDrops(dt) {
+    drops.forEach(drop => {
+      if (!drop.landed) {
+        drop.age += dt;
+        drop.vy -= 6.5 * dt;
+        drop.x = clampWorld(drop.x + drop.vx * dt);
+        drop.z = clampZ(drop.z + drop.vz * dt);
+        drop.h = Math.max(0.28, drop.h + drop.vy * dt);
+        if (drop.h <= 0.28) { drop.landed = true; drop.h = 0.28; }
+      }
+      drop.bob = Math.sin(performance.now() / 260) * 0.08;
+    });
+    if (combatLootPending && drops.length === 0) {
+      combatLootPending = false;
+      postParent({ type: 'ro:lootDone' });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i];
+      p.life -= dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vy -= 4 * dt; p.h = (p.h || 1) + p.vy * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function updateDamageNumbers(dt) {
+    for (let i = damageNumbers.length - 1; i >= 0; i -= 1) {
+      const n = damageNumbers[i];
+      n.age += dt; n.life -= dt;
+      n.x += n.vx * dt;
+      if (n.life <= 0) damageNumbers.splice(i, 1);
+    }
+  }
+
+  function update(dt, time) {
+    if (hitStop > 0) { hitStop -= dt; return; }
+    if (autoHunt) {
+      const usedLoot = updateLoot(dt);
+      const usedCombat = usedLoot ? false : updateCombat(dt);
+      if (!usedLoot && !usedCombat) updatePatrol(dt);
+    } else {
+      player.state = 'idle';
+    }
+    updateEnemy(dt);
+    updateDrops(dt);
+    updateParticles(dt);
+    updateDamageNumbers(dt);
+
+    player.potionCooldown = Math.max(0, player.potionCooldown - dt);
+    if (player.potionCooldown <= 0) {
+      if (player.hp / player.maxHp < 0.5 && player.potions.hp > 0) drinkPotion('hp');
+      if (player.sp / player.maxSp < 0.3 && player.potions.sp > 0) drinkPotion('sp');
+    }
+
+    player.flash = Math.max(0, player.flash - dt);
+    player.squash = Math.max(0, player.squash - dt);
+    monsters.forEach(monster => {
+      monster.flash = Math.max(0, monster.flash - dt);
+      monster.squash = Math.max(0, monster.squash - dt);
+      monster.hitStop = Math.max(0, monster.hitStop - dt);
+    });
+    levelBeam = Math.max(0, levelBeam - dt);
+
+    stateBadge.textContent = `狀態：${{ patrol: '巡邏 Patrol', loot: '撿寶 Auto Loot', combat: '戰鬥 Auto Combat', idle: '待命 Idle' }[player.state] || player.state}`;
+    document.querySelector('[data-skill="skill1"]').style.height = `${player.skillCooldowns.skill1 / 4 * 100}%`;
+    document.querySelector('[data-skill="skill2"]').style.height = `${player.skillCooldowns.skill2 / 6 * 100}%`;
+  }
+
+  function drawBackground(time) {
+    const pal = palettes[zone.id] || defaultPalette;
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, pal.grass);
+    grad.addColorStop(1, pal.ground);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(255,255,255,.12)';
+    ctx.lineWidth = 1;
+    for (let z = -8; z <= 8; z += 2) {
+      const y = screen(0, z).y;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    ctx.fillStyle = pal.path;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H * 0.62, W * 0.28, H * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    const decor = [
+      { x: -12, z: -6, kind: 'tree' }, { x: 12, z: -7, kind: 'tree' },
+      { x: -14, z: 5, kind: 'rock' }, { x: 13, z: 4, kind: 'bush' }
+    ];
+    decor.forEach(d => {
+      const s = screen(d.x, d.z);
+      if (d.kind === 'tree') {
+        ctx.fillStyle = '#6b4a2f'; ctx.fillRect(s.x - 3, s.y - 18, 6, 18);
+        ctx.fillStyle = pal.tree; ctx.beginPath(); ctx.arc(s.x, s.y - 24, 16, 0, Math.PI * 2); ctx.fill();
+      } else if (d.kind === 'rock') {
+        ctx.fillStyle = 'rgba(120,120,120,.75)'; ctx.beginPath(); ctx.ellipse(s.x, s.y - 5, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = pal.tree; ctx.globalAlpha = 0.7;
+        ctx.beginPath(); ctx.ellipse(s.x, s.y - 4, 12, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      }
+    });
+
+    ctx.fillStyle = 'rgba(30,80,40,.45)';
+    for (let i = 0; i < 14; i += 1) {
+      const x = ((i * 73) % W);
+      const y = H * 0.25 + ((i * 47) % Math.round(H * 0.65));
+      const sway = Math.sin(time * 1.5 + i) * 2;
+      ctx.fillRect(x + sway, y, 2, 8);
+    }
+  }
+
+  function drawShadow(x, z, rx = 18) {
+    const s = screen(x, z);
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, rx * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawMonster(monster) {
+    const s = screen(monster.x, monster.z);
+    const bounce = Math.abs(Math.sin(performance.now() / 320 + monster.eid)) * 2;
+    const squash = monster.squash > 0 ? 0.82 : 1;
+    ctx.save();
+    ctx.translate(s.x, s.y - bounce);
+    ctx.scale(monster.facing * (monster.squash > 0 ? 1.15 : 1), squash);
+    const img = loadImage(monster.spriteUrl);
+    if (img) {
+      const cw = img.naturalWidth / 4;
+      const ch = img.naturalHeight / 6;
+      ctx.drawImage(img, 0, 0, cw, ch, -24, -38, 48, 48);
+    } else {
+      ctx.font = '28px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(monster.icon || '👾', 0, -18);
+    }
+    if (monster.flash > 0) {
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(0, -18, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    const barW = monster.boss ? 76 : 56;
+    drawBar(s.x - barW / 2, s.y - 58, barW, Math.max(0, monster.hp / monster.maxHp), '#55d86a');
+    ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ctx.fillText(monster.name, s.x, s.y - 64);
+    ctx.shadowBlur = 0;
+
+    if (player.target === monster) {
+      ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, 24, 8, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  function drawPlayer() {
+    const s = screen(player.x, player.z);
+    const bounce = Math.abs(Math.sin(performance.now() / 420)) * 2;
+    const squash = player.squash > 0 ? 0.82 : 1;
+    ctx.save();
+    ctx.translate(s.x, s.y - bounce);
+    ctx.scale(player.facing * (player.squash > 0 ? 1.15 : 1), squash);
+    const robeColors = { knight: '#4f6fd8', archer: '#3f9d68', mage: '#7a5fd8', priest: '#e8e0f8', rogue: '#3a3548', smith: '#9a6b3f', traveler: '#3f6fd8' };
+    ctx.fillStyle = robeColors[player.job] || '#3f6fd8';
+    ctx.beginPath(); ctx.roundRect(-13, -28, 26, 25, 8); ctx.fill();
+    ctx.fillStyle = '#ffd7b5'; ctx.beginPath(); ctx.arc(0, -35, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b2038'; ctx.fillRect(-9, -42, 18, 5);
+    ctx.fillStyle = '#241735'; ctx.fillRect(-4, -36, 2, 2); ctx.fillRect(3, -36, 2, 2);
+    ctx.font = '18px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(player.icon, 18, -24);
+    ctx.restore();
+
+    drawBar(s.x - 28, s.y - 58, 56, Math.max(0, player.hp / player.maxHp), '#55d86a');
+    drawBar(s.x - 28, s.y - 50, 56, Math.max(0, player.sp / player.maxSp), '#54a8ff');
+    ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ctx.fillText(`${player.name} Lv.${player.level}`, s.x, s.y - 64);
+    ctx.shadowBlur = 0;
+
+    if (player.cast) {
+      const pct = Math.max(0, Math.min(1, player.cast.age / player.cast.duration));
+      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(s.x - 32, s.y - 78, 64, 8);
+      ctx.fillStyle = '#62c8ff'; ctx.fillRect(s.x - 30, s.y - 76, 60 * pct, 4);
+    }
+    if (levelBeam > 0) {
+      const grad = ctx.createLinearGradient(s.x, s.y - 90, s.x, s.y);
+      grad.addColorStop(0, 'rgba(255,212,84,0)');
+      grad.addColorStop(1, 'rgba(255,212,84,.8)');
+      ctx.fillStyle = grad; ctx.fillRect(s.x - 8, s.y - 90, 16, 90);
+    }
+  }
+
+  function drawBar(x, y, w, pct, color) {
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x, y, w, 6);
+    ctx.fillStyle = color; ctx.fillRect(x + 1, y + 1, Math.max(0, (w - 2) * pct), 4);
+  }
+
+  function drawDrop(drop) {
+    const s = screen(drop.x, drop.z);
+    const y = s.y - drop.h * 18 + (drop.bob || 0);
+    if (drop.rarity === 'rare' || drop.type === 'equipment' || drop.type === 'card') {
+      ctx.fillStyle = 'rgba(255,212,84,.35)'; ctx.fillRect(s.x - 4, y - 28, 8, 28);
+    }
+    ctx.save(); ctx.translate(s.x, y);
+    if (drop.type === 'coin') { ctx.fillStyle = '#ffd454'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#b88a1e'; ctx.stroke(); }
+    else if (drop.type === 'equipment') { ctx.fillStyle = '#9a6b3f'; ctx.fillRect(-8, -6, 16, 12); ctx.fillStyle = '#ffd454'; ctx.fillRect(-2, -6, 4, 12); }
+    else if (drop.type === 'card') { ctx.fillStyle = '#b594ff'; ctx.fillRect(-6, -9, 12, 18); }
+    else if (drop.type === 'hp') { ctx.fillStyle = '#ff5b6e'; ctx.beginPath(); ctx.roundRect(-7, -5, 14, 10, 4); ctx.fill(); }
+    else if (drop.type === 'sp') { ctx.fillStyle = '#54a8ff'; ctx.beginPath(); ctx.roundRect(-7, -5, 14, 10, 4); ctx.fill(); }
+    else { ctx.fillStyle = '#8fd88f'; ctx.fillRect(-6, -6, 12, 12); }
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    particles.forEach(p => {
+      const s = screen(p.x, p.z);
+      ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life / 0.6);
+      ctx.fillRect(s.x - p.size / 2, s.y - (p.h || 1) * 18 - p.size / 2, p.size, p.size);
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  function drawDamageNumbers() {
+    damageNumbers.forEach(n => {
+      const s = screen(n.x, n.z);
+      const rise = n.age * 36;
+      ctx.font = n.kind === 'crit' ? 'bold 22px Microsoft JhengHei' : 'bold 17px Microsoft JhengHei';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (n.kind === 'crit') {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y - rise - 18); ctx.lineTo(s.x + 12, s.y - rise - 6); ctx.lineTo(s.x + 10, s.y - rise + 8);
+        ctx.lineTo(s.x, s.y - rise + 12); ctx.lineTo(s.x - 10, s.y - rise + 8); ctx.lineTo(s.x - 12, s.y - rise - 6);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#e5293f';
+      } else {
+        ctx.fillStyle = n.kind === 'heal' ? '#8dff9d' : '#fff';
+      }
+      ctx.strokeStyle = '#241735'; ctx.lineWidth = 4; ctx.strokeText(n.text, s.x, s.y - rise);
+      ctx.fillText(n.text, s.x, s.y - rise);
+      ctx.globalAlpha = Math.max(0, n.life / 0.9);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(time) {
+    drawBackground(time);
+    drawShadow(player.x, player.z, 19);
+    const sorted = [...monsters.filter(m => m.alive)].sort((a, b) => a.z - b.z);
+    sorted.forEach(drawMonster);
+    drops.forEach(drawDrop);
+    drawPlayer();
+    drawParticles();
+    drawDamageNumbers();
+  }
+
+  function setActive(next) {
+    active = Boolean(next);
+    if (active && !raf) {
+      lastTime = performance.now();
+      raf = requestAnimationFrame(frameLoop);
+    } else if (!active && raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+  }
+
+  function frameLoop(timestamp) {
+    if (!active) { raf = 0; return; }
+    raf = requestAnimationFrame(frameLoop);
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+    update(dt, timestamp / 1000);
+    draw(timestamp / 1000);
+  }
+
+  refreshInventory();
+  raf = requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
