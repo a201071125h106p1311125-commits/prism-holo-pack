@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-288';
+const APP_VERSION = 'prototype-289';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
@@ -517,6 +517,18 @@ function enemySpriteAsset(unit) {
   const profile = unit.id && BOSS_PROFILES[unit.id] ? BOSS_PROFILES[unit.id] : null;
   const spriteUrl = unit.spriteUrl || profile?.spriteSheet || '';
   return { spriteUrl, nativeLeft: Boolean(unit.spriteNativeLeft || profile?.nativeLeft) };
+}
+
+function heroSpriteSheet(unit) {
+  if (!unit) return '';
+  const job = unit.job || '';
+  const stage = Number(unit.advanceStage || 0);
+  if (job === 'beastrider') {
+    if (stage === 1) return '../assets/sprites/beastrider-stage1-sprite-sheet.png';
+    if (stage === 3) return '../assets/sprites/beastrider-stage3-sprite-sheet.png';
+    return '../assets/sprites/beastrider-sprite-sheet.png';
+  }
+  return '';
 }
 
 function enemySpriteHtml(unit) {
@@ -2390,6 +2402,8 @@ function roWorldSnapshotMessage() {
     exp: hero?.exp || 0,
     expNext: hero ? hero.level * 20 : 20,
     level: hero?.level || playerBase.level || 1,
+    advanceStage: Number(hero?.advanceStage ?? playerBase?.advanceStage ?? 0),
+    spriteUrl: heroSpriteSheet(hero || playerBase),
     aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
     moveSpeed: 3.1,
     potions: { ...state.potions }
@@ -2448,6 +2462,8 @@ function roDefenseSnapshotMessage() {
     exp: hero?.exp || 0,
     expNext: hero ? hero.level * 20 : 20,
     level: hero?.level || playerBase.level || 1,
+    advanceStage: Number(hero?.advanceStage ?? playerBase?.advanceStage ?? 0),
+    spriteUrl: heroSpriteSheet(hero || playerBase),
     aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
     moveSpeed: 3.1,
     potions: { ...state.potions }
