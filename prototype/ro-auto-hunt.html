@@ -125,6 +125,12 @@
 
   const BOUND_X = 15;
   const BOUND_Z = 9;
+  const PROPS = [
+    { kind: 'tree', x: -11, z: -4 },
+    { kind: 'stall', x: 10, z: -5 },
+    { kind: 'sign', x: 7, z: -2 },
+    { kind: 'fence', x: 0, z: 4 }
+  ];
 
   function postParent(message) {
     message.battle = battleSource;
@@ -1035,6 +1041,43 @@
     ctx.fillStyle = 'rgba(35,30,65,.35)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * p.scale, rx * p.scale * 0.34, 0, 0, Math.PI * 2); ctx.fill();
   }
+  function drawProp(prop) {
+    const p = project3DTo2D(prop.x, 0, prop.z);
+    const s = p.scale;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = 'rgba(35,30,65,.35)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 22 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3D2B20';
+    ctx.lineWidth = Math.max(1, s);
+    if (prop.kind === 'tree') {
+      ctx.fillStyle = '#7A4A2D'; ctx.fillRect(-3 * s, -18 * s, 6 * s, 18 * s);
+      ctx.fillStyle = zoneVisual().tree;
+      [[-10, -27, 12], [10, -27, 12], [0, -34, 13]].forEach(([dx, dy, r]) => {
+        ctx.beginPath(); ctx.arc(dx * s, dy * s, (r + 1) * s, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(dx * s, dy * s, r * s, 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (prop.kind === 'stall') {
+      ctx.fillStyle = '#7A4A2D'; ctx.fillRect(-22 * s, -10 * s, 44 * s, 12 * s);
+      ctx.strokeRect(-22 * s, -10 * s, 44 * s, 12 * s);
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = i % 2 ? '#FFFFFF' : '#D94B4B';
+        ctx.fillRect((-24 + i * 8) * s, -22 * s, 8 * s, 12 * s);
+      }
+      ctx.strokeRect(-24 * s, -22 * s, 48 * s, 12 * s);
+      ctx.fillStyle = '#8A6A45'; ctx.fillRect(-30 * s, -4 * s, 12 * s, 10 * s); ctx.fillRect(20 * s, -2 * s, 10 * s, 8 * s);
+    } else if (prop.kind === 'sign') {
+      ctx.fillStyle = '#8A6A45'; ctx.fillRect(-2 * s, -22 * s, 4 * s, 22 * s);
+      ctx.fillStyle = '#C9A46B'; ctx.fillRect(-16 * s, -24 * s, 32 * s, 9 * s);
+      ctx.strokeRect(-16 * s, -24 * s, 32 * s, 9 * s);
+      ctx.fillStyle = '#FFF4D2'; ctx.beginPath(); ctx.moveTo(-8 * s, -19.5 * s); ctx.lineTo(4 * s, -21 * s); ctx.lineTo(4 * s, -18 * s); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = '#8A6A45';
+      [-18, 0, 18].forEach(dx => { ctx.fillRect((dx - 2) * s, -12 * s, 4 * s, 12 * s); });
+      ctx.fillRect(-20 * s, -9 * s, 40 * s, 3 * s); ctx.fillRect(-20 * s, -4 * s, 40 * s, 3 * s);
+    }
+    ctx.restore();
+  }
 
   function drawMonster(monster) {
     const p = project3DTo2D(monster.x, monster.y || 0, monster.z);
@@ -1264,11 +1307,13 @@
     const renderables = [
       { z: player.z, kind: 'player' },
       ...monsters.filter(monster => monster.alive).map(monster => ({ z: monster.z, kind: 'monster', obj: monster })),
-      ...drops.map(drop => ({ z: drop.z, kind: 'drop', obj: drop }))
+      ...drops.map(drop => ({ z: drop.z, kind: 'drop', obj: drop })),
+      ...PROPS.map(prop => ({ z: prop.z, kind: 'prop', obj: prop }))
     ].sort((a, b) => a.z - b.z);
     renderables.forEach(item => {
       if (item.kind === 'monster') drawMonster(item.obj);
       else if (item.kind === 'drop') drawDrop(item.obj);
+      else if (item.kind === 'prop') drawProp(item.obj);
       else { drawShadow(player.x, player.z, 19); drawPlayer(); }
     });
     drawParticles();
