@@ -1507,6 +1507,10 @@ body.title-open #titleMenu, body.title-open #titleMenu *, body.title-open #selec
 .big-world .knight-stage4-sheet-on .ro-knight-stage4-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/knight-stage4-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
 .big-world .knight-stage4-sheet-on .avatar, .big-world .knight-stage4-sheet-on .ro-pixel-sprite { opacity: 0; }
 
+.ro-beastrider-stage1-sheet { display: none; }
+.big-world .beastrider-stage1-sheet-on .ro-beastrider-stage1-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/beastrider-stage1-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
+.big-world .beastrider-stage1-sheet-on .avatar, .big-world .beastrider-stage1-sheet-on .ro-pixel-sprite { opacity: 0; }
+
 .ro-beastrider-stage3-sheet { display: none; }
 .big-world .beastrider-stage3-sheet-on .ro-beastrider-stage3-sheet { display: block; position: absolute; inset: 5px; z-index: 0; background-image: url('../assets/sprites/beastrider-stage3-sprite-sheet.png'); background-repeat: no-repeat; background-size: 400% 600%; image-rendering: pixelated; }
 .big-world .beastrider-stage3-sheet-on .avatar, .big-world .beastrider-stage3-sheet-on .ro-pixel-sprite { opacity: 0; }

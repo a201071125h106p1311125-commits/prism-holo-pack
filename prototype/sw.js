@@ -1,4 +1,4 @@
-const CACHE = 'prism-home-pwa-v287';
+const CACHE = 'prism-home-pwa-v288';
 const CORE = [
   './',
   './index.html',
@@ -65,6 +65,7 @@ const CORE = [
   '../assets/sprites/summoner-stage3-sprite-sheet.png',
   '../assets/sprites/knight-stage1-sprite-sheet.png',
   '../assets/sprites/knight-stage4-sprite-sheet.png',
+  '../assets/sprites/beastrider-stage1-sprite-sheet.png',
   '../assets/sprites/beastrider-stage3-sprite-sheet.png',
   '../assets/sprites/glutton-tyrant-sprite-sheet.png',
   '../assets/icons/icon-192.png',
