@@ -131,6 +131,8 @@
     { kind: 'sign', x: 7, z: -2 },
     { kind: 'fence', x: 0, z: 4 }
   ];
+  const AGGRO_CAP = 4;
+  const SPAWN_OBSTACLES = PROPS.map(prop => ({ x: prop.x, z: prop.z, radius: prop.kind === 'fence' ? 2.6 : 2.2 }));
 
   function postParent(message) {
     message.battle = battleSource;
@@ -256,20 +258,30 @@
         existing.name = cfg.name || existing.name;
         existing.icon = cfg.icon || existing.icon;
         existing.spriteUrl = cfg.spriteUrl || '';
-        existing.isAggressive = cfg.isAggressive !== false;
+        existing.level = num(cfg.level, existing.level);
+        existing.isAggressive = aggressiveForZone(cfg, existing.level);
         existing.drops = Array.isArray(cfg.drops) ? cfg.drops : existing.drops;
+        if (existing.homeX === undefined) {
+          existing.homeX = existing.x; existing.homeZ = existing.z;
+          existing.state = 'wander'; existing.wanderTarget = null; existing.wanderPause = Math.random() * 1.4;
+          existing.alerted = false; existing.alertAge = 0; existing.engaged = false;
+          existing.aggroRadius = 130 + Math.random() * 30;
+        }
         existing.alive = existing.hp > 0;
         return;
       }
       const slot = Number(cfg.slot ?? index);
+      const spawn = spawnMonsterPosition(slot);
       monsters.push({
         eid: cfg.eid, name: cfg.name || '野外怪物', icon: cfg.icon || '👾', race: cfg.race || '',
         level: num(cfg.level, 1), hp: num(cfg.hp, 40), maxHp: Math.max(1, num(cfg.maxHp, cfg.hp || 40)),
         atk: num(cfg.atk, 8), def: num(cfg.def, 0), aspd: Math.max(0.35, num(cfg.aspd, 1)),
-        moveSpeed: Math.max(0.8, num(cfg.moveSpeed, 1.8)), isAggressive: cfg.isAggressive !== false,
+        moveSpeed: Math.max(0.8, num(cfg.moveSpeed, 1.8)), isAggressive: aggressiveForZone(cfg, num(cfg.level, 1)),
         spriteUrl: cfg.spriteUrl || '', drops: Array.isArray(cfg.drops) ? cfg.drops : [],
         boss: Boolean(cfg.boss), elite: Boolean(cfg.elite), alive: true,
-        x: cfg.x ?? -8 + (slot % 4) * 5, y: 0, z: cfg.z ?? -3 + Math.floor(slot / 4) * 2.3,
+        x: spawn.x, y: 0, z: spawn.z, homeX: spawn.x, homeZ: spawn.z,
+        state: 'wander', wanderTarget: null, wanderPause: Math.random() * 1.4,
+        alerted: false, alertAge: 0, engaged: false, aggroRadius: 130 + Math.random() * 30,
         facing: -1, attackCooldown: 0, flash: 0, squash: 0, hitAge: 0, knockX: 0, knockZ: 0, combo: null
       });
     });
@@ -320,6 +332,26 @@
   function randomPatrolTarget() {
     return { x: clampWorld((Math.random() * 2 - 1) * 12), z: clampZ((Math.random() * 2 - 1) * 7) };
   }
+  function aggressiveForZone(cfg = {}, level = 1) {
+    if (battleSource === 'defense') return cfg.isAggressive !== false;
+    return Boolean(cfg.isAggressive === true || cfg.boss || cfg.elite || zone.index >= 6 || num(level, 1) >= 25);
+  }
+  function spawnBlocked(x, z) {
+    if (Math.hypot(x - player.x, z - player.z) < 4.5) return true;
+    return SPAWN_OBSTACLES.some(obstacle => Math.hypot(x - obstacle.x, z - obstacle.z) < obstacle.radius);
+  }
+  function spawnMonsterPosition(slot) {
+    const cols = [-11.5, -4, 4, 11.5];
+    const rows = [-5.5, -1.2, 2.2];
+    const col = ((slot % cols.length) + cols.length) % cols.length;
+    const row = Math.floor(slot / cols.length) % rows.length;
+    for (let attempt = 0; attempt < 14; attempt += 1) {
+      const x = clampWorld(cols[col] + (Math.random() - 0.5) * 2.6);
+      const z = clampZ(rows[row] + (Math.random() - 0.5) * 1.8);
+      if (!spawnBlocked(x, z)) return { x, z };
+    }
+    return { x: clampWorld(cols[col]), z: clampZ(rows[row]) };
+  }
 
   function ensureAudio() {
     if (muted) return null;
@@ -351,6 +383,7 @@
     else if (kind === 'miss') { tone(180, 0.08, 'sine', 0.05, 0, 120); }
     else if (kind === 'squeak') { tone(480, 0.08, 'triangle', 0.05, 0, 220); }
     else if (kind === 'combo') { tone(520, 0.05, 'square', 0.055); }
+    else if (kind === 'alert') { tone(720, 0.08, 'square', 0.06, 0, 980); tone(980, 0.07, 'square', 0.05, 0.08); }
     else { tone(190, 0.07, 'triangle', 0.08, 0, 110); tone(90, 0.05, 'square', 0.045); }
   }
   function spawnDamageNumber(x, z, text, kind = 'damage', opts = {}) {
@@ -386,6 +419,8 @@
     monster.hitAge = 0.16;
     monster.knockX = Math.sign(monster.x - player.x || 1);
     monster.knockZ = Math.sign(monster.z - player.z || 1);
+    monster.engaged = true;
+    monster.state = 'chase';
     if (crit || opts.finalCombo) {
       hitStop = Math.max(hitStop, 0.045);
       shake = Math.max(shake, 0.18);
@@ -561,21 +596,61 @@
     return true;
   }
 
+  function updateMonsterWander(monster, dt) {
+    monster.wanderPause = Math.max(0, monster.wanderPause - dt);
+    if (!monster.wanderTarget || monster.wanderPause > 0) {
+      if (!monster.wanderTarget || monster.wanderPause <= 0) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.random() * 2.1;
+        monster.wanderTarget = {
+          x: clampWorld(monster.homeX + Math.cos(angle) * radius),
+          z: clampZ(monster.homeZ + Math.sin(angle) * radius)
+        };
+        monster.wanderPause = 0.4 + Math.random() * 1.4;
+      }
+      return;
+    }
+    const arrived = moveToward(monster, monster.wanderTarget.x, monster.wanderTarget.z, monster.moveSpeed * 0.42, dt);
+    if (arrived) { monster.wanderTarget = null; monster.wanderPause = 0.6 + Math.random() * 1.6; }
+  }
+
   function updateEnemy(dt) {
+    const chasingCount = monsters.filter(m => m.alive && m.state === 'chase').length;
     monsters.filter(m => m.alive).forEach(monster => {
       monster.y = terrainHeight(monster.x, monster.z);
       monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
+      monster.alertAge = Math.max(0, monster.alertAge - dt);
       const dx = player.x - monster.x;
       const dz = player.z - monster.z;
       const dist = Math.hypot(dx, dz);
-      if (monster.isAggressive && dist < 6) moveToward(monster, player.x, player.z, monster.moveSpeed, dt);
-      if (dist <= 2.15 && monster.attackCooldown <= 0) {
-        monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd));
-        const amount = Math.max(1, Math.round(monster.atk - 2));
-        player.hp = Math.max(0, player.hp - amount);
-        player.flash = 0.16; player.squash = 0.16;
-        spawnDamageNumber(player.x, player.z, `-${amount}`, 'damage', { y: player.y || 0 });
-        postParent({ type: 'ro:playerDamage', amount, hp: player.hp, sp: player.sp });
+      const monsterScreen = project3DTo2D(monster.x, monster.y || 0, monster.z);
+      const playerScreen = project3DTo2D(player.x, player.y || 0, player.z);
+      const screenDist = Math.hypot(monsterScreen.x - playerScreen.x, monsterScreen.y - playerScreen.y);
+
+      if (monster.state === 'chase') {
+        if (!monster.engaged && monster.isAggressive && dist > 8 && screenDist > monster.aggroRadius * 1.4) {
+          monster.state = 'wander';
+          monster.wanderTarget = null;
+          monster.homeX = monster.x; monster.homeZ = monster.z;
+        } else {
+          if (dist > 2.15) moveToward(monster, player.x, player.z, monster.moveSpeed, dt);
+          if (dist <= 2.15 && monster.attackCooldown <= 0) {
+            monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd));
+            const amount = Math.max(1, Math.round(monster.atk - 2));
+            player.hp = Math.max(0, player.hp - amount);
+            player.flash = 0.16; player.squash = 0.16;
+            spawnDamageNumber(player.x, player.z, `-${amount}`, 'damage', { y: player.y || 0 });
+            postParent({ type: 'ro:playerDamage', amount, hp: player.hp, sp: player.sp });
+          }
+        }
+      } else {
+        updateMonsterWander(monster, dt);
+        if (monster.isAggressive && !monster.engaged && screenDist < monster.aggroRadius && chasingCount < AGGRO_CAP) {
+          monster.state = 'chase';
+          monster.alerted = true;
+          monster.alertAge = 0.75;
+          playSound('alert');
+        }
       }
     });
   }
@@ -1118,6 +1193,15 @@
       ctx.fillStyle = '#fff'; ctx.fillText('> <', 0, -30);
     }
     ctx.restore();
+
+    if (monster.alertAge > 0) {
+      ctx.font = 'bold 22px Microsoft JhengHei, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#3D0B14';
+      ctx.strokeText('!', s.x, s.y - 82);
+      ctx.fillStyle = '#FF3B4E';
+      ctx.fillText('!', s.x, s.y - 82);
+    }
 
     const barW = monster.boss ? 76 : 56;
     drawBar(s.x - barW / 2, s.y - 58, barW, Math.max(0, monster.hp / monster.maxHp), '#55d86a');
