@@ -9,39 +9,9 @@
   <title>星界傳說原型</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="home.css?v=431">
+  <link rel="stylesheet" href="home.css?v=432">
 </head>
 <body>
-  <div id="titleMenu" class="title-menu fantasy-title" role="dialog" aria-label="遊戲主選單">
-    <div class="title-stage">
-      <canvas id="titleScene" class="fantasy-title-canvas" aria-hidden="true"></canvas>
-      <div class="title-overlay">
-        <h1 class="game-logo" id="gameLogo">星界傳說</h1>
-        <p class="logo-sub">晴空丘陵、旋轉風車與雲層間的浮空飛艇</p>
-        <div class="title-menu-panel">
-          <button type="button" class="title-hit" data-action="menu-continue" id="menuStart">踏上旅途 (Start)</button>
-          <button type="button" class="title-hit" data-action="import-save" id="menuLoad">讀取 / 匯入存檔</button>
-          <button type="button" class="title-hit" data-action="menu-system" id="menuSystem">環境音效設定</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="selectScreen" class="select-screen terrace-select hidden" role="dialog" aria-label="公會露台選角">
-    <div class="title-stage select-stage">
-      <canvas id="selectTerrace" class="select-canvas" aria-hidden="true"></canvas>
-      <div id="selectStatus" class="select-status" aria-live="polite">
-        <div id="selectDetail" class="select-detail"></div>
-        <div id="selectSlots" class="select-roster"></div>
-      </div>
-      <div class="select-hits">
-        <button type="button" class="select-hit" data-action="select-enter" id="selectEnter">進入世界 (Enter)</button>
-        <button type="button" class="select-hit" data-action="select-delete" id="selectDelete">清除紀錄</button>
-        <button type="button" class="select-hit" data-action="select-back" id="selectBack">返回主頁面</button>
-      </div>
-    </div>
-  </div>
-
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark">◆</span>
@@ -179,8 +149,8 @@
     </div>
   </div>
 
-  <script src="firebase-config.public.js?v=431"></script>
-  <script src="cloud-save.js?v=431"></script>
-  <script src="home.js?v=431"></script>
+  <script src="firebase-config.public.js?v=432"></script>
+  <script src="cloud-save.js?v=432"></script>
+  <script src="home.js?v=432"></script>
 </body>
 </html>
