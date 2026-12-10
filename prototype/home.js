@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-429';
+const APP_VERSION = 'prototype-430';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
@@ -387,7 +387,7 @@ const JOBS = [
   { id: 'traveler', name: '見習旅人', type: 'protagonist', icon: '🧭', attackType: 'physical', production: {}, combat: { hp: 35, atk: 5, def: 3 }, skill: null, desc: '玩家開場初始狀態：尚未取得職業盔甲與同伴，先完成指引任務熟悉操作。' },
   { id: 'knight', name: '聖盾戰士', type: 'hero', icon: '🛡️', attackType: 'physical', reference: '../assets/characters/knight/knight-stage4.png', production: {}, combat: { hp: 190, atk: 18, def: 15 }, skill: { id: 'shield-wall', name: '聖盾守護', desc: '展開金色護盾結界，2 回合受到傷害降低 35%' } },
   { id: 'archer', name: '森林神射手', type: 'hero', icon: '🏹', attackType: 'pierce', reference: '../assets/characters/archer/archer-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 6 }, skill: { id: 'focus-shot', name: '穿透箭', desc: '射出貫穿箭矢，優先攻擊血量最低的怪物' } },
-  { id: 'mage', name: '秘法術士', type: 'hero', icon: '🔮', attackType: 'fire', reference: '../assets/characters/mage/mage-stage4.png', production: {}, combat: { hp: 95, atk: 29, def: 4 }, skill: { id: 'flame-wave', name: '元素波動', desc: '召喚冰霜、火焰或雷電元素，對所有怪物造成少量範圍傷害' } },
+  { id: 'mage', name: '秘法術士', type: 'hero', icon: '🔮', attackType: 'fire', reference: '../assets/characters/mage/mage-stage4.png', production: {}, combat: { hp: 95, atk: 29, def: 4 }, skill: { id: 'flame-wave', name: '元素波動', desc: '召喚冰霜、火焰或雷電元素，對所有怪物造成少量範圍傷害', vfxConfig: { elementColor: 'fire', castType: 'magic_circle', deliveryType: 'ground_zone', hitEffect: 'shockwave', hits: 3, hitInterval: 0.08 } } },
   { id: 'priest', name: '神聖祭司', type: 'hero', icon: '✚', attackType: 'holy', reference: '../assets/characters/priest/priest-stage4.png', production: {}, combat: { hp: 115, atk: 11, def: 8, heal: 10 }, skill: { id: 'heal-aura', name: '祝福光環', desc: '展開治療與增益光環，治療最虛弱的駐守單位' } },
   { id: 'rogue', name: '暗影遊俠', type: 'hero', icon: '🗡️', attackType: 'poison', reference: '../assets/characters/rogue/rogue-stage4.png', production: {}, combat: { hp: 100, atk: 23, def: 7 }, skill: { id: 'critical-edge', name: '十字斬', desc: '35% 機率造成 1.8 倍暗影雙刀傷害' } },
   { id: 'summoner', name: '四靈神使', type: 'hero', icon: '🪄', attackType: 'water', reference: '../assets/characters/summoner/summoner-stage4.png', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'spirit-contract', name: '四靈神使契約', desc: '召喚水、火、大地與風之精靈夥伴，以結界與元素共鳴支援隊伍。' } },

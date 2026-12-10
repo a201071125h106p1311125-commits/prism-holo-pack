@@ -129,9 +129,11 @@
   let drops = [];
   let particles = [];
   let damageNumbers = [];
+  const skillTimers = [];
 
   const BOUND_X = 15;
   const BOUND_Z = 9;
+  const GROUND_SCALE_Y = 0.5;
   const PROPS = [
     { kind: 'tree', x: -11, z: -4 },
     { kind: 'stall', x: 10, z: -5 },
@@ -894,6 +896,154 @@
     return profile === 'heal' ? '#7bf1a8' : profile === 'shield' ? '#8ec5ff' : '#ffffff';
   }
 
+  const SKILL_VFX_PALETTES = {
+    fire: { primary: '#FF8A3D', secondary: '#FFD36B', glow: 'rgba(255,138,61,0.35)' },
+    ice: { primary: '#8FD8FF', secondary: '#FFFFFF', glow: 'rgba(143,216,255,0.35)' },
+    lightning: { primary: '#FFE96B', secondary: '#C9F6FF', glow: 'rgba(255,233,107,0.35)' },
+    void: { primary: '#B78CFF', secondary: '#FF6ED6', glow: 'rgba(183,140,255,0.35)' },
+    holy: { primary: '#FFE9A8', secondary: '#FFFFFF', glow: 'rgba(255,233,168,0.35)' },
+    nature: { primary: '#5EE08A', secondary: '#FFF3A8', glow: 'rgba(94,224,138,0.35)' }
+  };
+
+  function vfxPalette(elementColor, unit) {
+    const text = `${elementColor || ''} ${unit?.attackType || ''} ${unit?.skill?.name || ''} ${unit?.skill?.desc || ''}`;
+    if (elementColor && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(elementColor)) {
+      return { primary: elementColor, secondary: '#FFFFFF', glow: `${elementColor}59` };
+    }
+    if (/fire|火焰|炎|燃燒|熔岩/.test(text)) return SKILL_VFX_PALETTES.fire;
+    if (/ice|water|水|潮汐|海|冰|霜|冷/.test(text)) return SKILL_VFX_PALETTES.ice;
+    if (/lightning|雷|雷霆/.test(text)) return SKILL_VFX_PALETTES.lightning;
+    if (/holy|聖|光|祝福/.test(text)) return SKILL_VFX_PALETTES.holy;
+    if (/dark|暗|黑|影|詛咒|毒|void/.test(text)) return SKILL_VFX_PALETTES.void;
+    if (/wind|風|翼|旋風|nature|自然|草|木/.test(text)) return SKILL_VFX_PALETTES.nature;
+    return SKILL_VFX_PALETTES.holy;
+  }
+
+  function resolveVfxConfig(unit, profile) {
+    const skill = unit?.skill || {};
+    const cfg = skill.vfxConfig || {};
+    const text = `${skill.name || ''} ${skill.desc || ''} ${unit?.attackType || ''}`;
+    const deliveryDefault = profile === 'heal' || profile === 'shield' || profile === 'summon' ? 'self_buff'
+      : profile === 'aoe' ? (/(流星|彗星|隕石|星骸|炎|火)/.test(text) ? 'meteor_fall' : 'ground_zone')
+      : /斬|刃|瞬|突進|連斬|刺/.test(text) ? 'dash_slash'
+      : /箭|彈|飛彈|石彈|投射|箭矢/.test(text) ? 'projectile'
+      : /光柱|審判|光束|聖光/.test(text) ? 'sky_beam'
+      : /領域|風暴|地|沼|泥|潮汐/.test(text) ? 'ground_zone' : 'projectile';
+    const hitDefault = profile === 'aoe' ? 'shockwave'
+      : /冰|水晶|霜/.test(text) ? 'shatter'
+      : /十字|斬|刃/.test(text) ? 'cross_flare' : 'explosion';
+    return {
+      castTime: num(skill.castTime, 0.45),
+      castType: ['magic_circle', 'charge_aura', 'none'].includes(cfg.castType) ? cfg.castType : (profile === 'heal' || profile === 'shield' || profile === 'aoe' ? 'magic_circle' : 'charge_aura'),
+      deliveryType: ['meteor_fall', 'projectile', 'dash_slash', 'sky_beam', 'ground_zone', 'self_buff'].includes(cfg.deliveryType) ? cfg.deliveryType : deliveryDefault,
+      hitEffect: ['explosion', 'cross_flare', 'shatter', 'shockwave'].includes(cfg.hitEffect) ? cfg.hitEffect : hitDefault,
+      hits: Math.max(1, Math.min(6, Math.round(num(cfg.hits, 1)))),
+      hitInterval: Math.max(0.06, Math.min(0.1, num(cfg.hitInterval, 0.08))),
+      elementColor: typeof cfg.elementColor === 'string' && cfg.elementColor ? cfg.elementColor : ''
+    };
+  }
+
+  function spawnCastVfx(unit, cfg, palette) {
+    if (cfg.castType === 'none' || cfg.castTime === 0) return;
+    if (cfg.castType === 'magic_circle') {
+      particles.push({ x: unit.x, z: unit.z, y: 0, h: 0, life: cfg.castTime, maxLife: cfg.castTime, color: palette.primary, secondary: palette.secondary, size: 1.25, shape: 'magic_circle' });
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (i / 10) * Math.PI * 2;
+        particles.push({
+          x: unit.x + Math.cos(angle) * 1.1, z: unit.z + Math.sin(angle) * 0.85,
+          vx: -Math.cos(angle) * 0.8, vz: -Math.sin(angle) * 0.65, vy: 1.4,
+          life: cfg.castTime * 0.9, maxLife: cfg.castTime * 0.9, color: palette.secondary, size: 2, shape: 'star'
+        });
+      }
+    } else {
+      particles.push({ x: unit.x, z: unit.z, y: 0, h: 1, life: cfg.castTime, maxLife: cfg.castTime, color: palette.primary, secondary: palette.secondary, size: 1.15, shape: 'charge_aura' });
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i / 8) * Math.PI * 2;
+        const ox = Math.cos(angle) * 1.25;
+        const oz = Math.sin(angle) * 0.9;
+        particles.push({
+          x: unit.x + ox, z: unit.z + oz, vx: -ox * 2.4, vz: -oz * 1.9, vy: 0.2,
+          life: 0.38, maxLife: 0.38, color: palette.secondary, size: 2, shape: 'star'
+        });
+      }
+    }
+  }
+
+  function spawnDeliveryVfx(from, anchor, cfg, palette, hitIndex, isLast) {
+    const scale = isLast ? 1 : 0.72;
+    if (cfg.deliveryType === 'meteor_fall') {
+      particles.push({ x: anchor.x + 1.7, z: anchor.z - 1.25, targetX: anchor.x, targetZ: anchor.z, y: 0, h: 2.7, vy: -3.4, life: 0.28, maxLife: 0.28, color: palette.primary, secondary: palette.secondary, size: 18 * scale, shape: 'meteor' });
+      spawnSparks(anchor.x, anchor.z, palette.secondary, 4);
+    } else if (cfg.deliveryType === 'projectile') {
+      const dx = anchor.x - from.x;
+      const dz = anchor.z - from.z;
+      const dist = Math.max(0.25, Math.hypot(dx, dz));
+      const speed = 10;
+      particles.push({ x: from.x, z: from.z, y: 0, h: 1, vx: dx / dist * speed, vz: dz / dist * speed, life: 0.24, maxLife: 0.24, color: palette.primary, secondary: palette.secondary, size: 11 * scale, shape: 'projectile' });
+    } else if (cfg.deliveryType === 'dash_slash') {
+      particles.push({ x: anchor.x, z: anchor.z, y: 0, h: 1, life: 0.14, maxLife: 0.14, color: palette.primary, secondary: palette.secondary, size: 20 * scale, shape: 'ghost' });
+      for (let k = 0; k < 2; k += 1) {
+        particles.push({ x: anchor.x, z: anchor.z, y: 0, h: 1, vx: 0, vz: 0, vy: 0, life: 0.12 + k * 0.035, maxLife: 0.12 + k * 0.035, color: palette.primary, secondary: palette.secondary, size: (22 - k * 5) * scale, shape: 'slash', angle: -0.55 + k * 1.1 });
+      }
+    } else if (cfg.deliveryType === 'sky_beam') {
+      particles.push({ x: anchor.x, z: anchor.z, y: 0, h: 0, life: 0.3, maxLife: 0.3, color: palette.primary, secondary: palette.secondary, size: 25 * scale, shape: 'beam' });
+    } else if (cfg.deliveryType === 'ground_zone') {
+      particles.push({ x: anchor.x, z: anchor.z, y: 0, h: 0, life: 0.5, maxLife: 0.5, color: palette.primary, secondary: palette.secondary, size: 1.35 * scale, shape: 'zone' });
+      spawnSparks(anchor.x, anchor.z, palette.secondary, 5);
+    } else {
+      particles.push({ x: from.x, z: from.z, y: 0, h: 1, life: 0.45, maxLife: 0.45, color: palette.primary, secondary: palette.secondary, size: 1.2, shape: 'buff' });
+    }
+  }
+
+  function spawnHitVfx(anchor, cfg, palette, isLast) {
+    const x = anchor.x;
+    const z = anchor.z;
+    if (cfg.hitEffect === 'explosion') {
+      particles.push({ x, z, y: 0, h: 0, life: 0.35, maxLife: 0.35, color: palette.primary, secondary: palette.secondary, size: 18, shape: 'burst_ring' });
+      spawnSparks(x, z, palette.secondary, isLast ? 12 : 7);
+    } else if (cfg.hitEffect === 'cross_flare') {
+      particles.push({ x, y: 0, z, h: 1, life: 0.16, maxLife: 0.16, color: palette.primary, secondary: palette.secondary, size: isLast ? 26 : 18, shape: 'flare' });
+      particles.push({ x, z, y: 0, h: 0, life: 0.3, maxLife: 0.3, color: palette.primary, secondary: palette.secondary, size: 15, shape: 'burst_ring' });
+    } else if (cfg.hitEffect === 'shatter') {
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (i / 10) * Math.PI * 2;
+        particles.push({
+          x, z, y: 0, h: 1, vx: Math.cos(angle) * 2.6, vz: Math.sin(angle) * 2.1, vy: 1.5,
+          life: 0.32, maxLife: 0.32, color: palette.primary, secondary: palette.secondary, size: 3, shape: 'shard', angle
+        });
+      }
+    } else {
+      [0.45, 0.6, 0.75].forEach((life, index) => {
+        particles.push({ x, z, y: 0, h: 0, life, maxLife: life, color: palette.primary, secondary: palette.secondary, size: 10 + index * 5, shape: 'burst_ring' });
+      });
+    }
+    if (isLast) spawnSparks(x, z, palette.secondary, 8);
+  }
+
+  function spawnSkillVfx(unit, target, profile) {
+    const cfg = resolveVfxConfig(unit, profile);
+    const palette = vfxPalette(cfg.elementColor, unit);
+    const anchor = profile === 'heal' ? (lowestAlly(unit) || unit) : profile === 'attack' ? (target || nearestMonsterTo(unit) || unit) : unit;
+    for (let hit = 0; hit < cfg.hits; hit += 1) {
+      const delay = hit * cfg.hitInterval;
+      const isLast = hit === cfg.hits - 1;
+      skillTimers.push({ delay, run: () => {
+        spawnDeliveryVfx(unit, anchor, cfg, palette, hit, isLast);
+        spawnHitVfx(anchor, cfg, palette, isLast);
+      } });
+    }
+  }
+
+  const SkillVFXBuilder = {
+    PALETTES: SKILL_VFX_PALETTES,
+    resolveConfig: resolveVfxConfig,
+    palette: vfxPalette,
+    cast: spawnCastVfx,
+    delivery: spawnDeliveryVfx,
+    hit: spawnHitVfx,
+    play: spawnSkillVfx
+  };
+
   function aliveMonsters() { return monsters.filter(monster => monster.alive); }
   function lowestAlly(unit) {
     return aliveDefenders().sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0];
@@ -988,12 +1138,23 @@
       }
     }
 
+    spawnSkillVfx(unit, target, profile);
     postDefenderStatus(unit, heal);
     refreshSkillBar();
     return true;
   }
 
-  function startCast(skill) { player.cast = { skill, age: 0, duration: 0.45 }; }
+  function startCast(skill) {
+    const castUnit = { skill, attackType: player.attackType };
+    const profile = skillProfile(skill, player.attackType);
+    const cfg = resolveVfxConfig(castUnit, profile);
+    if (cfg.castTime === 0) {
+      executeSkill(player, player.target);
+      return;
+    }
+    player.cast = { skill, age: 0, duration: cfg.castTime };
+    spawnCastVfx(player, cfg, vfxPalette(cfg.elementColor, castUnit));
+  }
   function finishCast(castState) {
     if (castState && castState.skill) {
       executeSkill(player, player.target);
@@ -1212,6 +1373,17 @@
     }
   }
 
+  function updateSkillTimers(dt) {
+    for (let i = skillTimers.length - 1; i >= 0; i -= 1) {
+      const timer = skillTimers[i];
+      timer.delay -= dt;
+      if (timer.delay <= 0) {
+        skillTimers.splice(i, 1);
+        timer.run();
+      }
+    }
+  }
+
   function updateDamageNumbers(dt) {
     for (let i = damageNumbers.length - 1; i >= 0; i -= 1) {
       const n = damageNumbers[i];
@@ -1266,6 +1438,7 @@
     updateCombos(dt);
     updateDrops(dt);
     updateParticles(dt);
+    updateSkillTimers(dt);
     updateDamageNumbers(dt);
     shake = Math.max(0, shake - dt);
     player.lunge = Math.max(0, player.lunge - dt);
@@ -2258,18 +2431,25 @@
   }
 
   function drawParticles() {
+    const oldComposite = ctx.globalCompositeOperation;
+    ctx.globalCompositeOperation = 'lighter';
     particles.forEach(pt => {
       const p = project3DTo2D(pt.x, pt.y || 0, pt.z);
       const s = { x: p.x, y: p.y };
       const y = s.y - (pt.h || 1) * 18 * p.scale;
+      const age = 1 - pt.life / (pt.maxLife || pt.life || 1);
       ctx.globalAlpha = Math.max(0, pt.life / 0.6);
       ctx.strokeStyle = pt.color;
       ctx.fillStyle = pt.color;
       if (pt.shape === 'slash') {
+        ctx.save();
+        ctx.translate(s.x, y - 8);
+        ctx.rotate(pt.angle || 0);
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(s.x, y - 8, pt.size * p.scale, -Math.PI * 0.75, -Math.PI * 0.25);
+        ctx.arc(0, 0, pt.size * p.scale, -Math.PI * 0.75, -Math.PI * 0.25);
         ctx.stroke();
+        ctx.restore();
       } else if (pt.shape === 'star' || pt.shape === 'flare') {
         const size = pt.size * p.scale;
         ctx.lineWidth = pt.shape === 'flare' ? 3 : 2;
@@ -2292,11 +2472,84 @@
         ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.45;
         ctx.fillRect(s.x - pt.size / 2, y - 1, 2, 1);
         ctx.fillRect(s.x + pt.size / 2 - 1, y, 2, 1);
+      } else if (pt.shape === 'magic_circle') {
+        const rx = pt.size * 26 * p.scale * (0.86 + age * 0.14);
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.78;
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, rx * GROUND_SCALE_Y, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = pt.secondary || '#FFFFFF';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, rx * 0.72, rx * GROUND_SCALE_Y * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        for (let k = 0; k < 8; k += 1) {
+          const a = age * Math.PI + (k / 8) * Math.PI * 2;
+          ctx.moveTo(s.x + Math.cos(a) * rx * 0.72, s.y + Math.sin(a) * rx * 0.36);
+          ctx.lineTo(s.x + Math.cos(a) * rx * 0.9, s.y + Math.sin(a) * rx * 0.45);
+        }
+        ctx.stroke();
+      } else if (pt.shape === 'charge_aura') {
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.65;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(s.x, y - 16 * p.scale, 18 * p.scale, 22 * p.scale, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = pt.secondary || '#FFFFFF';
+        for (let k = 0; k < 6; k += 1) {
+          const a = age * 1.6 + (k / 6) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(s.x + Math.cos(a) * 18 * p.scale, y - 16 * p.scale + Math.sin(a) * 22 * p.scale);
+          ctx.lineTo(s.x, y - 16 * p.scale);
+          ctx.stroke();
+        }
+      } else if (pt.shape === 'meteor') {
+        const tail = 18 * p.scale;
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.85;
+        ctx.strokeStyle = pt.secondary || '#FFFFFF';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x + tail * 0.7, y - tail); ctx.stroke();
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(s.x, y, pt.size * 0.42 * p.scale, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.shape === 'projectile') {
+        const tail = 14 * p.scale;
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.85;
+        ctx.strokeStyle = pt.secondary || '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x - Math.sign(pt.vx || 1) * tail, y); ctx.stroke();
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(s.x, y, pt.size * 0.36 * p.scale, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.shape === 'beam') {
+        const height = 120 * p.scale;
+        const bw = pt.size * p.scale;
+        const grad = ctx.createLinearGradient(0, y - height, 0, s.y);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(1, pt.color);
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.42;
+        ctx.fillStyle = grad;
+        ctx.fillRect(s.x - bw / 2, y - height, bw, height);
+      } else if (pt.shape === 'zone') {
+        const rx = pt.size * 24 * p.scale * (0.82 + age * 0.22);
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.7;
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, rx * GROUND_SCALE_Y, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = pt.secondary || '#FFFFFF';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, rx * 0.66, rx * GROUND_SCALE_Y * 0.66, age * 1.4, 0, Math.PI * 1.5); ctx.stroke();
+      } else if (pt.shape === 'buff') {
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.7;
+        ctx.beginPath(); ctx.ellipse(s.x, y - 15 * p.scale, 15 * p.scale, 19 * p.scale, 0, age * Math.PI, Math.PI * 2 + age * Math.PI); ctx.stroke();
+        ctx.strokeStyle = pt.secondary || '#FFFFFF';
+        ctx.beginPath(); ctx.ellipse(s.x, y - 15 * p.scale, 10 * p.scale, 14 * p.scale, 0, -age * Math.PI, Math.PI - age * Math.PI); ctx.stroke();
+      } else if (pt.shape === 'burst_ring') {
+        const radius = pt.size * p.scale * (0.35 + age);
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.8;
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, radius, radius * GROUND_SCALE_Y, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (pt.shape === 'shard') {
+        ctx.save();
+        ctx.translate(s.x, y);
+        ctx.rotate(pt.angle || 0);
+        ctx.globalAlpha = Math.max(0, pt.life / (pt.maxLife || 1)) * 0.85;
+        ctx.fillRect(-pt.size / 2, -pt.size / 2, pt.size, pt.size);
+        ctx.restore();
       } else {
         ctx.fillRect(s.x - pt.size / 2, y - pt.size / 2, pt.size, pt.size);
       }
       ctx.globalAlpha = 1;
     });
+    ctx.globalCompositeOperation = oldComposite;
   }
 
   function drawSpikyBubble(x, y, rx, ry, points = 12) {
