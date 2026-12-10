@@ -1379,6 +1379,31 @@ if (typeof location !== 'undefined') {
   }
 }
 
+/* 來自精緻登入／選角原型的角色對接：?hero=<jobId>&fresh=1 會把主角直接設定為選定職業 */
+const entryParams = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+const entryBranchIds = ['knight', 'archer', 'mage', 'priest', 'rogue', 'summoner', 'shadowblade', 'berserker', 'beastrider'];
+const entryJob = JOBS.find(job => job.id === entryParams.get('hero') && entryBranchIds.includes(job.id));
+if (entryJob) {
+  const entryHero = seedProtagonist(state);
+  if (entryHero) {
+    entryHero.job = entryJob.id;
+    entryHero.branch = entryJob.id;
+    entryHero.advanceStage = 4;
+    entryHero.level = Math.max(entryHero.level, 10);
+    entryHero.name = state.playerName || entryJob.name;
+    entryHero.icon = entryJob.icon;
+    entryHero.type = entryJob.type;
+    entryHero.attackType = entryJob.attackType;
+    entryHero.position = defaultPosition(entryJob.id);
+    entryHero.assignment = 'idle';
+    entryHero.injured = false;
+    refreshJobBase(entryHero);
+    state.selectedHero = entryHero.uid;
+    state.introDone = true;
+    saveState();
+  }
+}
+
 function defaultState() {
   return {
     uid: 1,
@@ -1988,7 +2013,9 @@ function seedProtagonist(owner = state) {
     hero.assignment = 'idle';
     owner.roster.push(hero);
     owner.selectedHero = hero.uid;
+    return hero;
   }
+  return owner.roster.find(hero => hero.isPlayer) || null;
 }
 
 function seedState(s) {
