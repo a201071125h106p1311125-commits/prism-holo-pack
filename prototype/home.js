@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-432';
+const APP_VERSION = 'prototype-434';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -1356,6 +1356,7 @@ if (typeof location !== 'undefined' && new URLSearchParams(location.search).get(
 let state = loadState();
 let activeModal = null;
 let pendingSelectCreate = false;
+let cloudBackupTimer = null;
 settleOfflineProgress();
 if (typeof window !== 'undefined' && window.cloudSave?.init) {
   window.cloudSave.init().catch(() => {});
@@ -2084,7 +2085,6 @@ function saveState() {
   scheduleCloudBackup();
 }
 
-let cloudBackupTimer = null;
 function scheduleCloudBackup() {
   if (typeof window === 'undefined' || !window.cloudSave?.isAvailable?.()) return;
   if (cloudBackupTimer) window.clearTimeout(cloudBackupTimer);
@@ -2400,6 +2400,7 @@ function makeEquipment(templateId, uid, owner = state) {
     subStats: rollSubStats(t.slot),
     slots: new Array(t.slots).fill(null),
     refine: 0,
+    locked: false,
     boundHero: null
   };
 }
@@ -7860,6 +7861,7 @@ function openBuildingModal(buildingId) {
       <button data-action="move-building" data-id="${def.id}">移動位置</button>
       <button data-close>關閉</button>
     </div>`);
+  activeModal = { view: 'building', id: def.id };
 }
 
 function renderBattle() {
@@ -9230,6 +9232,7 @@ document.addEventListener('change', (ev) => {
       b.worker = null;
       afterChange();
     }
+    openBuildingModal(buildingId);
     return;
   }
   if (select.dataset.action === 'world-zone') {
@@ -9306,6 +9309,7 @@ function openJobPreview() {
 
 render();
 openJobPreview();
+if (!state.introDone) openIntroName();
 startWorldVisualLoop();
 if (state.pendingWorldStart) {
   state.pendingWorldStart = false;
