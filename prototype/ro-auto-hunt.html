@@ -75,6 +75,7 @@
   let autoHunt = true;
   let raf = 0;
   let lastTime = 0;
+  let statusClock = 0;
   let hitStop = 0;
   let shake = 0;
   let screenFlash = 0;
@@ -119,6 +120,11 @@
   };
 
   let monsters = [];
+  let party = [];
+  // 防守方集合：守城時由 player 與 party 合併而成，供敵人輪流鎖定；大世界時僅含 player。
+  let defenders = [];
+  // 各防守者上次回報主程式的 HP/SP，避免每幀重複 postMessage。
+  const lastDefenderReport = new Map();
   let drops = [];
   let particles = [];
   let damageNumbers = [];
@@ -142,6 +148,116 @@
   function num(value, fallback) { return Number.isFinite(Number(value)) ? Number(value) : fallback; }
   function clampWorld(value) { return Math.max(-BOUND_X, Math.min(BOUND_X, value)); }
   function clampZ(value) { return Math.max(-BOUND_Z, Math.min(BOUND_Z, value)); }
+
+  const STATUS_DEFS = {
+    poison: { label: '中毒', icon: '☠', kind: 'dot', dotPct: 0.025, powerScale: 0.12, damageTakenMult: 1, defMult: 1, spRegenMult: 1 },
+    burn: { label: '灼燒', icon: '🔥', kind: 'dot', dotPct: 0.035, powerScale: 0.12, damageTakenMult: 1, defMult: 1, spRegenMult: 1 },
+    weaken: { label: '弱化', icon: '🗡', kind: 'debuff', damageTakenMult: 1.15, defMult: 0.85, spRegenMult: 1 },
+    slow: { label: '緩速', icon: '💧', kind: 'debuff', damageTakenMult: 1, defMult: 1, spRegenMult: 0.55 },
+    stun: { label: '暈眩', icon: '💫', kind: 'control', damageTakenMult: 1, defMult: 1, spRegenMult: 1, skipTurn: true }
+  };
+
+  function normalizeStatuses(unit) {
+    if (!unit) return [];
+    if (!Array.isArray(unit.statuses)) unit.statuses = [];
+    unit.statuses = unit.statuses.filter(status => status && STATUS_DEFS[status.type] && Number.isInteger(status.turns) && status.turns > 0).map(status => ({
+      type: status.type,
+      turns: Math.min(4, Math.max(1, status.turns)),
+      power: Number.isFinite(Number(status.power)) ? Number(status.power) : 0
+    }));
+    return unit.statuses;
+  }
+
+  function applyCombatStatus(target, type, turns = 2, power = 0) {
+    if (!target || !STATUS_DEFS[type]) return;
+    normalizeStatuses(target);
+    const existing = target.statuses.find(status => status.type === type);
+    const nextTurns = Math.min(4, Math.max(1, Number(turns) || 2));
+    const nextPower = Number(power) || 0;
+    if (existing) {
+      existing.turns = Math.max(existing.turns, nextTurns);
+      existing.power = Math.max(existing.power || 0, nextPower);
+    } else {
+      target.statuses.push({ type, turns: nextTurns, power: nextPower });
+    }
+  }
+
+  function statusList(unit) { return normalizeStatuses(unit).map(status => ({ ...status, def: STATUS_DEFS[status.type] })); }
+  function statusSummary(unit) { return statusList(unit).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })); }
+  function statusTypeForAttack(attackType) {
+    if (attackType === 'poison') return 'poison';
+    if (attackType === 'fire') return 'burn';
+    if (attackType === 'dark') return 'weaken';
+    if (attackType === 'ice' || attackType === 'water') return 'slow';
+    return null;
+  }
+  function applyAttackStatus(attacker, target) {
+    const type = statusTypeForAttack(attacker?.attackType);
+    if (type) applyCombatStatus(target, type, 2, attacker?.atk || attacker?.power || 0);
+  }
+  function statusDamageTakenMult(unit) { return statusList(unit).reduce((mult, status) => mult * status.def.damageTakenMult, 1); }
+  function statusDefMult(unit) { return statusList(unit).reduce((mult, status) => mult * status.def.defMult, 1); }
+  function statusSkipsTurn(unit) { return statusList(unit).some(status => status.def.skipTurn); }
+  function statusHas(unit, type) { return statusList(unit).some(status => status.type === type); }
+
+  const BOSS_PHASE_THRESHOLDS = [0.7, 0.4];
+  function derivedBossPhase(monster) {
+    if (!monster?.boss) return 1;
+    const pct = Number.isFinite(Number(monster.maxHp)) && monster.maxHp > 0 ? monster.hp / monster.maxHp : 1;
+    if (pct <= BOSS_PHASE_THRESHOLDS[1]) return 3;
+    if (pct <= BOSS_PHASE_THRESHOLDS[0]) return 2;
+    return 1;
+  }
+  function bossPhaseReduction(monster) {
+    const phase = monster?.phase || 1;
+    return phase === 3 ? 0.18 : phase === 2 ? 0.09 : 0;
+  }
+  function bossPhaseAttackMult(monster) {
+    const phase = monster?.phase || 1;
+    return phase === 3 ? 1.2 : phase === 2 ? 1.08 : 1;
+  }
+  function bossPhaseSpeedMult(monster) {
+    const phase = monster?.phase || 1;
+    return phase === 3 ? 1.25 : phase === 2 ? 1.12 : 1;
+  }
+  function syncBossPhase(monster) {
+    const nextPhase = derivedBossPhase(monster);
+    if (nextPhase <= (monster.phase || 1)) return;
+    monster.phase = nextPhase;
+    monster.enraged = nextPhase >= 2;
+    monster.flash = Math.max(monster.flash || 0, 0.22);
+    monster.shake = 0.12;
+    for (let i = 0; i < 18; i += 1) {
+      const angle = (Math.PI * 2 * i) / 18;
+      particles.push({
+        x: monster.x + Math.cos(angle) * 0.45, y: 0, z: monster.z + Math.sin(angle) * 0.45,
+        vx: Math.cos(angle) * 1.5, vz: Math.sin(angle) * 1.5, vy: 1.4, h: 1,
+        life: 0.55, color: nextPhase === 3 ? '#ff5b4a' : '#ffb347', size: nextPhase === 3 ? 24 : 18, shape: 'flare'
+      });
+    }
+    postParent({ type: 'ro:bossPhase', eid: monster.eid, phase: nextPhase, hp: monster.hp, maxHp: monster.maxHp });
+  }
+
+  function tickUnitStatuses(unit) {
+    const tick = { damage: 0 };
+    if (!unit || unit.alive === false || unit.hp <= 0) return tick;
+    const statuses = normalizeStatuses(unit);
+    statuses.forEach(status => {
+      const def = STATUS_DEFS[status.type];
+      if (def.kind === 'dot') {
+        const damage = Math.max(2, Math.round((unit.maxHp || unit.hp || 1) * def.dotPct + status.power * def.powerScale));
+        unit.hp = Math.max(0, unit.hp - damage);
+        status.turns -= 1;
+        tick.damage += damage;
+        unit.flash = 0.06;
+      } else {
+        status.turns -= 1;
+      }
+    });
+    unit.statuses = statuses.filter(status => status.turns > 0);
+    if (unit.hp <= 0) unit.alive = false;
+    return tick;
+  }
 
   function resize() {
     const frame = document.getElementById('frame');
@@ -203,6 +319,223 @@
     return img.complete && img.naturalWidth ? img : null;
   }
 
+  // 守城站位：戰鬥單位在鎮外野地攔截，生產工人留守城鎮內。
+  const PARTY_SLOTS = [
+    { x: -2.3, z: 2.8 }, { x: 2.3, z: 2.8 }, { x: 0, z: 3.8 },
+    { x: -3.5, z: 4.1 }, { x: 3.5, z: 4.1 }, { x: 0, z: 4.7 }
+  ];
+  const COMBAT_SLOTS = [
+    { x: -2.5, z: 1.4 }, { x: 2.5, z: 1.4 }, { x: 0, z: 2.6 },
+    { x: -4.2, z: 2.8 }, { x: 4.2, z: 2.8 }
+  ];
+  const TOWN_SLOTS = [
+    { x: 8.6, z: -2.4 }, { x: 10.6, z: -0.8 }, { x: 8.6, z: 1.6 }, { x: 10.6, z: 2.6 }
+  ];
+  const TOWN_ANCHOR = { x: 9.5, z: 0 };
+
+  function makePartyMember(cfg, index) {
+    const maxHp = Math.max(1, num(cfg.maxHp, 1));
+    const maxSp = Math.max(1, num(cfg.maxSp, 1));
+    const role = cfg.role === 'worker' ? 'worker' : 'combat';
+    return {
+      uid: cfg.uid ?? `party-${index}`,
+      name: cfg.name || '同伴',
+      icon: cfg.icon || '🧑',
+      job: cfg.job || 'traveler',
+      role,
+      level: num(cfg.level, 1),
+      hp: Math.max(0, Math.min(maxHp, num(cfg.hp, maxHp))),
+      maxHp,
+      sp: Math.max(0, Math.min(maxSp, num(cfg.sp, maxSp))),
+      maxSp,
+      atk: num(cfg.atk, 8),
+      def: num(cfg.def, 0),
+      heal: num(cfg.heal, 0),
+      position: cfg.position || 'back',
+      role: cfg.role === 'worker' ? 'worker' : 'combat',
+      taunting: Boolean(cfg.taunting),
+      shieldTurns: num(cfg.shieldTurns, 0),
+      attackType: cfg.attackType || 'physical',
+      statuses: normalizeStatuses({ statuses: Array.isArray(cfg.statuses) ? cfg.statuses : [] }),
+      spriteUrl: cfg.spriteUrl || '',
+      alive: cfg.alive !== false,
+      x: 0, y: 0, z: 0, homeX: 0, homeZ: 0,
+      facing: 1, attackCooldown: 0, flash: 0, squash: 0, lunge: 0, state: 'idle', targetMonster: null
+    };
+  }
+
+  function assignDefenderSlots() {
+    const defense = battleSource === 'defense';
+    let combatIndex = 0;
+    let workerIndex = 0;
+    defenders.forEach(defender => {
+      const isWorker = defender.role === 'worker';
+      const slots = defense ? (isWorker ? TOWN_SLOTS : COMBAT_SLOTS) : PARTY_SLOTS;
+      const slot = slots[(isWorker ? workerIndex : combatIndex) % slots.length];
+      if (isWorker) workerIndex += 1; else combatIndex += 1;
+      defender.homeX = slot.x;
+      defender.homeZ = slot.z;
+      // 只在單位初次進場時站位；戰鬥中的走位與工人待命站位不被每幀覆寫。
+      if (!defender.slotInitialized) {
+        defender.slotInitialized = true;
+        defender.x = slot.x;
+        defender.z = slot.z;
+        defender.y = terrainHeight(slot.x, slot.z);
+      }
+    });
+  }
+
+  function rebuildDefenders() {
+    const defense = battleSource === 'defense';
+    player.isPlayer = true;
+    player.def = num(player.def, 0);
+    player.role = player.role === 'worker' ? 'worker' : 'combat';
+    defenders = defense
+      ? [player, ...party.filter(member => member.alive !== false && member.hp > 0)]
+      : [player];
+    assignDefenderSlots();
+    // 清理怪物失效的鎖定目標
+    monsters.forEach(monster => {
+      if (monster.target && !defenders.includes(monster.target)) monster.target = null;
+    });
+  }
+
+  function aliveDefenders() {
+    return defenders.filter(defender => defender.alive !== false && defender.hp > 0);
+  }
+
+  function combatDefenders(aliveOnly = true) {
+    const list = aliveOnly ? aliveDefenders() : defenders;
+    return list.filter(defender => defender.role !== 'worker');
+  }
+
+  function workerDefenders(aliveOnly = true) {
+    const list = aliveOnly ? aliveDefenders() : defenders;
+    return list.filter(defender => defender.role === 'worker');
+  }
+
+  function nearestMonsterTo(unit) {
+    return monsters.filter(m => m.alive).sort((a, b) => {
+      const da = Math.hypot(a.x - unit.x, a.z - unit.z);
+      const db = Math.hypot(b.x - unit.x, b.z - unit.z);
+      return da - db;
+    })[0] || null;
+  }
+
+  const TAUNT_DEFENDER_JOBS = new Set(['knight', 'angelknight', 'beastrider', 'berserker', 'gateguard', 'earthwalker', 'hearn', 'eleora', 'chaosannihilation']);
+  const DEFENDER_POSITION_ORDER = { front: 0, tower: 1, back: 2 };
+  function defenderTaunting(defender) {
+    return Boolean(defender && (defender.taunting || defender.position === 'front' || defender.shieldTurns > 0 || TAUNT_DEFENDER_JOBS.has(defender.job)));
+  }
+  function defenderThreatRank(defender) {
+    return {
+      taunt: defenderTaunting(defender) ? 0 : 1,
+      role: defender?.role === 'worker' ? 1 : 0,
+      position: DEFENDER_POSITION_ORDER[defender?.position] ?? 2,
+      hp: Number(defender?.hp) || 0
+    };
+  }
+  function compareDefenderThreat(a, b) {
+    const ra = defenderThreatRank(a);
+    const rb = defenderThreatRank(b);
+    return ra.taunt - rb.taunt || ra.role - rb.role || ra.position - rb.position || ra.hp - rb.hp;
+  }
+  function pickDefenderTarget(monster) {
+    const alive = aliveDefenders();
+    if (!alive.length) return null;
+    // 混合攔截優先：有戰鬥單位存活時，怪物優先壓制嘲諷/前排戰鬥型；戰鬥全倒後才轉攻城鎮工人。
+    const combat = alive.filter(defender => defender.role !== 'worker');
+    const pool = combat.length ? combat : alive;
+    const best = pool.slice().sort((a, b) => compareDefenderThreat(a, b)
+      || (Math.hypot(a.x - monster.x, a.z - monster.z) - Math.hypot(b.x - monster.x, b.z - monster.z)))[0];
+    if (monster.target && alive.includes(monster.target) && pool.includes(monster.target) && compareDefenderThreat(monster.target, best) <= 0) {
+      return monster.target;
+    }
+    return best;
+  }
+
+  function attackMonsterAsDefender(unit, monster, dt) {
+    unit.attackCooldown = Math.max(0, unit.attackCooldown - dt);
+    const dist = Math.hypot(monster.x - unit.x, monster.z - unit.z);
+    if (dist > 2.15) {
+      moveToward(unit, monster.x, monster.z, unit.moveSpeed || 2.4, dt);
+      return;
+    }
+    if (unit.attackCooldown > 0) return;
+    unit.attackCooldown = Math.max(0.4, 1 / Math.max(0.35, num(unit.aspd, 1.1)));
+    unit.facing = monster.x >= unit.x ? 1 : -1;
+    unit.lunge = 0.12;
+    const crit = Math.random() < 0.12;
+    const amount = Math.max(1, Math.round((num(unit.atk, 8) || 8) * 0.9 + Math.random() * 4));
+    dealDamage(monster, amount, { crit, source: unit });
+  }
+
+  function updateDefenderSquad(dt) {
+    if (battleSource !== 'defense') return;
+    const combatAlive = combatDefenders(true);
+    const workersAlive = workerDefenders(true);
+    const combatDown = combatAlive.length === 0;
+    // 戰鬥型同伴（非玩家）在野地主動輸出；玩家沿用 updateCombat 自動索敵。
+    party.filter(member => member.alive !== false && member.hp > 0 && member.isPlayer !== true).forEach(member => {
+      const isWorker = member.role === 'worker';
+      if (isWorker && !combatDown) {
+        // 工人留守城鎮：回到鎮內站位，不主動出手。
+        member.state = 'idle';
+        member.targetMonster = null;
+        const homeDist = Math.hypot(member.homeX - member.x, member.homeZ - member.z);
+        if (homeDist > 0.6) moveToward(member, member.homeX, member.homeZ, 1.8, dt);
+        return;
+      }
+      const target = nearestMonsterTo(member);
+      member.targetMonster = target;
+      if (!target) { member.state = 'idle'; return; }
+      member.state = 'combat';
+      attackMonsterAsDefender(member, target, dt);
+    });
+    // 戰鬥單位全倒後，工人離鎮上前最後防守；仍無防守者時由主程式結算失守。
+    if (combatDown && workersAlive.length) {
+      workersAlive.forEach(worker => {
+        if (worker === player) return;
+        const target = nearestMonsterTo(worker);
+        worker.targetMonster = target;
+        if (!target) { worker.state = 'idle'; return; }
+        worker.state = 'combat';
+        attackMonsterAsDefender(worker, target, dt);
+      });
+    }
+  }
+
+  function postDefenderDamage(target, amount) {
+    if (!target) return;
+    const payload = {
+      type: 'ro:playerDamage',
+      amount,
+      hp: target.hp,
+      maxHp: target.maxHp,
+      sp: target.sp,
+      maxSp: target.maxSp,
+      uid: target.uid,
+      taunted: defenderTaunting(target),
+      statuses: statusSummary(target)
+    };
+    postParent(payload);
+  }
+
+  function tickCombatStatuses() {
+    monsters.filter(monster => monster.alive !== false).forEach(monster => {
+      const tick = tickUnitStatuses(monster);
+      if (tick.damage > 0) {
+        syncBossPhase(monster);
+        postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: tick.damage, crit: false, miss: false, statuses: statusSummary(monster), statusTick: true });
+        if (monster.hp <= 0) killMonster(monster);
+      }
+    });
+    defenders.forEach(defender => {
+      const tick = tickUnitStatuses(defender);
+      if (tick.damage > 0) postDefenderDamage(defender, tick.damage);
+    });
+  }
+
   function syncSnapshot(data) {
     if (!data) return;
     active = data.active !== false;
@@ -237,11 +570,26 @@
       player.sp = Math.max(0, Math.min(player.maxSp, num(p.sp, player.sp)));
       player.atk = num(p.atk, player.atk);
       player.def = num(p.def, player.def);
+      player.role = p.role === 'worker' ? 'worker' : 'combat';
+      player.taunting = Boolean(p.taunting);
+      player.shieldTurns = num(p.shieldTurns, player.shieldTurns || 0);
+      player.attackType = p.attackType || player.attackType || 'physical';
+      player.statuses = Array.isArray(p.statuses) && p.statuses.length ? normalizeStatuses({ statuses: p.statuses }) : (player.statuses || []);
+      player.heal = num(p.heal, player.heal || 0);
       player.aspd = Math.max(0.35, num(p.aspd, player.aspd));
       player.moveSpeed = Math.max(1.2, num(p.moveSpeed, player.moveSpeed));
       if (p.potions) player.potions = { hp: Math.max(0, num(p.potions.hp, 0)), sp: Math.max(0, num(p.potions.sp, 0)) };
       if (p.leveledUpAt) levelBeam = 1.2;
     }
+
+    const existingParty = new Map(party.map(member => [String(member.uid), member]));
+    party = Array.isArray(data.party) ? data.party.map((cfg, index) => {
+      const member = makePartyMember(cfg, index);
+      const old = existingParty.get(String(cfg.uid ?? `party-${index}`));
+      if (old && !(Array.isArray(cfg.statuses) && cfg.statuses.length)) member.statuses = old.statuses || [];
+      if (old && !cfg.attackType) member.attackType = old.attackType || member.attackType;
+      return member;
+    }) : [];
 
     const incomingIds = new Set((data.enemies || []).map(enemy => String(enemy.eid)));
     monsters.forEach(old => { if (!incomingIds.has(String(old.eid))) sceneRemove(old); });
@@ -262,6 +610,11 @@
         existing.level = num(cfg.level, existing.level);
         existing.isAggressive = aggressiveForZone(cfg, existing.level);
         existing.drops = Array.isArray(cfg.drops) ? cfg.drops : existing.drops;
+        existing.attackType = cfg.attackType || existing.attackType || 'physical';
+        existing.statuses = Array.isArray(cfg.statuses) && cfg.statuses.length ? normalizeStatuses({ statuses: cfg.statuses }) : (existing.statuses || []);
+        existing.phase = Math.max(1, num(cfg.phase, existing.phase || derivedBossPhase(existing)));
+        existing.phaseCount = num(cfg.phaseCount, existing.phaseCount || 1);
+        existing.enraged = existing.phase >= 2;
         if (existing.homeX === undefined) {
           existing.homeX = existing.x; existing.homeZ = existing.z;
           existing.state = 'wander'; existing.wanderTarget = null; existing.wanderPause = Math.random() * 1.4;
@@ -279,7 +632,10 @@
         atk: num(cfg.atk, 8), def: num(cfg.def, 0), aspd: Math.max(0.35, num(cfg.aspd, 1)),
         moveSpeed: Math.max(0.8, num(cfg.moveSpeed, 1.8)), isAggressive: aggressiveForZone(cfg, num(cfg.level, 1)),
         spriteUrl: cfg.spriteUrl || '', drops: Array.isArray(cfg.drops) ? cfg.drops : [],
+        attackType: cfg.attackType || 'physical', statuses: normalizeStatuses({ statuses: Array.isArray(cfg.statuses) ? cfg.statuses : [] }),
         boss: Boolean(cfg.boss), elite: Boolean(cfg.elite), alive: true,
+        phase: Math.max(1, num(cfg.phase, 1)), phaseCount: num(cfg.phaseCount, cfg.boss ? 3 : 1),
+        enraged: Boolean(cfg.enraged),
         x: spawn.x, y: 0, z: spawn.z, homeX: spawn.x, homeZ: spawn.z,
         state: 'wander', wanderTarget: null, wanderPause: Math.random() * 1.4,
         alerted: false, alertAge: 0, engaged: false, aggroRadius: 130 + Math.random() * 30,
@@ -288,6 +644,7 @@
     });
 
     if (!data.active || !(data.enemies && data.enemies.length)) drops = [];
+    rebuildDefenders();
     refreshInventory();
     setActive(active);
   }
@@ -342,8 +699,9 @@
     return SPAWN_OBSTACLES.some(obstacle => Math.hypot(x - obstacle.x, z - obstacle.z) < obstacle.radius);
   }
   function spawnMonsterPosition(slot) {
-    const cols = [-11.5, -4, 4, 11.5];
-    const rows = [-5.5, -1.2, 2.2];
+    const defense = battleSource === 'defense';
+    const cols = defense ? [-11.5, -7.5, -3.5] : [-11.5, -4, 4, 11.5];
+    const rows = defense ? [-4.5, 0, 4] : [-5.5, -1.2, 2.2];
     const col = ((slot % cols.length) + cols.length) % cols.length;
     const row = Math.floor(slot / cols.length) % rows.length;
     for (let attempt = 0; attempt < 14; attempt += 1) {
@@ -413,8 +771,10 @@
   function dealDamage(monster, amount, opts = {}) {
     if (!monster.alive) return;
     const crit = Boolean(opts.crit);
-    const real = Math.max(1, Math.round(amount - monster.def));
+    applyAttackStatus(opts.source, monster);
+    const real = Math.max(1, Math.round(amount * statusDamageTakenMult(monster) * (1 - bossPhaseReduction(monster)) - monster.def * statusDefMult(monster)));
     monster.hp = Math.max(0, monster.hp - real);
+    syncBossPhase(monster);
     monster.flash = 0.06;
     monster.squash = 0.16;
     monster.hitAge = 0.16;
@@ -437,7 +797,7 @@
     }
     playSound(crit || opts.finalCombo ? 'crit' : opts.kind === 'combo' ? 'combo' : 'hit');
     playSound('squeak');
-    postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: real, crit, miss: false });
+    postParent({ type: 'ro:enemyDamage', eid: monster.eid, amount: real, crit, miss: false, statuses: statusSummary(monster) });
     if (monster.hp <= 0) killMonster(monster);
   }
 
@@ -446,6 +806,7 @@
     shake = Math.max(shake, 0.05);
     combatLootPending = true;
     if (player.target === monster) player.target = null;
+    monster.target = null;
     postParent({ type: 'ro:enemyDead', eid: monster.eid });
     (monster.drops || []).forEach(drop => {
       drops.push({
@@ -469,6 +830,7 @@
 
   function drinkPotion(kind) {
     let used = false;
+    const hpBefore = player.hp;
     if (kind === 'hp' && player.potions.hp > 0 && player.hp < player.maxHp) {
       player.potions.hp -= 1;
       player.hp = Math.min(player.maxHp, player.hp + 28);
@@ -482,7 +844,7 @@
       used = true;
     }
     if (used) {
-      postParent({ type: 'ro:potion', kind, hp: player.hp, sp: player.sp, potions: { ...player.potions } });
+      postParent({ type: 'ro:potion', kind, hp: player.hp, sp: player.sp, heal: Math.max(0, player.hp - hpBefore), potions: { ...player.potions } });
     }
     refreshInventory();
   }
@@ -501,7 +863,7 @@
     }
     if (skill === 'skill2') {
       monsters.filter(m => m.alive && Math.hypot(m.x - player.x, m.z - player.z) <= 5).forEach(monster => {
-        dealDamage(monster, Math.round((player.atk || 10) * 1.2), { kind: 'magic' });
+        dealDamage(monster, Math.round((player.atk || 10) * 1.2), { kind: 'magic', source: player });
         monster.x = clampWorld(monster.x + Math.sign(monster.x - player.x || 1) * 1.4);
         monster.z = clampZ(monster.z + Math.sign(monster.z - player.z || 1) * 1.2);
       });
@@ -519,7 +881,7 @@
       const final = monster.combo.remaining === 1;
       const amount = Math.max(6, Math.round((player.atk + 8) * (final ? 1.15 : 1)));
       monster.combo.sum += amount;
-      dealDamage(monster, amount, { kind: 'combo', finalCombo: final });
+      dealDamage(monster, amount, { kind: 'combo', finalCombo: final, source: player });
       monster.combo.remaining -= 1;
       if (monster.combo.remaining <= 0) {
         spawnDamageNumber(monster.x, monster.z, `Total ${monster.combo.sum}`, 'total', { vy: -155, life: 1.1, y: (monster.y || 0) + 1.15 });
@@ -590,7 +952,7 @@
         postParent({ type: 'ro:enemyDamage', eid: target.eid, amount: 0, crit: false, miss: true });
       } else {
         const crit = Math.random() < 0.12;
-        dealDamage(target, player.atk || 10, { crit });
+        dealDamage(target, player.atk || 10, { crit, source: player });
         spawnSlash(target.x, target.z, '#62C8FF', 24);
         spawnSlash(target.x, target.z, '#ffffff', 18);
       }
@@ -622,27 +984,50 @@
       monster.y = terrainHeight(monster.x, monster.z);
       monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
       monster.alertAge = Math.max(0, monster.alertAge - dt);
-      const dx = player.x - monster.x;
-      const dz = player.z - monster.z;
+      if (statusSkipsTurn(monster)) return;
+      const slowed = statusHas(monster, 'slow');
+      const moveMult = slowed ? 0.65 : 1;
+      const cooldownMult = slowed ? 1.45 : 1;
+      const target = pickDefenderTarget(monster);
+      monster.target = target;
+      const defense = battleSource === 'defense';
+      const anchor = defense ? TOWN_ANCHOR : { x: player.x, z: player.z };
+      const tx = target ? target.x : anchor.x;
+      const tz = target ? target.z : anchor.z;
+      const dx = tx - monster.x;
+      const dz = tz - monster.z;
       const dist = Math.hypot(dx, dz);
       const monsterScreen = project3DTo2D(monster.x, monster.y || 0, monster.z);
-      const playerScreen = project3DTo2D(player.x, player.y || 0, player.z);
-      const screenDist = Math.hypot(monsterScreen.x - playerScreen.x, monsterScreen.y - playerScreen.y);
+      const targetScreen = target ? project3DTo2D(target.x, target.y || 0, target.z) : project3DTo2D(anchor.x, 0, anchor.z);
+      const screenDist = Math.hypot(monsterScreen.x - targetScreen.x, monsterScreen.y - targetScreen.y);
 
-      if (monster.state === 'chase') {
+      if (defense) {
+        // 攻城怪物持續往城鎮推進；攔截到戰鬥單位就優先交戰，脫身後繼續攻城鎮。
+        monster.state = 'chase';
+        monster.engaged = Boolean(target);
+        if (dist > 2.15) moveToward(monster, tx, tz, monster.moveSpeed * moveMult, dt);
+        if (target && dist <= 2.15 && monster.attackCooldown <= 0) {
+          monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd) * cooldownMult / bossPhaseSpeedMult(monster));
+          const amount = Math.max(1, Math.round(monster.atk * bossPhaseAttackMult(monster) - 2));
+          target.hp = Math.max(0, target.hp - amount);
+          target.flash = 0.16; target.squash = 0.16;
+          spawnDamageNumber(target.x, target.z, `-${amount}`, 'damage', { y: target.y || 0 });
+          postDefenderDamage(target, amount);
+        }
+      } else if (monster.state === 'chase') {
         if (!monster.engaged && monster.isAggressive && dist > 8 && screenDist > monster.aggroRadius * 1.4) {
           monster.state = 'wander';
           monster.wanderTarget = null;
           monster.homeX = monster.x; monster.homeZ = monster.z;
         } else {
-          if (dist > 2.15) moveToward(monster, player.x, player.z, monster.moveSpeed, dt);
-          if (dist <= 2.15 && monster.attackCooldown <= 0) {
-            monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd));
+          if (dist > 2.15) moveToward(monster, tx, tz, monster.moveSpeed * moveMult, dt);
+          if (target && dist <= 2.15 && monster.attackCooldown <= 0) {
+            monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd) * cooldownMult);
             const amount = Math.max(1, Math.round(monster.atk - 2));
-            player.hp = Math.max(0, player.hp - amount);
-            player.flash = 0.16; player.squash = 0.16;
-            spawnDamageNumber(player.x, player.z, `-${amount}`, 'damage', { y: player.y || 0 });
-            postParent({ type: 'ro:playerDamage', amount, hp: player.hp, sp: player.sp });
+            target.hp = Math.max(0, target.hp - amount);
+            target.flash = 0.16; target.squash = 0.16;
+            spawnDamageNumber(target.x, target.z, `-${amount}`, 'damage', { y: target.y || 0 });
+            postDefenderDamage(target, amount);
           }
         }
       } else {
@@ -695,20 +1080,45 @@
     }
   }
 
+  function syncDefenderHp() {
+    if (battleSource !== 'defense') return;
+    // 把各防守者目前 HP / SP 回傳主程式；僅在數值變動時送出，避免每幀洗 postMessage。
+    defenders.forEach(defender => {
+      const alive = defender.hp > 0;
+      const signature = `${Math.round(defender.hp)}|${Math.round(defender.sp)}|${alive ? 1 : 0}`;
+      if (lastDefenderReport.get(String(defender.uid)) === signature) return;
+      lastDefenderReport.set(String(defender.uid), signature);
+      postParent({
+        type: 'ro:playerStatus',
+        uid: defender.uid,
+        hp: defender.hp,
+        maxHp: defender.maxHp,
+        sp: defender.sp,
+        maxSp: defender.maxSp,
+        alive
+      });
+    });
+  }
+
   function update(dt, time) {
     if (hitStop > 0) { hitStop -= dt; return; }
     updateAmbient(dt);
     player.y = terrainHeight(player.x, player.z);
+    rebuildDefenders();
+    syncDefenderHp();
     camera.x = 0;
     camera.z = 0;
     screenFlash = Math.max(0, screenFlash - dt);
     if (autoHunt) {
       const usedLoot = updateLoot(dt);
       const usedCombat = usedLoot ? false : updateCombat(dt);
-      if (!usedLoot && !usedCombat) updatePatrol(dt);
+      if (!usedLoot && !usedCombat && battleSource !== 'defense') updatePatrol(dt);
     } else {
       player.state = 'idle';
     }
+    updateDefenderSquad(dt);
+    statusClock += dt;
+    if (statusClock >= 1) { statusClock = 0; tickCombatStatuses(); }
     updateEnemy(dt);
     updateCombos(dt);
     updateDrops(dt);
@@ -1103,6 +1513,19 @@
     ctx.fillStyle = 'rgba(35,30,65,.35)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * p.scale, rx * p.scale * 0.34, 0, 0, Math.PI * 2); ctx.fill();
   }
+  function drawStatusBadges(unit, yOffset = 76) {
+    const badges = statusList(unit);
+    if (!badges.length) return;
+    const p = project3DTo2D(unit.x, unit.y || 0, unit.z);
+    ctx.save();
+    ctx.font = '11px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 3;
+    ctx.fillText(badges.map(status => status.def.icon).join(' '), p.x, p.y - yOffset * p.scale);
+    ctx.restore();
+  }
   function drawProp(prop) {
     const p = project3DTo2D(prop.x, 0, prop.z);
     const s = p.scale * 1.5;
@@ -1194,8 +1617,17 @@
     drawBar(s.x - barW / 2, s.y - 58, barW, Math.max(0, monster.hp / monster.maxHp), '#55d86a');
     ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
     ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
-    ctx.fillText(monster.name, s.x, s.y - 64);
+    const phaseLabel = monster.boss && (monster.phase || 1) > 1 ? ` · P${monster.phase}` : '';
+    ctx.fillText(`${monster.name}${phaseLabel}`, s.x, s.y - 64);
     ctx.shadowBlur = 0;
+    if (monster.boss && monster.enraged) {
+      ctx.strokeStyle = monster.phase === 3 ? 'rgba(255,91,74,.85)' : 'rgba(255,179,71,.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + 2, (monster.boss ? 26 : 17) * 1.05, (monster.boss ? 26 : 17) * 0.36, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    drawStatusBadges(monster, 78);
 
     if (player.target === monster) {
       ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 2;
@@ -1235,6 +1667,7 @@
     ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
     ctx.fillText(`${player.name} Lv.${player.level}`, s.x, s.y - 64);
     ctx.shadowBlur = 0;
+    drawStatusBadges(player, 78);
 
     if (player.cast) {
       const pct = Math.max(0, Math.min(1, player.cast.age / player.cast.duration));
@@ -1247,6 +1680,39 @@
       grad.addColorStop(1, 'rgba(255,212,84,.8)');
       ctx.fillStyle = grad; ctx.fillRect(s.x - 8, s.y - 90, 16, 90);
     }
+  }
+
+  function drawCompanion(member) {
+    const p = project3DTo2D(member.x, member.y || 0, member.z);
+    const s = { x: p.x, y: p.y };
+    const bounce = Math.abs(Math.sin(performance.now() / 460 + member.uid)) * 1.6;
+    drawShadow(member.x, member.z, 15);
+    ctx.save();
+    ctx.translate(s.x, s.y - bounce);
+    ctx.scale(member.facing * p.scale * 0.86, p.scale * 0.86);
+    const companionSprite = loadImage(member.spriteUrl);
+    if (companionSprite) {
+      const cw = companionSprite.naturalWidth / 4;
+      const ch = companionSprite.naturalHeight / 6;
+      ctx.drawImage(companionSprite, 0, 0, cw, ch, -20, -32, 40, 40);
+    } else {
+      const robeColors = { knight: '#4f6fd8', archer: '#3f9d68', mage: '#7a5fd8', priest: '#e8e0f8', rogue: '#3a3548', smith: '#9a6b3f', farmer: '#5f9e57', lumberjack: '#7a4f31', miner: '#5c6f7a', traveler: '#3f6fd8' };
+      ctx.fillStyle = robeColors[member.job] || '#5872a8';
+      ctx.beginPath(); ctx.roundRect(-11, -24, 22, 22, 7); ctx.fill();
+      ctx.fillStyle = '#ffd7b5'; ctx.beginPath(); ctx.arc(0, -30, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2b2038'; ctx.fillRect(-8, -36, 16, 4);
+      ctx.font = '15px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(member.icon, 15, -18);
+    }
+    ctx.restore();
+
+    drawBar(s.x - 23, s.y - 52, 46, Math.max(0, member.hp / member.maxHp), '#55d86a');
+    drawBar(s.x - 23, s.y - 45, 46, Math.max(0, member.sp / member.maxSp), '#54a8ff');
+    ctx.font = '10px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ctx.fillText(`${member.name} Lv.${member.level}`, s.x, s.y - 58);
+    ctx.shadowBlur = 0;
+    drawStatusBadges(member, 70);
   }
 
   function drawBar(x, y, w, pct, color) {
@@ -1375,6 +1841,40 @@
     });
   }
 
+  function drawDefenseTown() {
+    if (battleSource !== 'defense') return;
+    ctx.save();
+    // 柵欄線：隔開野外攔截區與鎮內防守區。
+    for (let i = 0; i < 6; i += 1) {
+      const z = -3.6 + i * 1.44;
+      const p = project3DTo2D(7.0, 0, z);
+      const s = p.scale;
+      ctx.fillStyle = '#6b4a2f';
+      ctx.fillRect(p.x - 2 * s, p.y - 16 * s, 4 * s, 16 * s);
+      ctx.fillStyle = '#8a6a48';
+      ctx.fillRect(p.x - 2.6 * s, p.y - 18 * s, 5.2 * s, 3 * s);
+    }
+    // 鎮內房舍。
+    [[9.2, -1.6], [10.4, 1.4]].forEach(([x, z]) => {
+      const p = project3DTo2D(x, 0, z);
+      const s = p.scale;
+      ctx.fillStyle = '#8a6a48';
+      ctx.fillRect(p.x - 10 * s, p.y - 14 * s, 20 * s, 14 * s);
+      ctx.fillStyle = '#5d3f28';
+      ctx.beginPath();
+      ctx.moveTo(p.x - 12 * s, p.y - 14 * s);
+      ctx.lineTo(p.x, p.y - 22 * s);
+      ctx.lineTo(p.x + 12 * s, p.y - 14 * s);
+      ctx.fill();
+    });
+    const gate = project3DTo2D(TOWN_ANCHOR.x, 0, TOWN_ANCHOR.z);
+    ctx.font = `${Math.round(18 * gate.scale)}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🏰', gate.x, gate.y - 26 * gate.scale);
+    ctx.restore();
+  }
+
   function draw(time) {
     drawBackground(time);
     ctx.save();
@@ -1382,14 +1882,17 @@
       const magnitude = Math.min(2, shake * 40);
       ctx.translate((Math.random() - 0.5) * magnitude, (Math.random() - 0.5) * magnitude);
     }
+    drawDefenseTown();
     const renderables = [
       { z: player.z, kind: 'player' },
+      ...party.filter(member => member.alive).map(member => ({ z: member.z, kind: 'party', obj: member })),
       ...monsters.filter(monster => monster.alive).map(monster => ({ z: monster.z, kind: 'monster', obj: monster })),
       ...drops.map(drop => ({ z: drop.z, kind: 'drop', obj: drop })),
       ...PROPS.map(prop => ({ z: prop.z, kind: 'prop', obj: prop }))
     ].sort((a, b) => a.z - b.z);
     renderables.forEach(item => {
       if (item.kind === 'monster') drawMonster(item.obj);
+      else if (item.kind === 'party') drawCompanion(item.obj);
       else if (item.kind === 'drop') drawDrop(item.obj);
       else if (item.kind === 'prop') drawProp(item.obj);
       else { drawShadow(player.x, player.z, 19); drawPlayer(); }
