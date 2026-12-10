@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-425';
+const APP_VERSION = 'prototype-429';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
@@ -4213,6 +4213,8 @@ function roWorldSnapshotMessage() {
     spriteUrl: heroSpriteSheet(hero || playerBase),
     aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
     moveSpeed: 3.1,
+    skill: defender?.skill || null,
+    skillCooldown: defender?.skillCooldown || 0,
     potions: { ...state.potions }
   };
   player.leveledUpAt = hero && hero.level > oldLevel ? Date.now() : null;
@@ -4277,6 +4279,8 @@ function roDefenseSnapshotMessage() {
     spriteUrl: heroSpriteSheet(hero || playerBase),
     aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
     moveSpeed: 3.1,
+    skill: defender?.skill || null,
+    skillCooldown: defender?.skillCooldown || 0,
     potions: { ...state.potions }
   };
   const enemies = (state.enemy?.units || []).filter(enemy => enemy.hp > 0).map((enemy, index) => {
@@ -4324,6 +4328,8 @@ function roDefenseSnapshotMessage() {
       heal: defender.heal || 0,
       position: defender.position,
       shieldTurns: defender.shieldTurns || 0,
+      skill: defender.skill || null,
+      skillCooldown: defender.skillCooldown || 0,
       spriteUrl: hero ? heroSpriteSheet(hero) : '',
       statuses: statusList(defender).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })),
       alive: !defender.dead
@@ -4463,6 +4469,10 @@ function handleWorldRoMessage(data) {
     if (defender) {
       defender.hp = Math.max(0, Number(data.hp ?? defender.hp) || 0);
       defender.sp = Math.max(0, Number(data.sp ?? defender.sp) || 0);
+      if (Number.isFinite(Number(data.shieldTurns))) defender.shieldTurns = Math.max(0, Math.round(Number(data.shieldTurns)));
+      if (Number.isFinite(Number(data.skillCooldown))) defender.skillCooldown = Math.max(0, Math.round(Number(data.skillCooldown)));
+      const linkedHero = heroById(defender.uid);
+      if (linkedHero) linkedHero.worldSkillCooldown = defender.skillCooldown;
       defender.dead = defender.hp <= 0;
     }
     if (w.defenders.length && w.defenders.every(d => d.dead)) settleWorld(false);
@@ -4554,6 +4564,8 @@ function handleDefenseRoMessage(data) {
       if (Number.isFinite(Number(data.maxHp))) defender.maxHp = Math.max(1, Number(data.maxHp));
       if (Number.isFinite(Number(data.maxSp))) defender.maxSp = Math.max(1, Number(data.maxSp));
       defender.dead = defender.hp <= 0;
+      if (Number.isFinite(Number(data.shieldTurns))) defender.shieldTurns = Math.max(0, Math.round(Number(data.shieldTurns)));
+      if (Number.isFinite(Number(data.skillCooldown))) defender.skillCooldown = Math.max(0, Math.round(Number(data.skillCooldown)));
       if (Array.isArray(data.statuses)) defender.statuses = normalizeStatuses({ statuses: data.statuses });
     }
     return;
@@ -4580,6 +4592,8 @@ function handleDefenseRoMessage(data) {
       if (Number.isFinite(Number(data.maxSp))) defender.maxSp = Math.max(1, Number(data.maxSp));
       defender.dead = defender.hp <= 0;
       defender.lastDamage = Number(data.amount) || 0;
+      if (Number.isFinite(Number(data.shieldTurns))) defender.shieldTurns = Math.max(0, Math.round(Number(data.shieldTurns)));
+      if (Number.isFinite(Number(data.skillCooldown))) defender.skillCooldown = Math.max(0, Math.round(Number(data.skillCooldown)));
       if (Array.isArray(data.statuses)) defender.statuses = normalizeStatuses({ statuses: data.statuses });
     }
     if (defenderList.length && defenderList.every(d => d.dead)) settleNight(false);
@@ -5580,79 +5594,8 @@ function startEventBossBattle(bossId) {
 }
 
 function castWorldSkill(heroId, auto = false) {
-  const w = state.world;
-  if (!LEGACY_COMBAT_METHOD) { addLog('舊大世界戰鬥方式已移除，等待新戰鬥規格。'); return afterChange(); }
-  if (w.mode !== 'combat') { addLog('要先點選怪物進入戰鬥才能施放技能。'); return afterChange(); }
-  const hero = heroById(Number(heroId));
-  const defender = w.defenders.find(d => d.uid === Number(heroId));
-  if (!hero || !defender || defender.dead || defender.skillCooldown > 0) return afterChange();
-  defender.sp = defender.sp ?? defender.maxSp ?? 100;
-  defender.maxSp = defender.maxSp ?? 100;
-  if (defender.sp < 25) { if (!auto) addLog('SP 不足，無法施放技能。'); return afterChange(); }
-
-  const enemies = w.enemies.filter(e => e.hp > 0);
-  const alive = w.defenders.filter(d => !d.dead);
-  const skillName = defender.skill?.name || '職業技能';
-  const passive = jobPassive(defender.job);
-  markCastVisual(defender);
-  if (!enemies.length) return afterChange();
-
-  if (defender.job === 'knight') {
-    defender.shieldTurns = 2;
-    addLog(`${hero.name}展開${skillName}，短時間受到傷害降低。`);
-  } else if (defender.job === 'priest' || defender.job === 'smith') {
-    const wounded = alive.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-    if (wounded) {
-      const heal = Math.max(6, Math.round((defender.heal || defender.atk * 0.6 + 6) * 1.4 * passive.healMult));
-      wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
-      wounded.lastDamage = 0;
-      addLog(`${hero.name}使用${skillName}，治療 ${wounded.name} ${heal} 點。`);
-    }
-  } else if (defender.job === 'mage') {
-    enemies.forEach(enemy => {
-      const exploited = exploitsWeakness(defender, enemy);
-      const weakness = exploited ? passive.weaknessMult : 1;
-      const raceMult = raceDamageMult(defender, enemy);
-      const isCrit = criticalStrike(defender);
-      const damage = Math.max(2, Math.round(defender.atk * 0.75 * weakness * raceMult * incomingDamageTakenMult(enemy) * (isCrit ? critMultiplier(defender) : 1)));
-      enemy.hp -= damage;
-      applyAttackStatus(defender, enemy);
-      enemy.lastDamage = damage;
-      enemy.lastCrit = isCrit;
-      enemy.lastWeak = exploited;
-      defender.lastAttack = (defender.lastAttack || 0) + damage;
-      defender.lastAttackCrit = isCrit;
-      defender.lastDamage = 0;
-      defender.lastCrit = false;
-      markHitVisual(enemy, 'enemy');
-    });
-    addLog(`${hero.name}施放${skillName}，攻擊所有野外怪物。`);
-  } else {
-    const target = defender.job === 'archer' ? enemies.sort((a, b) => a.hp - b.hp)[0] : (targetEnemy() || enemies[0]);
-    const exploited = exploitsWeakness(defender, target);
-    const weakness = exploited ? passive.weaknessMult : 1;
-    const raceMult = raceDamageMult(defender, target);
-    const rogueProc = defender.job === 'rogue' ? Math.random() < 0.35 : true;
-    const mult = defender.job === 'rogue' ? (rogueProc ? 1.8 : 1.2) : 1.8;
-    const isCrit = criticalStrike(defender);
-    const damage = Math.max(3, Math.round(defender.atk * mult * weakness * raceMult * incomingDamageTakenMult(target) * (isCrit ? critMultiplier(defender) : 1)));
-    target.hp -= damage;
-    applyAttackStatus(defender, target);
-    target.lastDamage = damage;
-    target.lastCrit = isCrit;
-    target.lastWeak = exploited;
-    defender.lastAttack = damage;
-    defender.lastAttackCrit = isCrit;
-    defender.lastDamage = 0;
-    defender.lastCrit = false;
-    markAttackVisual(defender, 'def');
-    markHitVisual(target, 'enemy');
-    addLog(`${hero.name}使用${skillName}，對 ${target.name} 造成 ${damage} 傷害。`);
-  }
-
-  defender.sp = Math.max(0, defender.sp - 25);
-  defender.skillCooldown = SKILL_COOLDOWNS[defender.job] || 3;
-  hero.worldSkillCooldown = defender.skillCooldown;
+  const iframe = document.getElementById('roBattleIframe');
+  iframe?.contentWindow?.postMessage({ type: 'ro:requestSkill', uid: Number(heroId), auto: Boolean(auto) }, '*');
   afterChange();
 }
 
