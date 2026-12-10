@@ -9,72 +9,35 @@
   <title>星界傳說原型</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="home.css?v=430">
+  <link rel="stylesheet" href="home.css?v=431">
 </head>
 <body>
-  <div id="titleMenu" class="title-menu" role="dialog" aria-label="遊戲主選單">
+  <div id="titleMenu" class="title-menu fantasy-title" role="dialog" aria-label="遊戲主選單">
     <div class="title-stage">
-      <img id="titleScene" class="title-scene title-static-bg" src="../assets/title-bg.png" alt="星界傳說奇幻城鎮主選單">
-      <div class="title-motion" aria-hidden="true">
-        <span class="motion-cloud motion-cloud-1"></span>
-        <span class="motion-cloud motion-cloud-2"></span>
-        <span class="motion-cloud motion-cloud-3"></span>
-        <span class="motion-sunlight"></span>
-        <span class="motion-waterfall"></span>
-        <span class="motion-bird"></span>
-        <span class="motion-leaves"></span>
-        <span class="motion-flag"></span>
-        <span class="motion-creature turtle-left"></span>
-        <span class="motion-creature mushroom-left"></span>
-        <span class="motion-creature fox-left"></span>
-        <span class="motion-creature mushroom-right"></span>
-        <span class="motion-creature turtle-right"></span>
-        <span class="motion-creature fox-right"></span>
-        <span class="motion-fox-eye"></span>
-        <span class="motion-grass grass-left"></span>
-        <span class="motion-grass grass-right"></span>
-      </div>
-      <div class="title-hits">
-        <button type="button" class="title-hit" data-action="menu-new" id="menuStart" aria-label="開始冒險"></button>
-        <button type="button" class="title-hit" data-action="menu-continue" id="menuContinue" aria-label="繼續遊戲"></button>
-        <button type="button" class="title-hit" data-action="menu-continue" id="menuLoad" aria-label="讀取遊戲"></button>
-        <button type="button" class="title-hit" data-action="menu-system" id="menuSystem" aria-label="遊戲設定"></button>
-        <button type="button" class="title-hit" data-action="menu-quit" id="menuQuit" aria-label="離開遊戲"></button>
-        <button type="button" class="title-hit title-top-hit" data-action="title-volume" id="titleVolume" aria-label="音量"></button>
-        <button type="button" class="title-hit title-top-hit" data-action="title-fullscreen" id="titleFullscreen" aria-label="全螢幕"></button>
-        <button type="button" class="title-hit title-top-hit" data-action="title-language" id="titleLanguage" aria-label="語言"></button>
+      <canvas id="titleScene" class="fantasy-title-canvas" aria-hidden="true"></canvas>
+      <div class="title-overlay">
+        <h1 class="game-logo" id="gameLogo">星界傳說</h1>
+        <p class="logo-sub">晴空丘陵、旋轉風車與雲層間的浮空飛艇</p>
+        <div class="title-menu-panel">
+          <button type="button" class="title-hit" data-action="menu-continue" id="menuStart">踏上旅途 (Start)</button>
+          <button type="button" class="title-hit" data-action="import-save" id="menuLoad">讀取 / 匯入存檔</button>
+          <button type="button" class="title-hit" data-action="menu-system" id="menuSystem">環境音效設定</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <div id="selectScreen" class="select-screen hidden" role="dialog" aria-label="選擇角色">
+  <div id="selectScreen" class="select-screen terrace-select hidden" role="dialog" aria-label="公會露台選角">
     <div class="title-stage select-stage">
-      <video id="selectBg" class="select-bg" autoplay muted loop playsinline preload="auto" poster="../assets/select-bg.jpg" aria-hidden="true">
-        <source src="../assets/select-bg.mp4" type="video/mp4">
-      </video>
-      <div class="select-motion" aria-hidden="true">
-        <span class="select-cloud select-cloud-1"></span>
-        <span class="select-cloud select-cloud-2"></span>
-        <span class="select-sunlight"></span>
-        <span class="select-swordsman"></span>
-        <span class="select-sword-glint"></span>
-        <span class="select-bush bush-left"></span>
-        <span class="select-bush bush-right"></span>
-        <span class="select-flower flower-left"></span>
-        <span class="select-flower flower-right"></span>
-      </div>
+      <canvas id="selectTerrace" class="select-canvas" aria-hidden="true"></canvas>
       <div id="selectStatus" class="select-status" aria-live="polite">
         <div id="selectDetail" class="select-detail"></div>
         <div id="selectSlots" class="select-roster"></div>
       </div>
       <div class="select-hits">
-        <button type="button" class="select-hit" data-action="select-create" id="selectCreate" aria-label="建立角色"></button>
-        <button type="button" class="select-hit" data-action="select-delete" id="selectDelete" aria-label="刪除角色"></button>
-        <button type="button" class="select-hit" data-action="select-back" id="selectBack" aria-label="返回"></button>
-        <button type="button" class="select-hit" data-action="select-enter" id="selectEnter" aria-label="進入遊戲"></button>
-        <button type="button" class="select-hit select-top-hit" data-action="select-system" id="selectSystem" aria-label="系統設定"></button>
-        <button type="button" class="select-hit select-top-hit" data-action="select-help" id="selectHelp" aria-label="遊戲說明"></button>
-        <button type="button" class="select-hit select-top-hit" data-action="select-quit" id="selectQuit" aria-label="結束遊戲"></button>
+        <button type="button" class="select-hit" data-action="select-enter" id="selectEnter">進入世界 (Enter)</button>
+        <button type="button" class="select-hit" data-action="select-delete" id="selectDelete">清除紀錄</button>
+        <button type="button" class="select-hit" data-action="select-back" id="selectBack">返回主頁面</button>
       </div>
     </div>
   </div>
@@ -216,8 +179,8 @@
     </div>
   </div>
 
-  <script src="firebase-config.public.js?v=430"></script>
-  <script src="cloud-save.js?v=430"></script>
-  <script src="home.js?v=430"></script>
+  <script src="firebase-config.public.js?v=431"></script>
+  <script src="cloud-save.js?v=431"></script>
+  <script src="home.js?v=431"></script>
 </body>
 </html>

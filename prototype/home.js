@@ -1,6 +1,7 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-430';
+const APP_VERSION = 'prototype-431';
+const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
 
@@ -6187,6 +6188,10 @@ function ritualSound(kind, rarityId) {
 let titleSceneRaf = 0;
 let titleSceneBooted = false;
 let titleLoop = null;
+let selectTerraceRaf = 0;
+let selectTerraceBooted = false;
+let selectTerraceLoop = null;
+let selectView = 0;
 let titleAudio = null;
 
 function menuSound(kind) {
@@ -6245,135 +6250,358 @@ function setupTitleScene() {
   const canvas = document.getElementById('titleScene');
   if (!canvas || !canvas.getContext) return;
   if (!titleSceneBooted) {
-  const ctx = canvas.getContext('2d');
-  let cssWidth = 0;
-  let cssHeight = 0;
-  let dpr = 1;
-  const resize = () => {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    const rect = canvas.getBoundingClientRect();
-    cssWidth = Math.max(1, rect.width);
-    cssHeight = Math.max(1, rect.height);
-    canvas.width = Math.floor(cssWidth * dpr);
-    canvas.height = Math.floor(cssHeight * dpr);
-  };
-  window.addEventListener('resize', resize);
-  resize();
+    const ctx = canvas.getContext('2d');
+    let cssWidth = 0;
+    let cssHeight = 0;
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      cssWidth = Math.max(1, rect.width);
+      cssHeight = Math.max(1, rect.height);
+      canvas.width = Math.floor(cssWidth * dpr);
+      canvas.height = Math.floor(cssHeight * dpr);
+    };
+    window.addEventListener('resize', resize);
+    resize();
 
-  const fireflies = Array.from({ length: 28 }, (_, i) => ({
-    x: (i * 0.37 + 0.13) % 1,
-    y: 0.35 + ((i * 0.21) % 0.5),
-    phase: i * 0.71,
-    speed: 0.5 + ((i * 0.13) % 0.9),
-    size: 1.5 + ((i * 0.29) % 2.2)
-  }));
-  const clouds = Array.from({ length: 5 }, (_, i) => ({
-    x: (i * 0.23 + 0.08) % 1,
-    y: 0.12 + ((i * 0.17) % 0.22),
-    speed: 0.006 + ((i * 0.11) % 0.01),
-    scale: 0.7 + ((i * 0.19) % 0.7)
-  }));
+    const clouds = Array.from({ length: 5 }, (_, i) => ({
+      x: (i * 0.23 + 0.08) % 1,
+      y: 0.12 + ((i * 0.17) % 0.2),
+      speed: 0.004 + ((i * 0.11) % 0.008),
+      scale: 0.72 + ((i * 0.19) % 0.62)
+    }));
+    const fluff = Array.from({ length: 24 }, (_, i) => ({
+      x: (i * 0.41 + 0.09) % 1,
+      phase: i * 0.73,
+      speed: 0.000035 + ((i * 0.000021) % 0.00005),
+      size: 1.6 + ((i * 0.29) % 2.4)
+    }));
 
-  const draw = (now) => {
-    const t = now / 1000;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const zoom = 1.08 + Math.min(0.12, t / 14);
-    ctx.translate(cssWidth / 2, cssHeight / 2);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-cssWidth / 2, -cssHeight / 2);
+    const hillY = (x, H, t) => H * 0.72 + Math.sin(x * 0.012 + t * 0.22) * 12;
 
-    const sky = ctx.createLinearGradient(0, 0, 0, cssHeight);
-    sky.addColorStop(0, '#17334a');
-    sky.addColorStop(0.55, '#2d5b58');
-    sky.addColorStop(1, '#243f2e');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, cssWidth, cssHeight);
+    const draw = (now) => {
+      const t = now / 1000;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
+      const W = cssWidth;
+      const H = cssHeight;
 
-    const glow = ctx.createRadialGradient(cssWidth * 0.74, cssHeight * 0.24, 8, cssWidth * 0.74, cssHeight * 0.24, 150);
-    glow.addColorStop(0, 'rgba(255, 238, 178, 0.55)');
-    glow.addColorStop(1, 'rgba(255, 238, 178, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, cssWidth, cssHeight);
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#79bfe8');
+      sky.addColorStop(0.58, '#cdefff');
+      sky.addColorStop(1, '#f6f4d9');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = 'rgba(45, 78, 78, 0.82)';
-    ctx.beginPath();
-    ctx.moveTo(0, cssHeight * 0.72);
-    for (let x = 0; x <= cssWidth; x += 40) {
-      const y = cssHeight * 0.5 + Math.sin(x * 0.012 + t * 0.03) * 26;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(cssWidth, cssHeight * 0.72);
-    ctx.closePath();
-    ctx.fill();
+      const sun = ctx.createRadialGradient(W * 0.18, H * 0.18, 8, W * 0.18, H * 0.18, W * 0.28);
+      sun.addColorStop(0, 'rgba(255, 238, 166, 0.72)');
+      sun.addColorStop(1, 'rgba(255, 238, 166, 0)');
+      ctx.fillStyle = sun;
+      ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = 'rgba(31, 58, 49, 0.92)';
-    ctx.beginPath();
-    ctx.moveTo(0, cssHeight * 0.78);
-    for (let x = 0; x <= cssWidth; x += 36) {
-      const y = cssHeight * 0.62 + Math.cos(x * 0.015 + t * 0.02) * 18;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(cssWidth, cssHeight * 0.78);
-    ctx.closePath();
-    ctx.fill();
+      clouds.forEach(cloud => {
+        const x = ((cloud.x + t * cloud.speed / 60) % 1.25 - 0.12) * W;
+        const y = cloud.y * H;
+        ctx.globalAlpha = 0.82;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 46 * cloud.scale, 13 * cloud.scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 24 * cloud.scale, y + 5, 32 * cloud.scale, 10 * cloud.scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(x - 24 * cloud.scale, y + 6, 28 * cloud.scale, 9 * cloud.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
 
-    const ground = cssHeight * 0.76;
-    const groundGrad = ctx.createLinearGradient(0, ground, 0, cssHeight);
-    groundGrad.addColorStop(0, '#284f33');
-    groundGrad.addColorStop(1, '#102418');
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, ground, cssWidth, cssHeight - ground);
-
-    ctx.globalAlpha = 0.34;
-    ctx.fillStyle = '#dceff0';
-    clouds.forEach(cloud => {
-      const x = ((cloud.x + t * cloud.speed / 60) % 1.25 - 0.12) * cssWidth;
-      const y = cloud.y * cssHeight;
+      const millX = W * 0.24;
+      const millBase = H * 0.79;
+      const millTop = H * 0.47;
+      ctx.fillStyle = '#f3e7cf';
+      ctx.strokeStyle = '#8b6a3e';
+      ctx.lineWidth = Math.max(2, W * 0.003);
       ctx.beginPath();
-      ctx.ellipse(x, y, 44 * cloud.scale, 12 * cloud.scale, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + 22 * cloud.scale, y + 5, 30 * cloud.scale, 10 * cloud.scale, 0, 0, Math.PI * 2);
+      ctx.moveTo(millX - 28 * W / 1200, millBase);
+      ctx.lineTo(millX - 14 * W / 1200, millTop);
+      ctx.lineTo(millX + 14 * W / 1200, millTop);
+      ctx.lineTo(millX + 28 * W / 1200, millBase);
+      ctx.closePath();
       ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = '46px serif';
-    ctx.fillText('🌳', cssWidth * 0.18, ground + 12);
-    ctx.fillText('🏰', cssWidth * 0.56, ground + 8);
-    ctx.fillText('🌲', cssWidth * 0.84, ground + 14);
-
-    const heroY = ground - 16 + Math.sin(t * 2.3) * 3;
-    const slimeY = ground - 10 + Math.sin(t * 1.8 + 1) * 3;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(cssWidth * 0.34, ground + 10, 26, 6, 0, 0, Math.PI * 2);
-    ctx.ellipse(cssWidth * 0.68, ground + 8, 24, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = '42px serif';
-    ctx.fillText('🧭', cssWidth * 0.34, heroY);
-    ctx.font = '34px serif';
-    ctx.fillText('🐌', cssWidth * 0.68, slimeY);
-
-    fireflies.forEach(fly => {
-      const x = (fly.x * cssWidth + Math.sin(t * fly.speed + fly.phase) * 24 + cssWidth) % cssWidth;
-      const y = ground + fly.y * cssHeight * 0.18 + Math.cos(t * 0.9 + fly.phase) * 12;
-      const alpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 + fly.phase));
-      ctx.fillStyle = `rgba(255, 224, 112, ${alpha.toFixed(3)})`;
+      ctx.stroke();
+      ctx.fillStyle = '#8b4f35';
       ctx.beginPath();
-      ctx.arc(x, y, fly.size, 0, Math.PI * 2);
+      ctx.moveTo(millX - 20 * W / 1200, millTop);
+      ctx.lineTo(millX, millTop - 24 * H / 675);
+      ctx.lineTo(millX + 20 * W / 1200, millTop);
+      ctx.closePath();
       ctx.fill();
-    });
-  };
+      ctx.fillStyle = '#6b4a2e';
+      ctx.fillRect(millX - 5 * W / 1200, millTop + 18 * H / 675, 10 * W / 1200, 14 * H / 675);
 
-  const loop = (now) => {
-    draw(now);
-    titleSceneRaf = requestAnimationFrame(loop);
-  };
-  titleLoop = loop;
-  titleSceneBooted = true;
+      const hubX = millX;
+      const hubY = millTop + 12 * H / 675;
+      const bladeLen = 46 * Math.min(W, H) / 675;
+      ctx.save();
+      ctx.translate(hubX, hubY);
+      ctx.rotate(t * 0.35);
+      ctx.strokeStyle = '#71512f';
+      ctx.fillStyle = 'rgba(250, 241, 214, 0.88)';
+      ctx.lineWidth = Math.max(3, bladeLen * 0.12);
+      for (let i = 0; i < 4; i += 1) {
+        ctx.save();
+        ctx.rotate(i * Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(bladeLen, -bladeLen * 0.18);
+        ctx.lineTo(bladeLen * 0.92, bladeLen * 0.22);
+        ctx.lineTo(0, bladeLen * 0.1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.fillStyle = '#5c3f25';
+      ctx.beginPath();
+      ctx.arc(hubX, hubY, Math.max(4, bladeLen * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+
+      const shipX = ((t * 0.035) % 1.35 - 0.17) * W;
+      const shipY = H * 0.24 + Math.sin(t * 0.7) * 10;
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = '#5d6d86';
+      ctx.beginPath();
+      ctx.ellipse(shipX, shipY, W * 0.105, H * 0.052, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#40516a';
+      ctx.fillRect(shipX - W * 0.034, shipY + H * 0.035, W * 0.068, H * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(shipX - W * 0.052, shipY + H * 0.034);
+      ctx.lineTo(shipX - W * 0.082, shipY + H * 0.012);
+      ctx.lineTo(shipX - W * 0.055, shipY + H * 0.012);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#334157';
+      ctx.lineWidth = 2;
+      ctx.save();
+      ctx.translate(shipX - W * 0.074, shipY + H * 0.052);
+      ctx.rotate(t * 7);
+      ctx.beginPath();
+      ctx.moveTo(-8, 0); ctx.lineTo(8, 0);
+      ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+      ctx.stroke();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+
+      const ground = H * 0.7;
+      const groundGrad = ctx.createLinearGradient(0, ground, 0, H);
+      groundGrad.addColorStop(0, '#86ad58');
+      groundGrad.addColorStop(1, '#3f7038');
+      ctx.fillStyle = groundGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      ctx.lineTo(0, hillY(0, H, t));
+      for (let x = 0; x <= W; x += 32) ctx.lineTo(x, hillY(x, H, t));
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(43, 92, 45, 0.55)';
+      ctx.lineWidth = 1.5;
+      for (let x = 14; x < W; x += 26) {
+        const y = hillY(x, H, t);
+        const sway = Math.sin(t * 1.4 + x * 0.05) * 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 2);
+        ctx.quadraticCurveTo(x + sway, y - 10, x + sway * 1.4, y - 16);
+        ctx.stroke();
+      }
+
+      fluff.forEach(dot => {
+        const rise = (t * dot.speed * 1000 + dot.phase) % 1;
+        const x = dot.x * W + Math.sin(t * 0.8 + dot.phase) * 22;
+        const y = H * 0.34 + rise * H * 0.44;
+        const alpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.6 + dot.phase));
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, dot.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    };
+
+    const loop = (now) => {
+      draw(now);
+      titleSceneRaf = requestAnimationFrame(loop);
+    };
+    titleLoop = loop;
+    titleSceneBooted = true;
   }
   if (!titleSceneRaf && titleLoop) titleSceneRaf = requestAnimationFrame(titleLoop);
+}
+
+function setupSelectTerrace() {
+  const canvas = document.getElementById('selectTerrace');
+  if (!canvas || !canvas.getContext) return;
+  if (!selectTerraceBooted) {
+    const ctx = canvas.getContext('2d');
+    let cssWidth = 0;
+    let cssHeight = 0;
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      cssWidth = Math.max(1, rect.width);
+      cssHeight = Math.max(1, rect.height);
+      canvas.width = Math.floor(cssWidth * dpr);
+      canvas.height = Math.floor(cssHeight * dpr);
+    };
+    window.addEventListener('resize', resize);
+    resize();
+
+    const clouds = Array.from({ length: 4 }, (_, i) => ({
+      x: (i * 0.27 + 0.05) % 1,
+      y: 0.16 + ((i * 0.12) % 0.22),
+      speed: 0.003 + ((i * 0.009) % 0.006),
+      scale: 0.75 + ((i * 0.17) % 0.5)
+    }));
+    const motes = Array.from({ length: 18 }, (_, i) => ({
+      x: (i * 0.37 + 0.11) % 1,
+      y: 0.3 + ((i * 0.23) % 0.5),
+      phase: i * 0.61,
+      size: 1.4 + ((i * 0.19) % 2)
+    }));
+
+    const draw = (now) => {
+      const t = now / 1000;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
+      const W = cssWidth;
+      const H = cssHeight;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#9fd7f2');
+      sky.addColorStop(0.55, '#dff4ff');
+      sky.addColorStop(1, '#f8f0dd');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      clouds.forEach(cloud => {
+        const x = ((cloud.x + t * cloud.speed / 60) % 1.2 - 0.1) * W;
+        const y = cloud.y * H;
+        ctx.globalAlpha = 0.78;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 42 * cloud.scale, 12 * cloud.scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 22 * cloud.scale, y + 5, 28 * cloud.scale, 9 * cloud.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      const topY = H * 0.56;
+      const floorGrad = ctx.createLinearGradient(0, topY, 0, H);
+      floorGrad.addColorStop(0, '#efe7d8');
+      floorGrad.addColorStop(1, '#b8a88e');
+      ctx.fillStyle = floorGrad;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.12, topY);
+      ctx.lineTo(W * 0.88, topY);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(68, 58, 96, 0.18)';
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i < 5; i += 1) {
+        const y = topY + (H - topY) * (i / 5);
+        ctx.beginPath();
+        ctx.moveTo(W * 0.12 - (W * 0.12) * (i / 5), y);
+        ctx.lineTo(W * 0.88 + (W * 0.12) * (i / 5), y);
+        ctx.stroke();
+      }
+      for (let i = -3; i <= 3; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + i * W * 0.055, topY);
+        ctx.lineTo(W / 2 + i * W * 0.16, H);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let i = 0; i < 6; i += 1) {
+        const x = (i * 0.19 + 0.05) * W + Math.sin(t * 0.3 + i) * 10;
+        ctx.beginPath();
+        ctx.ellipse(x, topY - H * 0.045 + Math.cos(i) * 4, W * 0.11, H * 0.035, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const drawColumn = (x) => {
+        ctx.fillStyle = '#f1eee6';
+        ctx.strokeStyle = '#b9ac96';
+        ctx.lineWidth = Math.max(2, W * 0.003);
+        ctx.fillRect(x - W * 0.018, H * 0.08, W * 0.036, topY - H * 0.08);
+        ctx.strokeRect(x - W * 0.018, H * 0.08, W * 0.036, topY - H * 0.08);
+        ctx.fillRect(x - W * 0.026, H * 0.065, W * 0.052, H * 0.035);
+        ctx.fillRect(x - W * 0.026, topY - H * 0.018, W * 0.052, H * 0.024);
+        ctx.strokeStyle = 'rgba(58, 112, 64, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, H * 0.13);
+        ctx.quadraticCurveTo(x + W * 0.02, H * 0.3, x - W * 0.008, topY - H * 0.05);
+        ctx.stroke();
+        for (let i = 0; i < 7; i += 1) {
+          const y = H * (0.15 + i * 0.055);
+          const offset = Math.sin(i * 1.7 + x) * W * 0.012;
+          ctx.fillStyle = i % 3 === 0 ? '#f2a7b7' : '#6fa85c';
+          ctx.beginPath();
+          ctx.arc(x + offset, y, Math.max(2, W * 0.004), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+      drawColumn(W * 0.06);
+      drawColumn(W * 0.94);
+
+      ctx.strokeStyle = '#d8cfbd';
+      ctx.lineWidth = Math.max(3, H * 0.012);
+      ctx.beginPath();
+      ctx.moveTo(W * 0.1, topY - H * 0.02);
+      ctx.lineTo(W * 0.9, topY - H * 0.02);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(120, 105, 82, 0.4)';
+      ctx.lineWidth = 2;
+      for (let x = W * 0.13; x < W * 0.88; x += W * 0.055) {
+        ctx.beginPath();
+        ctx.moveTo(x, topY - H * 0.02);
+        ctx.lineTo(x, topY + H * 0.015);
+        ctx.stroke();
+      }
+
+      motes.forEach(mote => {
+        const x = mote.x * W + Math.sin(t * 0.9 + mote.phase) * 18;
+        const y = mote.y * H + Math.cos(t * 0.7 + mote.phase) * 10;
+        const alpha = 0.25 + 0.75 * Math.abs(Math.sin(t * 1.8 + mote.phase));
+        ctx.fillStyle = `rgba(255, 224, 138, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, mote.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    };
+
+    const loop = (now) => {
+      draw(now);
+      selectTerraceRaf = requestAnimationFrame(loop);
+    };
+    selectTerraceLoop = loop;
+    selectTerraceBooted = true;
+  }
+  if (!selectTerraceRaf && selectTerraceLoop) selectTerraceRaf = requestAnimationFrame(selectTerraceLoop);
+}
+
+function stopSelectTerrace() {
+  if (selectTerraceRaf) {
+    cancelAnimationFrame(selectTerraceRaf);
+    selectTerraceRaf = 0;
+  }
 }
 
 function stopTitleScene() {
@@ -6381,6 +6609,7 @@ function stopTitleScene() {
     cancelAnimationFrame(titleSceneRaf);
     titleSceneRaf = 0;
   }
+  stopSelectTerrace();
 }
 
 function closeTitleMenu() {
@@ -6407,47 +6636,91 @@ function renderSelectStatus() {
   const slots = document.getElementById('selectSlots');
   if (!root || !detail || !slots) return;
 
-  const roster = orderedSelectRoster();
+  const roster = orderedSelectRoster().slice(0, 3);
   const hero = selectedCharacter();
   if (!hero) {
-    detail.innerHTML = '<div class="select-detail-empty">尚無角色；點右側「建立角色」創見習旅人。</div>';
-    slots.innerHTML = Array.from({ length: 4 }, () => '<button type="button" class="select-slot empty" disabled>空位</button>').join('');
+    detail.innerHTML = '<div class="select-detail-empty">尚無冒險者紀錄；點擊空白底座或「進入世界」，將以預設旅人建立 Slot 1 存檔。</div>';
+    slots.innerHTML = Array.from({ length: 3 }, (_, index) => `
+      <div class="select-slot empty">
+        <button type="button" class="slot-avatar" data-action="select-default" aria-label="Slot ${index + 1} 空白紀錄位">
+          <span class="rune-circle"></span>
+          <span class="paper-hero view-${selectView}"><em class="paper-icon">✧</em></span>
+          <span class="slot-slot-label">Slot ${index + 1}</span>
+          <strong class="slot-name">空白紀錄位</strong>
+          <span class="slot-meta">等待冒險者登入</span>
+        </button>
+        <span class="slot-arrows">
+          <button type="button" data-action="select-rotate" data-dir="-1" aria-label="向左旋轉" disabled>◀</button>
+          <button type="button" data-action="select-rotate" data-dir="1" aria-label="向右旋轉" disabled>▶</button>
+        </span>
+      </div>`).join('');
     return;
   }
 
   const stats = heroStats(hero);
-  const rarityName = RARITIES[hero.rarity]?.name || hero.rarity;
+  const zone = currentZone();
+  const equippedWeapon = state.equipment.find(e => e.boundHero === hero.uid && e.slot === 'weapon');
   const jobName = hero.jobBase?.name || hero.job.name || hero.job;
+  const stageLabel = hero.advanceStage ? `階段 ${hero.advanceStage + 1}` : '初級';
   detail.innerHTML = `
-    <div class="select-detail-title">✦ 角色資料</div>
+    <div class="select-detail-title">✦ 冒險者手札</div>
     <div class="select-detail-main">
       <span class="select-detail-icon">${hero.icon}</span>
       <div>
         <strong>${hero.name}</strong>
-        <span>${jobName}｜${rarityName}｜Lv.${hero.level}</span>
+        <span>${jobName}｜${stageLabel}｜Lv.${hero.level}</span>
       </div>
     </div>
-    <dl class="select-detail-stats">
+    <dl class="select-detail-meta">
+      <dt>所在區域</dt><dd>${zone.name}</dd>
+      <dt>遊戲時間</dt><dd>第 ${state.day || 1} 天</dd>
+      <dt>金幣</dt><dd>${state.resources?.coin || 0}</dd>
+      <dt>武器</dt><dd>${equippedWeapon?.name || '無裝備武器'}</dd>
+    </dl>
+    <dl class="select-detail-stats six">
       <dt>HP</dt><dd>${stats.hp}</dd>
       <dt>ATK</dt><dd>${stats.atk}</dd>
       <dt>DEF</dt><dd>${stats.def}</dd>
-      <dt>EXP</dt><dd>${hero.exp || 0}</dd>
+      <dt>CRIT</dt><dd>${stats.crit}%</dd>
+      <dt>DODGE</dt><dd>${stats.dodge}%</dd>
+      <dt>HIT</dt><dd>${stats.hit}%</dd>
     </dl>
-    <p class="select-detail-note">目前版本為單一存檔：第一格是主角，其餘為已加入同伴；同伴可從召喚台取得。</p>`;
+    <p class="select-detail-note">存檔與同伴資料同步寫入本機 localStorage；選角底座為 Slot 1～3。</p>`;
 
-  slots.innerHTML = Array.from({ length: 4 }, (_, index) => {
+  slots.innerHTML = Array.from({ length: 3 }, (_, index) => {
     const h = roster[index];
-    if (!h) return '<button type="button" class="select-slot empty" disabled><span>空位</span></button>';
+    if (!h) return `<div class="select-slot empty">
+      <button type="button" class="slot-avatar" data-action="select-default" aria-label="Slot ${index + 1} 空白紀錄位">
+        <span class="rune-circle"></span>
+        <span class="paper-hero view-${selectView}"><em class="paper-icon">✧</em></span>
+        <span class="slot-slot-label">Slot ${index + 1}</span>
+        <strong class="slot-name">空白紀錄位</strong>
+        <span class="slot-meta">等待冒險者登入</span>
+      </button>
+      <span class="slot-arrows">
+        <button type="button" data-action="select-rotate" data-dir="-1" aria-label="向左旋轉" disabled>◀</button>
+        <button type="button" data-action="select-rotate" data-dir="1" aria-label="向右旋轉" disabled>▶</button>
+      </span>
+    </div>`;
     const hStats = heroStats(h);
     const selected = h.uid === state.selectedHero;
     const label = h.isPlayer ? '主角' : '同伴';
-    return `<button type="button" class="select-slot ${selected ? 'selected' : ''}" data-action="select-character" data-id="${h.uid}">
-      <span class="select-slot-icon">${h.isPlayer ? '🧭' : h.icon}</span>
-      <span class="select-slot-name">${h.name}</span>
-      <span class="select-slot-meta">Lv.${h.level}｜${hStats.hp} HP</span>
-      <span class="select-slot-job">${h.jobBase?.name || h.job.name || h.job}</span>
-      <small class="select-slot-badge">${label}</small>
-    </button>`;
+    return `<div class="select-slot occupied ${selected ? 'selected' : ''}">
+      <button type="button" class="slot-avatar" data-action="select-character" data-id="${h.uid}" aria-label="Slot ${index + 1}：${h.name}">
+        <span class="rune-circle"></span>
+        <span class="paper-hero view-${selectView} ${selected ? 'lit' : ''}">
+          <span class="paper-head"></span><span class="paper-body"></span><span class="paper-cape"></span><span class="paper-weapon"></span>
+          <em class="paper-icon">${h.isPlayer ? '🧭' : h.icon}</em>
+        </span>
+        <span class="slot-slot-label">Slot ${index + 1}｜${label}</span>
+        <strong class="slot-name">${h.name}</strong>
+        <span class="slot-meta">Lv.${h.level}｜${hStats.hp} HP｜${h.jobBase?.name || h.job.name || h.job}</span>
+      </button>
+      <span class="slot-arrows">
+        <button type="button" data-action="select-rotate" data-dir="-1" aria-label="向左旋轉">◀</button>
+        <button type="button" data-action="select-rotate" data-dir="1" aria-label="向右旋轉">▶</button>
+      </span>
+    </div>`;
   }).join('');
 }
 
@@ -6493,13 +6766,18 @@ function selectCharacter(uid) {
 
 function openSelectScreen() {
   const screen = document.getElementById('selectScreen');
-  if (screen) screen.classList.remove('hidden');
+  if (!screen) return;
+  screen.classList.remove('hidden');
+  document.body.classList.add('title-open');
+  setupSelectTerrace();
   renderSelectStatus();
 }
 
 function closeSelectScreen() {
   const screen = document.getElementById('selectScreen');
   if (screen) screen.classList.add('hidden');
+  stopSelectTerrace();
+  document.body.classList.remove('title-open');
 }
 
 function openTitleMenu() {
@@ -6507,11 +6785,11 @@ function openTitleMenu() {
   if (!menu) return;
   menu.classList.remove('hidden');
   document.body.classList.add('title-open');
+  const logo = document.getElementById('gameLogo');
+  if (logo) logo.textContent = GAME_TITLE;
   const hasSave = state.roster.length > 0;
-  const continueBtn = document.getElementById('menuContinue');
-  const loadBtn = document.getElementById('menuLoad');
-  if (continueBtn) continueBtn.disabled = !hasSave;
-  if (loadBtn) loadBtn.disabled = !hasSave;
+  const continueBtn = document.getElementById('menuStart');
+  if (continueBtn) continueBtn.disabled = false;
   setupTitleScene();
 }
 
@@ -8569,7 +8847,7 @@ function closeModal() {
 
 document.addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-action], [data-close]');
-  if (!btn) return;
+  if (!btn || btn.disabled) return;
   if (btn.hasAttribute('data-close')) return closeModal();
   let action = btn.dataset.action;
   if (action === 'menu-system') action = 'system-menu';
@@ -8592,19 +8870,42 @@ document.addEventListener('click', (ev) => {
   if (action === 'title-fullscreen') { toggleFullscreen(); return afterChange(); }
   if (action === 'title-language') { openLanguageModal(); return; }
   if (action === 'menu-continue') {
+    menuSound('confirm');
     openSelectScreen();
     return;
   }
   if (action === 'select-enter') {
-    closeSelectScreen();
-    if (!state.roster.length) { closeTitleMenu(); openIntroName(); return; }
+    if (!state.roster.length) {
+      seedProtagonist(state);
+      saveState();
+    }
     closeTitleMenu();
     afterChange();
     return;
   }
   if (action === 'select-back') {
     closeSelectScreen();
+    openTitleMenu();
     return;
+  }
+  if (action === 'select-rotate') {
+    selectView = ((selectView + Number(btn.dataset.dir || 1)) % 4 + 4) % 4;
+    renderSelectStatus();
+    return;
+  }
+  if (action === 'select-default') {
+    if (!protagonistHero()) {
+      seedProtagonist(state);
+      saveState();
+    }
+    renderSelectStatus();
+    return;
+  }
+  if (action === 'return-to-select') {
+    saveState();
+    closeModal();
+    openSelectScreen();
+    return afterChange();
   }
   if (action === 'select-create') return createSelectCharacter();
   if (action === 'select-delete') return deleteSelectCharacter();
@@ -8799,7 +9100,8 @@ document.addEventListener('click', (ev) => {
         <button data-action="admin-login">管理員登入（本機除錯）</button>
         <p class="muted">僅供本機原型測試；不會建立雲端帳號、後端權限或伺服器存檔。</p>
       </div>`;
-    return openModal(`<h2>系統</h2><div class="system-menu-list"><button data-action="save">手動存檔</button><button data-action="update-app">一鍵更新</button><button data-action="export-save">匯出存檔</button><button data-action="import-save">匯入存檔</button><button data-action="reset" class="danger">重開存檔</button></div>${cloudPanel}${adminPanel}<div class="unit-actions"><button data-close>關閉</button></div>`);
+    const soundLabel = state.settings.soundMuted ? '背景音樂與音效：靜音' : '背景音樂與音效：開啟';
+    return openModal(`<h2>系統</h2><div class="system-menu-list"><button data-action="save">手動存檔</button><button data-action="return-to-select">儲存並返回選角露台</button><button data-action="title-volume">${soundLabel}</button><button data-action="update-app">一鍵更新</button><button data-action="export-save">匯出存檔</button><button data-action="import-save">匯入存檔</button><button data-action="reset" class="danger">重開存檔</button></div>${cloudPanel}${adminPanel}<div class="unit-actions"><button data-close>關閉</button></div>`);
   }
   if (action === 'rest') return assignHero(id, 'idle');
   if (action === 'position') {
