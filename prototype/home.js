@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-442';
+const APP_VERSION = 'prototype-443';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -865,6 +865,8 @@ const DECOMPOSE_REWARDS = {
   secret: { scrap: 6, shard: 5, ore: 3, essence: 2 }
 };
 const MAX_SOCKET_CARD_LEVEL = 10;
+const CARD_REMOVE_COST = Object.freeze({ shard: 2, scrap: 2, coin: 20 });
+const CARD_REMOVE_SUCCESS_CHANCE = 0.9;
 
 const SOCKET_POOL = [
   { id: 'card-beast', name: '獸牙獵殺卡', slot: 'weapon', effects: { atk: 6, crit: 6, critDmg: 10, race: '獸型', raceDmg: 8 }, desc: '武器：攻擊 +6，暴擊 +6%，暴擊傷害 +10%，對獸型傷害 +8%' },
@@ -2153,7 +2155,7 @@ function openHelpModal() {
     <section class="ro-panel"><h3>家園日夜</h3><p class="muted">白天安排生產與同伴指派；入夜前配置守城戰力，結算後再迎接早晨。</p></section>
     <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。地圖節點可點擊檢視據點類型與原型範圍說明。</p></section>
     <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">召喚台取得家園支援同伴；主角轉職階段越高，大世界可隨行同伴數量越多。同伴詳情會顯示轉職進度與材料提示。</p></section>
-    <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。已鑲卡片目前無法直接取下，稀有卡片移除器為後續規劃項目。</p></section>
+    <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。已鑲卡片可在卡片詳情拔卡：90% 安全退回，10% 卡片損毀、孔位清空；鎖定卡片不可拔。</p></section>
     <section class="ro-panel"><h3>主線結局</h3><p class="muted">討伐日蝕神凰・曜燼與天淵玄鯤・無垠兩名滅世級首領後觸發結局；結局後仍可自由探索、培養同伴與再次挑戰首領。</p></section>
     <section class="ro-panel"><h3>活動首領</h3><p class="muted">暴食暴君目前提供原型試戰，沿用既有體力、守衛編制與首領獎勵規則；正式活動獎勵與開放時間待定。</p></section>
   </div><p class="muted" style="margin-top:10px">未設定 Firebase 時，存檔、匯出匯入與除錯管理員都只存在本機瀏覽器；Firebase 匿名雲端存檔為選用同步，不影響戰鬥數值與存檔格式。</p><div class="unit-actions"><button data-close>關閉</button></div>`);
@@ -8707,7 +8709,7 @@ function equipmentDetailHtml(e) {
     ['打孔材料', punchMaterialText],
     ['重鑄材料', reforgeMaterialText],
     ['套裝', `${setName}${setBonusText ? `｜${setBonusText}` : ''}`],
-    ['鑲卡規則', filled > 0 ? '已鑲卡片目前綁定孔位；原型尚未提供取下操作。' : '空孔可從背包或鑲嵌介面放入相容卡片。'],
+    ['鑲卡規則', filled > 0 ? '已鑲卡片可在卡片詳情拔卡；90% 安全退回，10% 卡片損毀、孔位清空；鎖定卡片不可拔。' : '空孔可從背包或鑲嵌介面放入相容卡片。'],
     ['配置預覽', recommendation.text],
     ['數值', stats.join('、') || '無額外數值'],
     ['職業限制', '全職業'],
@@ -8751,22 +8753,73 @@ function cardUpgradeState(card) {
   return { cost, enough, maxed, hint };
 }
 
+function cardRemovalState(card) {
+  const eq = card?.boundEquip ? equipById(card.boundEquip) : null;
+  const cost = { ...CARD_REMOVE_COST };
+  const costState = resourceCostState(cost);
+  const successChance = Math.round(CARD_REMOVE_SUCCESS_CHANCE * 100);
+  const breakChance = 100 - successChance;
+  const removable = Boolean(eq) && !card.locked;
+  const enough = removable && costState.enough;
+  const rule = eq
+    ? card.locked
+      ? '已鎖定卡片不可拔卡；請先解鎖。'
+      : `拔卡成功率 ${successChance}%，失敗時卡片損毀且孔位清空；材料消耗：${resourceEntriesText(cost)}。`
+    : '卡片尚未鑲入裝備，可放入相容空孔。';
+  const hint = eq && !card.locked && !enough ? `${rule}｜${costState.hint}` : rule;
+  return { eq, cost, successChance, breakChance, removable, enough, missing: costState.missing, hint };
+}
+
+function removeSocketCard(cardId) {
+  const card = cardById(cardId);
+  if (!card) return;
+  const removal = cardRemovalState(card);
+  if (!removal.eq) {
+    addLog('這張卡片尚未鑲入裝備，無需移除。');
+    afterChange();
+    refreshRelatedModal();
+    return;
+  }
+  if (card.locked) {
+    addLog('這張卡片已鎖定，請先解鎖才能拔卡。');
+    afterChange();
+    refreshRelatedModal();
+    return;
+  }
+  if (!confirm(`確定要拔卡「${card.name}」嗎？成功 ${removal.successChance}% 退回背包；失敗 ${removal.breakChance}% 卡片會損毀消失，孔位清空。材料 ${resourceEntriesText(removal.cost)} 一經消耗不退還。`)) return;
+  if (!payCost(removal.cost)) return;
+  const eq = removal.eq;
+  const slotIndex = eq.slots.indexOf(card.uid);
+  if (slotIndex >= 0) eq.slots[slotIndex] = null;
+  if (Math.random() < CARD_REMOVE_SUCCESS_CHANCE) {
+    card.boundEquip = null;
+    addLog(`拔卡成功：「${card.name}」已從 ${eq.name} 退回背包。`);
+  } else {
+    state.socketCards = state.socketCards.filter(item => item.uid !== card.uid);
+    addLog(`拔卡失敗：「${card.name}」損毀消失，${eq.name} 的孔位已清空。`);
+  }
+  afterChange();
+  refreshRelatedModal();
+}
+
 function socketCardHtml(c) {
   const eq = c.boundEquip ? equipById(c.boundEquip) : null;
   const upgrade = cardUpgradeState(c);
   const recommendation = socketCardRecommendation(c);
   const sellPrice = 8 + c.level * 3;
   const duplicateCount = recommendation.duplicateCount;
+  const removal = cardRemovalState(c);
   const lockButton = `<button data-action="lock-card" data-id="${c.uid}">${c.locked ? '🔓 解鎖卡片' : '🔒 鎖定卡片'}</button>`;
   const sellButton = eq || c.locked ? '' : `<button data-action="sell-card" data-id="${c.uid}">出售（${sellPrice} 金）</button>`;
   const upgradeButton = `<button data-action="upgrade-card" data-id="${c.uid}" ${upgrade.enough ? '' : 'disabled'}>${upgrade.maxed ? '已達等級上限' : `升級（卡片碎片 ${upgrade.cost}）`}</button>`;
+  const removeButton = removal.eq && !c.locked ? `<button data-action="remove-card" data-id="${c.uid}" ${removal.enough ? '' : 'disabled'}>拔卡 ${removal.successChance}%</button>` : '';
   return `<div class="item-card">
     <div class="item-top"><strong>${c.name} Lv.${c.level}</strong><span class="muted">${slotName(c.slot)} · ${cardRoleInfo(c)}${c.locked ? ' · 已鎖定' : ''}</span></div>
     <div class="muted">${c.desc}</div>
     <div class="muted">效果強化：+${Math.round((c.level - 1) * 25)}% · ${eq ? `已鑲入：${eq.name}` : '尚未鑲嵌'} · 同型卡片 ×${duplicateCount}</div>
     <div class="muted">${recommendation.text}</div>
     <div class="muted">升級材料：${upgrade.hint}</div>
-    <div class="item-actions"><button data-action="inspect-card" data-id="${c.uid}">檢視詳情</button>${upgradeButton}${lockButton}${sellButton}</div>
+    <div class="item-actions"><button data-action="inspect-card" data-id="${c.uid}">檢視詳情</button>${upgradeButton}${removeButton}${lockButton}${sellButton}</div>
   </div>`;
 }
 
@@ -8776,10 +8829,12 @@ function cardDetailHtml(c) {
   const roleClass = role === '攻擊卡' ? 'attack' : role === '防禦卡' ? 'defense' : role === '生產卡' ? 'production' : 'mixed';
   const roleIcon = role === '攻擊卡' ? '⚔️' : role === '防禦卡' ? '🛡️' : role === '生產卡' ? '🌾' : '✨';
   const upgrade = cardUpgradeState(c);
+  const removal = cardRemovalState(c);
   const sellPrice = 8 + c.level * 3;
   const lockButton = `<button data-action="lock-card" data-id="${c.uid}">${c.locked ? '🔓 解鎖卡片' : '🔒 鎖定卡片'}</button>`;
   const sellButton = eq || c.locked ? '' : `<button data-action="sell-card" data-id="${c.uid}">出售（${sellPrice} 金）</button>`;
   const upgradeButton = `<button data-action="upgrade-card" data-id="${c.uid}" ${upgrade.enough ? '' : 'disabled'}>${upgrade.maxed ? '已達等級上限' : `升級（卡片碎片 ${upgrade.cost}）`}</button>`;
+  const removeButton = removal.eq && !c.locked ? `<button data-action="remove-card" data-id="${c.uid}" ${removal.enough ? '' : 'disabled'}>拔卡（${removal.successChance}% 成功）</button>` : '';
   const detailRow = (label, value) => `<div class="ro-equip-row"><span>${label}</span><b>${value}</b></div>`;
   const rows = [
     detailRow('卡片編號', c.id),
@@ -8787,7 +8842,7 @@ function cardDetailHtml(c) {
     detailRow('卡片類型', role),
     detailRow('等級', `Lv.${c.level}`),
     detailRow('綁定裝備', eq ? eq.name : '尚未鑲嵌'),
-    detailRow('取下規則', eq ? '已鑲卡片目前無法直接取下；稀有卡片移除器為後續規劃項目。' : '尚未綁定裝備，可放入相容空孔。'),
+    detailRow('取下規則', removal.hint),
     detailRow('鎖定狀態', c.locked ? '已鎖定' : '未鎖定'),
     detailRow('效果強化', `+${Math.round((c.level - 1) * 25)}%`),
     detailRow('升級材料', upgrade.hint),
@@ -8804,7 +8859,7 @@ function cardDetailHtml(c) {
       </div>
     </div>
     <div class="ro-equip-info">${rows}</div>
-    <div class="item-actions">${upgradeButton}${lockButton}${sellButton}</div>
+    <div class="item-actions">${upgradeButton}${removeButton}${lockButton}${sellButton}</div>
   </div>`;
 }
 
@@ -9242,6 +9297,7 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (action === 'insert-socket') return insertSocket(btn.dataset.card, id);
+  if (action === 'remove-card') return removeSocketCard(id);
   if (action === 'punch-socket') return punchSocket(id);
   if (action === 'place-building') {
     if (!id) return openPlaceModal(btn.dataset.plot);

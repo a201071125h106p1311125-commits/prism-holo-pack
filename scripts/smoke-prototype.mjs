@@ -61,7 +61,7 @@ const bagRefreshOk = code.includes('function refreshRelatedModal') && code.inclu
 const roDetailOk = code.includes('function heroDetailModalHtml') && code.includes('return openModal(heroDetailModalHtml(h))') && css.includes('.ro-status-grid') && css.includes('.ro-panel') && css.includes('.ro-equipment-panel') && code.includes('基礎資料') && code.includes('戰鬥數值') && code.includes('裝備與卡片');
 const equipDetailOk = code.includes('function equipmentDetailHtml') && code.includes('${equipmentDetailHtml(eq)}') && code.includes('ro-socket-row') && css.includes('.ro-equip-window') && css.includes('.ro-equip-icon') && css.includes('.ro-socket.has-card') && css.includes('.ro-socket.empty');
 const cardDetailOk = code.includes('function cardDetailHtml') && code.includes('function inspectCard') && code.includes('data-action="inspect-card"') && code.includes("activeModal = { view: 'card'") && css.includes('.ro-card-window') && css.includes('.ro-card-head') && css.includes('.ro-card-art');
-const cardRemovalRuleOk = code.includes('稀有卡片移除器為後續規劃項目') && code.includes('原型尚未提供取下操作') && code.includes('尚未接線或目前版本不支援');
+const cardRemovalRuleOk = code.includes('function cardRemovalState') && code.includes('function removeSocketCard') && code.includes('data-action="remove-card"') && code.includes('失敗時卡片損毀') && code.includes('已鎖定卡片不可拔卡') && code.includes('尚未接線或目前版本不支援');
 const helpGuideOk = code.includes('地圖節點可點擊檢視據點類型') && code.includes('同伴詳情會顯示轉職進度') && code.includes('兩名滅世級首領') && code.includes('暴食暴君目前提供原型試戰');
 if (!cardRemovalRuleOk) throw new Error('card removal rule hint or unknown action fallback is missing');
 if (!helpGuideOk) throw new Error('help guide is missing ending, map node, promotion, or event boss trial guidance');
@@ -240,7 +240,7 @@ globalThis.confirm = () => true;
 globalThis.window = globalThis;
 
 try {
-  eval(`${code}\n;globalThis.__prototype = { get state() { return state; }, startNight, enterSiegeStandby, standbyTick, finalizeMorning, staminaReminderEnabled, settleOfflineProgress, resourceText, resourceEntriesText, monsterAvatarHtml, heroStats, attackHits, criticalStrike, raceDamageMult, SKILL_COOLDOWNS, jobPassive, refineTraitBonus, makeEquipment, equipmentCard, combatPower, battleTick, settleNight, defenseRoTick, startWorldSkirmish, startEventBossBattle, openEventBossPreview, worldTick, settleWorld, beginWorldCombat, castWorldSkill, worldSkillBarHtml, updateAutoHunt, findPath, passablePathPoint, randomPatrolPoint, nearestLootDrop, promoteHero, renderMarket, buyListing, sellEquipment, sellCard, decomposeEquipment, reforgeEquipment, upgradeEquipment, upgradeFacility, resourceCap, claimMilestone, isUnlocked, encodeSave, decodeSave, normalizeState, oneClickUpdate, craft, renderWorldMap, openMapNodeModal, renderWorldLootPanel, renderWorldQuests, nextStepsTrackerHtml, worldReadinessHtml, renderHomeRewardPanel, claimWorldQuest, punchSocket, rosterCap, setHomePlot, insertSocket, upgradeSocketCard, refineEquipment, bagHtml, openBagModal, inspectEquipment, renderGacha, exploitsWeakness, renderUnits, heroCard, attackTypeLabel, renderSkillBook, advancementHtml, availableRecruitJobs, homePoolPreviewJobs, activeGuideMilestoneId, openBranchChoice, chooseBranch, makeCharacter, heroDetailModalHtml, finalGuardianText, EVENT_BOSSES, JOBS, recruitJobWeight, jobDisplayRarity, seedProtagonist, confirmIntroName, openIntroName, BOSS_PROFILES, MONSTERS, WORLD_ZONES, ZONE_ENCOUNTERS, ZONE_NORMAL_POOL, JOB_META, RESOURCE_LABELS, ATTACK_TYPE_LABELS, EQUIPMENT_POOL, EQUIP_SETS, EQUIP_SLOTS, POSITIONS, defaultPosition, ADV_STAGE_LEVELS, EQUIP_QUALITY, EQUIP_CRAFT, SOCKET_POOL, RECIPES, BUILDINGS, PLOT_BUILD_COSTS, DECOMPOSE_REWARDS, MILESTONES, WORLD_QUESTS, RARITIES, GUIDE_MILESTONE_IDS, GUIDE_STEPS, HOME_BUILDING_DEFS, JOB_PASSIVES, SKILL_COOLDOWNS, RESOURCE_ICONS, COMBAT_TRAITS, AVATAR_COLORS, AVATAR_HATS, STATUS_DEFS, normalizeStatuses, applyCombatStatus, statusList, applyAttackStatus, statusTypeForAttack, statusDamageTakenMult, statusDefMult, statusSpRegenMult, statusSkipsTurn, tickUnitStatuses, statusBubbles, BOSS_PHASE_THRESHOLDS, bossPhaseIndex, bossPhaseReduction, bossPhaseAttackMult, bossPhaseSpeedMult, incomingDamageTakenMult, bossPhaseSnapshot, defenderTaunting, defenderTargetRank, pickDefenderTarget, REPUTATION_THRESHOLDS, REPUTATION_BONUSES, reputationLevel, zoneReputationRecord, reputationBonus, bestReputationBonus, addZoneReputation, zoneReputationPreview, adjustedRecipeCost, recipeShortageText, recipeCostState, recipePreview, homeUpgradeState, homeUpgradePreview, placementState, workerTickEstimate, defenderPreview, defenseReadinessPreview, worldSquadPreview, worldExpeditionPreview, growthGapPreview, investmentOrderPreview, archiveSafetyPreview, pacingBalancePreview, squadLoadoutPreview, combatCoveragePreview, recoveryReadinessPreview, assignmentIntegrityPreview, materialSourcePreview, combatReportAnalysis, stockConversionPreview, zoneRecommendationPreview, offlinePreview, equipmentRecommendation, socketCardRecommendation, loadoutReadiness, cardUpgradeState, equipmentUpgradeState, resourceCostState, promotionState, checkMainEnding, finalBossDefeatCount, FINAL_ZONE_IDS, REPUTATION_LEVEL_REWARDS, emptyCombatReport, addReportStat, reportHtml, reportAdviceHtml, statusLegendHtml, toggleEquipmentLock, toggleCardLock, milestoneProgressText, BOSS_PHASE_HINT, decomposeReward };`);
+  eval(`${code}\n;globalThis.__prototype = { get state() { return state; }, startNight, enterSiegeStandby, standbyTick, finalizeMorning, staminaReminderEnabled, settleOfflineProgress, resourceText, resourceEntriesText, monsterAvatarHtml, heroStats, attackHits, criticalStrike, raceDamageMult, SKILL_COOLDOWNS, jobPassive, refineTraitBonus, makeEquipment, equipmentCard, combatPower, battleTick, settleNight, defenseRoTick, startWorldSkirmish, startEventBossBattle, openEventBossPreview, worldTick, settleWorld, beginWorldCombat, castWorldSkill, worldSkillBarHtml, updateAutoHunt, findPath, passablePathPoint, randomPatrolPoint, nearestLootDrop, promoteHero, renderMarket, buyListing, sellEquipment, sellCard, decomposeEquipment, reforgeEquipment, upgradeEquipment, upgradeFacility, resourceCap, claimMilestone, isUnlocked, encodeSave, decodeSave, normalizeState, oneClickUpdate, craft, renderWorldMap, openMapNodeModal, renderWorldLootPanel, renderWorldQuests, nextStepsTrackerHtml, worldReadinessHtml, renderHomeRewardPanel, claimWorldQuest, cardRemovalState, removeSocketCard, CARD_REMOVE_COST, CARD_REMOVE_SUCCESS_CHANCE, punchSocket, rosterCap, setHomePlot, insertSocket, upgradeSocketCard, refineEquipment, bagHtml, openBagModal, inspectEquipment, renderGacha, exploitsWeakness, renderUnits, heroCard, attackTypeLabel, renderSkillBook, advancementHtml, availableRecruitJobs, homePoolPreviewJobs, activeGuideMilestoneId, openBranchChoice, chooseBranch, makeCharacter, heroDetailModalHtml, finalGuardianText, EVENT_BOSSES, JOBS, recruitJobWeight, jobDisplayRarity, seedProtagonist, confirmIntroName, openIntroName, BOSS_PROFILES, MONSTERS, WORLD_ZONES, ZONE_ENCOUNTERS, ZONE_NORMAL_POOL, JOB_META, RESOURCE_LABELS, ATTACK_TYPE_LABELS, EQUIPMENT_POOL, EQUIP_SETS, EQUIP_SLOTS, POSITIONS, defaultPosition, ADV_STAGE_LEVELS, EQUIP_QUALITY, EQUIP_CRAFT, SOCKET_POOL, RECIPES, BUILDINGS, PLOT_BUILD_COSTS, DECOMPOSE_REWARDS, MILESTONES, WORLD_QUESTS, RARITIES, GUIDE_MILESTONE_IDS, GUIDE_STEPS, HOME_BUILDING_DEFS, JOB_PASSIVES, SKILL_COOLDOWNS, RESOURCE_ICONS, COMBAT_TRAITS, AVATAR_COLORS, AVATAR_HATS, STATUS_DEFS, normalizeStatuses, applyCombatStatus, statusList, applyAttackStatus, statusTypeForAttack, statusDamageTakenMult, statusDefMult, statusSpRegenMult, statusSkipsTurn, tickUnitStatuses, statusBubbles, BOSS_PHASE_THRESHOLDS, bossPhaseIndex, bossPhaseReduction, bossPhaseAttackMult, bossPhaseSpeedMult, incomingDamageTakenMult, bossPhaseSnapshot, defenderTaunting, defenderTargetRank, pickDefenderTarget, REPUTATION_THRESHOLDS, REPUTATION_BONUSES, reputationLevel, zoneReputationRecord, reputationBonus, bestReputationBonus, addZoneReputation, zoneReputationPreview, adjustedRecipeCost, recipeShortageText, recipeCostState, recipePreview, homeUpgradeState, homeUpgradePreview, placementState, workerTickEstimate, defenderPreview, defenseReadinessPreview, worldSquadPreview, worldExpeditionPreview, growthGapPreview, investmentOrderPreview, archiveSafetyPreview, pacingBalancePreview, squadLoadoutPreview, combatCoveragePreview, recoveryReadinessPreview, assignmentIntegrityPreview, materialSourcePreview, combatReportAnalysis, stockConversionPreview, zoneRecommendationPreview, offlinePreview, equipmentRecommendation, socketCardRecommendation, loadoutReadiness, cardUpgradeState, equipmentUpgradeState, resourceCostState, promotionState, checkMainEnding, finalBossDefeatCount, FINAL_ZONE_IDS, REPUTATION_LEVEL_REWARDS, emptyCombatReport, addReportStat, reportHtml, reportAdviceHtml, statusLegendHtml, toggleEquipmentLock, toggleCardLock, milestoneProgressText, BOSS_PHASE_HINT, decomposeReward };`);
   console.log('rendered buildingList chars:', getElement('buildingList').innerHTML.length, 'home map:', getElement('buildingList').innerHTML.includes('我的家園配置') && getElement('buildingList').innerHTML.includes('home-grid'), 'quest:', getElement('buildingList').innerHTML.includes('引導任務'));
   const smokeKnight = globalThis.__prototype.makeCharacter('knight', 'rare', globalThis.__prototype.state);
   globalThis.__prototype.state.roster.push(smokeKnight);
@@ -589,6 +589,52 @@ try {
     && p.state.resources.coin === coinBeforeLockedCardSell;
   if (!cardLockFunctionalOk) throw new Error('locked socket card was sold or lock state failed');
   console.log('locked card guard:', cardLockFunctionalOk, 'card uid:', lockedCard.uid);
+
+  p.state.resources.shard = 20;
+  p.state.resources.scrap = 20;
+  p.state.resources.coin = 200;
+  const removalEquip = p.makeEquipment('iron-sword');
+  p.state.equipment.push(removalEquip);
+  const removalCard = { ...p.SOCKET_POOL[0], uid: 9014, level: 1, boundEquip: null };
+  p.state.socketCards.push(removalCard);
+  p.insertSocket(removalCard.uid, removalEquip.uid);
+  const removalPreview = p.cardRemovalState(removalCard);
+  if (!removalPreview.removable || removalPreview.successChance !== 90 || removalPreview.breakChance !== 10 || !removalPreview.enough) throw new Error('card removal preview is invalid');
+  const resourceSnapshot = () => ({ shard: p.state.resources.shard || 0, scrap: p.state.resources.scrap || 0, coin: p.state.resources.coin || 0 });
+  const resourcesMatch = (before, cost) => (p.state.resources.shard || 0) === before.shard - cost.shard
+    && (p.state.resources.scrap || 0) === before.scrap - cost.scrap
+    && (p.state.resources.coin || 0) === before.coin - cost.coin;
+
+  let randomOverride = Math.random;
+  Math.random = () => 0;
+  const beforeSafeRemove = resourceSnapshot();
+  p.removeSocketCard(removalCard.uid);
+  Math.random = randomOverride;
+  const safeRemoveOk = p.state.socketCards.some(card => card.uid === removalCard.uid) && removalCard.boundEquip === null
+    && removalEquip.slots.includes(null) && resourcesMatch(beforeSafeRemove, p.CARD_REMOVE_COST);
+  if (!safeRemoveOk) throw new Error('safe card removal did not return the card or consume removal cost');
+  p.insertSocket(removalCard.uid, removalEquip.uid);
+
+  Math.random = () => 1;
+  const beforeBrokenRemove = resourceSnapshot();
+  p.removeSocketCard(removalCard.uid);
+  Math.random = randomOverride;
+  const brokenRemoveOk = !p.state.socketCards.some(card => card.uid === removalCard.uid) && !removalEquip.slots.includes(removalCard.uid)
+    && resourcesMatch(beforeBrokenRemove, p.CARD_REMOVE_COST);
+  if (!brokenRemoveOk) throw new Error('broken card removal did not destroy the card or clear the equipment slot');
+
+  const lockedRemovalEquip = p.makeEquipment('round-shield');
+  p.state.equipment.push(lockedRemovalEquip);
+  const lockedRemovalCard = { ...p.SOCKET_POOL[1], uid: 9015, level: 1, boundEquip: null, locked: true };
+  p.state.socketCards.push(lockedRemovalCard);
+  p.insertSocket(lockedRemovalCard.uid, lockedRemovalEquip.uid);
+  const beforeLockedRemove = resourceSnapshot();
+  p.removeSocketCard(lockedRemovalCard.uid);
+  const lockedRemoveGuardOk = lockedRemovalCard.boundEquip === lockedRemovalEquip.uid && lockedRemovalEquip.slots.includes(lockedRemovalCard.uid)
+    && resourcesMatch(beforeLockedRemove, { shard: 0, scrap: 0, coin: 0 });
+  if (!lockedRemoveGuardOk) throw new Error('locked bound card was removed or removal materials were consumed');
+  console.log('card removal:', safeRemoveOk, brokenRemoveOk, lockedRemoveGuardOk, 'success chance:', p.CARD_REMOVE_SUCCESS_CHANCE);
+
   p.claimMilestone('socket-1');
   console.log('guide ended after third task:', p.activeGuideMilestoneId() === null && !getElement('buildingList').innerHTML.includes('guide-quest'));
   p.state.resources.ore = 10;
