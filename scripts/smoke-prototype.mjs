@@ -1214,7 +1214,7 @@ try {
   const buildingCostOk = Object.keys(p.BUILDINGS).every(key => p.PLOT_BUILD_COSTS[key]) && Object.keys(p.PLOT_BUILD_COSTS).every(key => homeDefIds.has(key)) && Object.values(p.BUILDINGS).every(building => Number.isFinite(building.base) && building.base > 0);
   const worldQuestOk = p.WORLD_QUESTS.every(quest => resourceMapOk(quest.reward));
   const worldQuestIdOk = new Set(p.WORLD_QUESTS.map(quest => quest.id)).size === p.WORLD_QUESTS.length;
-  const worldQuestMetaOk = p.WORLD_QUESTS.every(quest => ['wins', 'zones', 'boss'].includes(quest.metric) && Number.isInteger(quest.target) && quest.target > 0 && typeof quest.check === 'function');
+  const worldQuestMetaOk = p.WORLD_QUESTS.every(quest => ['wins', 'zones', 'boss', 'ending'].includes(quest.metric) && Number.isInteger(quest.target) && quest.target > 0 && typeof quest.check === 'function');
   const worldQuestTextOk = p.WORLD_QUESTS.every(quest => ['id', 'name', 'icon', 'desc'].every(key => typeof quest[key] === 'string' && quest[key].trim()));
   const jobFailures = p.JOBS.filter(job =>
     !attackKeys.has(job.attackType) || !resourceMapOk(job.production || {}) ||
@@ -1578,6 +1578,17 @@ try {
   console.log('world quests:', questHtml.includes('初次遠征'), questHtml.includes('領取獎勵'));
   p.claimWorldQuest('world-first');
   console.log('world quest claimed:', p.state.worldQuests['world-first'] === true);
+
+  const endingQuest = p.WORLD_QUESTS.find(quest => quest.id === 'world-ending');
+  if (!endingQuest || endingQuest.metric !== 'ending' || Object.keys(endingQuest.reward).length !== 0) throw new Error('ending world quest metadata is missing or non-empty reward');
+  p.state.endingDone = true;
+  const endingQuestHtml = p.renderWorldQuests();
+  if (!endingQuestHtml.includes('星界重綻') || !endingQuestHtml.includes('無額外資源') || !endingQuestHtml.includes('1/1')) throw new Error('ending world quest progress or reward note is missing');
+  const endingRewardSnapshot = ['coin', 'essence', 'ore', 'shard'].reduce((acc, key) => { acc[key] = p.state.resources[key] || 0; return acc; }, {});
+  p.claimWorldQuest('world-ending');
+  const endingRewardUnchanged = ['coin', 'essence', 'ore', 'shard'].every(key => (p.state.resources[key] || 0) === endingRewardSnapshot[key]);
+  if (!p.state.worldQuests['world-ending'] || !endingRewardUnchanged) throw new Error('ending world quest should record completion without granting resources');
+  console.log('ending world quest:', p.state.worldQuests['world-ending'] === true, 'reward unchanged:', endingRewardUnchanged);
 
   p.state.world.cooldown = 0;
   p.state.stamina = 100;
