@@ -69,6 +69,8 @@ const expose = `
   assignHero,
   claimMilestone,
   productionTick,
+  equipItem,
+  insertSocket,
   materialSourcePreview,
   zoneRecommendationPreview,
   defenseReadinessPreview,
@@ -79,6 +81,7 @@ const expose = `
   promotionState,
   worldDefenders,
   defenders,
+  worldCompanionCap,
   startWorldSkirmish,
   startEventBossBattle,
   settleWorld,
@@ -126,6 +129,21 @@ if (!plotPlaced) throw new Error('公開放置農田失敗');
 g.assignHero(player.uid, 'farm', 'farm');
 g.productionTick();
 g.claimMilestone('first-produce');
+
+// 公開背包/同伴詳情流程：把初始武器、護甲與相容卡片配置給主角，避免 E2E 用未裝備的裸裝戰力估算。
+['weapon', 'armor', 'shield'].forEach(slot => {
+  const eq = g.state.equipment.find(item => item.slot === slot && !item.boundHero);
+  if (eq) g.equipItem(eq.uid, player.uid);
+});
+g.state.socketCards.forEach(card => {
+  if (card.boundEquip) return;
+  const eq = g.state.equipment.find(item => item.boundHero === player.uid && item.slot === card.slot && item.slots.includes(null));
+  if (eq) g.insertSocket(card.uid, eq.uid);
+});
+const loadout = {
+  equipped: g.state.equipment.filter(eq => eq.boundHero === player.uid).map(eq => ({ uid: eq.uid, slot: eq.slot, name: eq.name, refine: eq.refine })),
+  socketed: g.state.socketCards.filter(card => card.boundEquip).length
+};
 
 const material = g.materialSourcePreview();
 const lockedSourceOnly = material.items?.find(item => !item.sources.some(source => source.available) && item.zoneSources.length);
@@ -183,6 +201,18 @@ const projectedOutcome = defenders.length === 0
     ? 'projected-win'
     : 'projected-loss';
 
+const campaignSummary = {
+  rosterCount: g.state.roster.length,
+  worldCompanionCap: g.worldCompanionCap(),
+  protagonistJob: player.job,
+  protagonistLevel: player.level,
+  promotionReady: playerPromotion.ready,
+  blockers: [
+    g.worldCompanionCap() === 0 ? '主角尚未晉升前，非玩家同伴無法加入大世界遠征，首趟遠征只能由主角擔任。' : '同伴已可加入大世界遠征。',
+    'Node 投影把敵方總攻擊力視為同輪壓力，未模擬 iframe 的逐目標鎖定、仇恨上限、走位與技能時機；projected-loss 是保守風險提示，不是真實戰敗結論。'
+  ]
+};
+
 const rewardProjection = {
   firstClear: { essence: 1, shard: 2 },
   zoneLoot: expeditionZone.loot || {},
@@ -235,7 +265,8 @@ const report = {
   version: g.APP_VERSION,
   mode: 'public-flow-e2e',
   forbiddenExposed,
-  publicActionsUsed: ['confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone', 'materialSourcePreview', 'defenseReadinessPreview', 'startWorldSkirmish'],
+  publicActionsUsed: ['confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone', 'equipItem', 'insertSocket', 'materialSourcePreview', 'defenseReadinessPreview', 'startWorldSkirmish'],
+  campaignSummary,
   freshIntro: {
     player: { uid: player.uid, name: player.name, job: player.job, level: player.level, assignment: player.assignment },
     milestoneClaimed: Boolean(g.state.milestones.claimed['first-produce']),
@@ -246,7 +277,8 @@ const report = {
       nextLevel: playerPromotion.info?.nextLevel,
       material: playerPromotion.material,
       canPromote: playerPromotion.info?.canPromote
-    }
+    },
+    loadout
   },
   guide: {
     materialSource: material.text,
@@ -278,7 +310,8 @@ const report = {
       roundsToClear: projectedRoundsToClear,
       roundsToFall: projectedRoundsToFall,
       outcome: projectedOutcome,
-      note: 'Node E2E 只記錄公開戰鬥快照與投影；即時普攻、技能、暴擊、閃避、狀態與掉落仍需瀏覽器 iframe E2E 驗證。'
+      conservative: true,
+      note: 'Node E2E 只記錄公開戰鬥快照與保守投影；投影未模擬 iframe 的逐目標鎖定、仇恨上限、走位、技能時機、即時普攻、暴擊、閃避、狀態與掉落，真實結果仍需瀏覽器 iframe E2E 驗證。'
     }
   },
   finalBosses: finalBossReport,

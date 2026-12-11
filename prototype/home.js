@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-451';
+const APP_VERSION = 'prototype-452';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -892,7 +892,7 @@ const RECIPES = [
 
 const MILESTONES = [
   { id: 'first-produce', name: '第一筆生產', icon: '🌾', desc: '家園一開始是空地；先用初始材料放置一座生產建築，並指派主角或同伴工作，觀察資源如何增加。', hint: '操作：點任意「＋空地」→ 選擇🌾農田或其他生產建築；再點該建築卡片，在「指派工作者」下拉選主角或同伴。入夜前若需要守城，可先解除生產指派、改為駐守防守，守城結束後再回去工作。', reward: { food: 10, wood: 10, stone: 5 }, target: 1, progress: s => Object.values(s.buildings).filter(b => b.worker && b.plot).length, check: s => Object.values(s.buildings).some(b => b.worker && b.plot) },
-  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：若主角剛被指派到農田或伐木場等生產建築，請先打開建築或同伴指派，把主角改為「駐守防守」；守城結束後再重新指派回生產。確認防守戰力後，點頂部「提早入夜」或等待攻城準備結束，守住該晚即可。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', target: 1, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 1 },
+  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：先打開背包或同伴詳情，把初始鐵劍與皮革護甲裝備給主角；若主角剛被指派到農田或伐木場等生產建築，請先解除生產指派並改為「駐守防守」。守城結束後再重新指派回生產，卡片鑲嵌會在下一條引導說明。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', target: 1, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 1 },
   { id: 'socket-1', name: '符文鑲嵌', icon: '🔮', requires: 'first-defense', desc: '完成 1 次卡片鑲嵌，理解卡片如何強化裝備與同伴；完成後礦工前來加入。', hint: '操作：打開「🎒背包」，找一件還有空孔的裝備並點「鑲嵌」；在相容卡片中選一張點「鑲入」。起始武器與鎧甲已各有一張相容卡片可示範。', reward: { shard: 4, coin: 30 }, grant: ['miner'], target: 1, progress: s => s.stats.socketed || 0, check: s => s.stats.socketed >= 1 },
   { id: 'refine-1', name: '裝備鍛造', icon: '⚒️', requires: 'socket-1', desc: '完成 1 次裝備強化，理解裝備強化、副屬性與打孔風險；完成後進階藥劑師前來加入。', hint: '操作：若強化礦石不足，先在家園「製作與鍛造」提煉強化礦石；再打開背包中的裝備詳情，點「強化」消耗強化礦石、鐵礦與金幣完成一次精煉。', reward: { ore: 1, scrap: 4 }, grant: ['advherbalist'], target: 1, progress: s => s.stats.refined || 0, check: s => s.stats.refined >= 1 },
   { id: 'boss-5', name: '巨人剋星', icon: '👑', requires: 'refine-1', desc: '擊退 5 波怪物或守城首領，煉金工匠會加入家園協助製作。', hint: '操作：累計守住 5 次夜晚即可；每次守城前可先派高戰力角色駐守、用生產資源升級城牆或箭塔，並把背包中的裝備與卡片配置給防守角色。', reward: { essence: 3, ore: 2, shard: 3 }, grant: ['smith'], target: 5, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 5 },
@@ -904,7 +904,7 @@ const MILESTONES = [
 const GUIDE_MILESTONE_IDS = ['first-produce', 'first-defense', 'socket-1'];
 const GUIDE_STEPS = {
   'first-produce': '引導 1/3：點一塊空地放置農田或其他生產建築，打開建築後把主角指派為工作者，等待資源開始增產。',
-  'first-defense': '引導 2/3：若主角正在生產，先解除生產指派並改為駐守防守；準備完成後提早入夜，守住第一波怪物，守城結束後再回去工作。',
+  'first-defense': '引導 2/3：先把初始鐵劍與皮革護甲裝備給主角；若主角正在生產，先解除生產指派並改為駐守防守，準備完成後提早入夜。',
   'socket-1': '引導 3/3：打開裝備與背包，把一張卡片鑲嵌到有空孔的裝備；完成這一步後，其餘任務可自由探索。'
 };
 
