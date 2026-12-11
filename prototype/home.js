@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-443';
+const APP_VERSION = 'prototype-444';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -1447,6 +1447,7 @@ function defaultState() {
     worldMode: 'home',
     world: { active: false, mode: 'idle', targetEid: null, defenders: [], enemies: [], cooldown: 0, zoneId: WORLD_ZONES[0].id, zone: WORLD_ZONES[0].name, zoneLevel: WORLD_ZONES[0].level, zoneDesc: WORLD_ZONES[0].desc, report: '尚未派出遠征小隊。', power: 0, enemyPower: 0, lastDamage: 0, lastDefenderDamage: 0, lastLoot: null },
     zoneReputation: {},
+    outposts: {},
     advancement: { traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 },
     market: { day: 0, listings: [] },
     potions: { hp: 3, sp: 2 },
@@ -1496,7 +1497,7 @@ function normalizeState(s) {
     'uid', 'day', 'phase', 'timeLeft', 'pendingWorldStart', 'stamina', 'siegeStandby', 'prepareLeft',
     'postNight', 'settings', 'staminaReminderSnoozed', 'admin', 'resources', 'roster', 'equipment',
     'socketCards', 'buildings', 'defense', 'facilities', 'enemy', 'worldMode', 'world', 'zoneReputation',
-    'advancement', 'market', 'potions', 'stats', 'endingDone', 'milestones', 'worldQuests', 'homeReward', 'offlineReport',
+    'advancement', 'market', 'potions', 'stats', 'endingDone', 'milestones', 'worldQuests', 'homeReward', 'offlineReport', 'outposts',
     'log', 'selectedHero', 'playerName', 'introDone', 'selectedTab', 'selectedWorldTab', 'page', 'ui', 'battle', 'lastSeen'
   ]);
   Object.keys(s).forEach(key => { if (!allowedTopLevelStateKeys.has(key)) delete s[key]; });
@@ -1684,6 +1685,13 @@ function normalizeState(s) {
   Object.entries(s.stats.finalBosses).forEach(([zoneId, defeated]) => {
     if (!FINAL_ZONE_IDS.includes(zoneId) || !defeated) delete s.stats.finalBosses[zoneId];
     else s.stats.finalBosses[zoneId] = true;
+  });
+  const validOutpostZoneIds = new Set(WORLD_ZONES.filter(zone => !FINAL_ZONE_IDS.includes(zone.id)).map(zone => zone.id));
+  s.outposts = s.outposts && typeof s.outposts === 'object' && !Array.isArray(s.outposts) ? s.outposts : {};
+  Object.entries(s.outposts).forEach(([zoneId, record]) => {
+    if (!validOutpostZoneIds.has(zoneId) || !s.stats.clearedZones[zoneId]) { delete s.outposts[zoneId]; return; }
+    const worker = record && Number(record.worker);
+    s.outposts[zoneId] = { worker: Number.isFinite(worker) ? worker : null };
   });
   s.advancement = Object.assign({ traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 }, s.advancement || {});
   Object.keys(s.advancement).forEach(key => {
@@ -1950,10 +1958,10 @@ function normalizeState(s) {
   });
   // 指派一致性修復：對齊同伴編制與生產建築工人，清除無效、重複或受傷仍編制的引用。
   const buildingIds = Object.keys(s.buildings || {});
-  const validAssignments = new Set(['idle', 'defense', 'world', ...buildingIds]);
+  const validAssignments = new Set(['idle', 'defense', 'world', 'outpost', ...buildingIds]);
   s.roster.forEach(h => {
     if (!validAssignments.has(h.assignment)) h.assignment = 'idle';
-    if (h.injured && (h.assignment === 'defense' || h.assignment === 'world' || buildingIds.includes(h.assignment))) h.assignment = 'idle';
+    if (h.injured && (h.assignment === 'defense' || h.assignment === 'world' || h.assignment === 'outpost' || buildingIds.includes(h.assignment))) h.assignment = 'idle';
   });
   const heroByUid = new Map(s.roster.map(h => [Number(h.uid), h]));
   Object.entries(s.buildings || {}).forEach(([, building]) => {
@@ -1972,6 +1980,16 @@ function normalizeState(s) {
     if (building.worker == null) return;
     const hero = heroByUid.get(Number(building.worker));
     if (!hero || hero.assignment !== buildingId) building.worker = null;
+  });
+  const outpostWorkerUids = new Set();
+  Object.entries(s.outposts || {}).forEach(([, record]) => {
+    if (record.worker == null) return;
+    const hero = heroByUid.get(Number(record.worker));
+    if (!hero || hero.injured || hero.assignment !== 'outpost' || outpostWorkerUids.has(Number(record.worker))) record.worker = null;
+    else outpostWorkerUids.add(Number(record.worker));
+  });
+  s.roster.forEach(h => {
+    if (h.assignment === 'outpost' && !outpostWorkerUids.has(Number(h.uid))) h.assignment = 'idle';
   });
   const rosterUidSet = new Set(s.roster.map(h => Number(h.uid)));
   s.equipment.forEach(eq => {
@@ -2153,7 +2171,7 @@ function openIntroName(fromSelect = false) {
 function openHelpModal() {
   openModal(`<h2>遊戲說明</h2><div class="detail-grid">
     <section class="ro-panel"><h3>家園日夜</h3><p class="muted">白天安排生產與同伴指派；入夜前配置守城戰力，結算後再迎接早晨。</p></section>
-    <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。地圖節點可點擊檢視據點類型與原型範圍說明。</p></section>
+    <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。一般區域攻略後可指派同伴佔領採集點，駐點者隨生產週期取得少量區域素材；地圖節點可點擊檢視據點類型與原型範圍說明。</p></section>
     <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">召喚台取得家園支援同伴；主角轉職階段越高，大世界可隨行同伴數量越多。同伴詳情會顯示轉職進度與材料提示。</p></section>
     <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。已鑲卡片可在卡片詳情拔卡：90% 安全退回，10% 卡片損毀、孔位清空；鎖定卡片不可拔。</p></section>
     <section class="ro-panel"><h3>主線結局</h3><p class="muted">討伐日蝕神凰・曜燼與天淵玄鯤・無垠兩名滅世級首領後觸發結局；結局後仍可自由探索、培養同伴與再次挑戰首領。</p></section>
@@ -2778,7 +2796,7 @@ function recoveryReadinessPreview() {
 
 function assignmentIntegrityPreview() {
   const buildingIds = Object.keys(state.buildings || {});
-  const validAssignments = new Set(['idle', 'defense', 'world', ...buildingIds]);
+  const validAssignments = new Set(['idle', 'defense', 'world', 'outpost', ...buildingIds]);
   const unknownAssignments = [];
   const heroBuildingMismatches = [];
   const injuredAssigned = [];
@@ -2787,7 +2805,7 @@ function assignmentIntegrityPreview() {
     const building = state.buildings?.[hero.assignment];
     if (building && building.worker !== hero.uid) heroBuildingMismatches.push({ uid: hero.uid, name: hero.name, assignment: hero.assignment, reason: '同伴指派到生產建築，但建築工人欄位不是該同伴' });
     if (building && hero.assignment !== 'idle' && hero.injured) injuredAssigned.push({ uid: hero.uid, name: hero.name, assignment: hero.assignment });
-    if ((hero.assignment === 'defense' || hero.assignment === 'world') && hero.injured) injuredAssigned.push({ uid: hero.uid, name: hero.name, assignment: hero.assignment });
+    if ((hero.assignment === 'defense' || hero.assignment === 'world' || hero.assignment === 'outpost') && hero.injured) injuredAssigned.push({ uid: hero.uid, name: hero.name, assignment: hero.assignment });
   });
   const workerMismatches = [];
   const workerUids = new Set();
@@ -2798,6 +2816,14 @@ function assignmentIntegrityPreview() {
     else if (hero.assignment !== buildingId) workerMismatches.push({ buildingId, workerUid: building.worker, reason: '建築工人存在，但同伴指派欄位不是該建築' });
     if (workerUids.has(building.worker)) workerMismatches.push({ buildingId, workerUid: building.worker, reason: '同一名同伴被多座生產建築重複指派' });
     workerUids.add(building.worker);
+  });
+  Object.entries(state.outposts || {}).forEach(([zoneId, record]) => {
+    if (!record?.worker) return;
+    const hero = heroById(record.worker);
+    if (!hero) workerMismatches.push({ buildingId: `outpost:${zoneId}`, workerUid: record.worker, reason: '採集駐點引用的同伴不存在' });
+    else if (hero.assignment !== 'outpost' || outpostZoneOfHero(hero) !== zoneId) workerMismatches.push({ buildingId: `outpost:${zoneId}`, workerUid: record.worker, reason: '採集駐點存在，但同伴指派欄位不是該採集點' });
+    if (workerUids.has(record.worker)) workerMismatches.push({ buildingId: `outpost:${zoneId}`, workerUid: record.worker, reason: '同一名同伴被多處生產或駐點重複指派' });
+    workerUids.add(record.worker);
   });
   const conflicts = [...unknownAssignments, ...heroBuildingMismatches, ...workerMismatches, ...injuredAssigned];
   const recommendations = [];
@@ -3431,10 +3457,10 @@ function archiveSafetyPreview() {
     if (!Number.isInteger(Number(card.level)) || Number(card.level) < 1 || Number(card.level) > MAX_SOCKET_CARD_LEVEL) addIssue('error', 'card', `卡片 ${card.name} 等級超出範圍`);
   });
   if (state.roster.length > rosterCap()) addIssue('warning', 'roster', `同伴名額 ${state.roster.length}/${rosterCap()} 超出上限`);
-  const validAssignments = ['idle', 'defense', 'world', ...Object.keys(state.buildings || {})];
+  const validAssignments = ['idle', 'defense', 'world', 'outpost', ...Object.keys(state.buildings || {})];
   state.roster.forEach(hero => {
     if (!validAssignments.includes(hero.assignment)) addIssue('warning', 'roster', `${hero.name} 的編制狀態異常`);
-    if (hero.injured && (hero.assignment === 'defense' || hero.assignment === 'world')) addIssue('warning', 'roster', `${hero.name} 受傷但仍列入戰鬥編制`);
+    if (hero.injured && (hero.assignment === 'defense' || hero.assignment === 'world' || hero.assignment === 'outpost')) addIssue('warning', 'roster', `${hero.name} 受傷但仍列入戰鬥或駐點編制`);
     if (!Number.isFinite(Number(hero.exp)) || Number(hero.exp) < 0 || Number(hero.level) < 1) addIssue('error', 'roster', `${hero.name} 經驗或等級異常`);
   });
   Object.keys(state.milestones?.claimed || {}).forEach(id => { if (!MILESTONES.some(milestone => milestone.id === id)) addIssue('error', 'milestone', `未知里程碑 ${id}`); });
@@ -3454,7 +3480,7 @@ function archiveSafetyPreview() {
 function pacingBalancePreview() {
   const defense = defenseReadinessPreview();
   const expedition = worldExpeditionPreview(currentZone(), false);
-  const workers = Object.values(state.buildings || {}).filter(building => building.worker);
+  const workers = [...Object.values(state.buildings || {}), ...Object.values(state.outposts || {})].filter(record => record.worker);
   const injuredCount = state.roster.filter(hero => hero.injured).length;
   const lowResources = ['food', 'wood', 'stone', 'iron'].filter(key => (state.resources[key] || 0) < 5);
   const phase = state.day <= 2 || (state.stats.wins || 0) === 0 ? 'tutorial'
@@ -4958,7 +4984,7 @@ function productionTick() {
     bonuses: [],
     expGain: 0,
     members: [],
-    detail: '目前營運週期：已配置建築生產資源，指派角色獲得少量 EXP。'
+    detail: '目前營運週期：已配置建築或採集駐點生產資源，指派角色獲得少量 EXP。'
   };
   Object.entries(state.buildings).forEach(([buildingId, building]) => {
     const def = BUILDINGS[buildingId];
@@ -4969,6 +4995,27 @@ function productionTick() {
     const amount = prod > 0 ? Math.max(1, Math.round((def.base + building.level) * 0.35 + prod * (1 + building.level * 0.12))) : Math.max(1, Math.round(def.base * 0.15));
     state.resources[def.resource] = (state.resources[def.resource] || 0) + amount;
     reward.resources[def.resource] = (reward.resources[def.resource] || 0) + amount;
+    gainExp(hero, 1);
+    reward.expGain += 1;
+    reward.members.push({
+      name: hero.name,
+      level: hero.level,
+      beforeLevel: before.level,
+      exp: hero.exp,
+      expGain: 1,
+      threshold: hero.level * 20,
+      leveledUp: hero.level > before.level
+    });
+  });
+  Object.entries(state.outposts || {}).forEach(([zoneId, record]) => {
+    const zone = zoneById(zoneId);
+    const resource = zoneOutpostResource(zone);
+    const hero = heroById(record?.worker);
+    if (!resource || !hero || hero.assignment !== 'outpost' || hero.injured) return;
+    const before = { level: hero.level, exp: hero.exp, threshold: hero.level * 20 };
+    const amount = Math.max(1, productionOf(hero, resource) + 1);
+    state.resources[resource] = (state.resources[resource] || 0) + amount;
+    reward.resources[resource] = (reward.resources[resource] || 0) + amount;
     gainExp(hero, 1);
     reward.expGain += 1;
     reward.members.push({
@@ -6100,9 +6147,81 @@ function payCost(cost) {
   return true;
 }
 
+const OUTPOST_RESOURCE_PRIORITY = ['food', 'wood', 'stone', 'iron', 'leather', 'dust'];
+
+function zoneOutpostResource(zone) {
+  if (!zone || FINAL_ZONE_IDS.includes(zone.id)) return null;
+  return OUTPOST_RESOURCE_PRIORITY.find(key => Number(zone.loot?.[key]) > 0) || 'food';
+}
+
+function outpostRecord(zoneId) {
+  if (!state.outposts[zoneId]) state.outposts[zoneId] = { worker: null };
+  return state.outposts[zoneId];
+}
+
+function outpostUnlocked(zone) {
+  return Boolean(zone && !FINAL_ZONE_IDS.includes(zone.id) && state.stats.clearedZones?.[zone.id]);
+}
+
+function outpostZoneOfHero(hero) {
+  const entry = Object.entries(state.outposts || {}).find(([, record]) => Number(record.worker) === Number(hero?.uid));
+  return entry ? entry[0] : null;
+}
+
+function outpostState(zone) {
+  const resource = zoneOutpostResource(zone);
+  if (!resource) return { unlocked: false, resource: null, worker: null, hero: null, amount: 0, available: [] };
+  const record = state.outposts[zone.id];
+  const hero = record?.worker == null ? null : heroById(record.worker);
+  const validWorker = hero && hero.assignment === 'outpost' && !hero.injured ? hero : null;
+  const amount = validWorker ? Math.max(1, productionOf(validWorker, resource) + 1) : 0;
+  const available = state.roster.filter(h => !h.injured && (h.assignment === 'idle' || h.uid === validWorker?.uid));
+  return { unlocked: outpostUnlocked(zone), resource, worker: record?.worker ?? null, hero: validWorker, amount, available };
+}
+
+function detachHeroFromOutposts(heroUid) {
+  Object.entries(state.outposts || {}).forEach(([, record]) => {
+    if (Number(record.worker) === Number(heroUid)) record.worker = null;
+  });
+}
+
+function assignOutpost(zoneId, heroId) {
+  const zone = zoneById(zoneId);
+  if (!outpostUnlocked(zone) || !zoneOutpostResource(zone)) {
+    addLog('該區域尚未開放為常駐資源採集點。');
+    return afterChange();
+  }
+  if (!heroId) return releaseOutpost(zone.id);
+  const hero = heroById(heroId);
+  if (!hero || hero.injured) {
+    addLog('目前沒有可派駐採集點的同伴。');
+    return afterChange();
+  }
+  detachHeroFromOutposts(hero.uid);
+  Object.entries(state.buildings).forEach(([, building]) => {
+    if (Number(building.worker) === Number(hero.uid)) building.worker = null;
+  });
+  const record = outpostRecord(zone.id);
+  record.worker = hero.uid;
+  hero.assignment = 'outpost';
+  addLog(`${hero.name} 已佔領 ${zone.name} 的資源採集點。`);
+  afterChange();
+}
+
+function releaseOutpost(zoneId) {
+  const zone = zoneById(zoneId);
+  const record = state.outposts[zoneId];
+  const hero = record?.worker == null ? null : heroById(record.worker);
+  if (hero && hero.assignment === 'outpost') hero.assignment = 'idle';
+  if (record) record.worker = null;
+  addLog(`${zone.name} 的採集點已開放新的駐點者。`);
+  afterChange();
+}
+
 function assignHero(heroId, assignment, buildingId) {
   const hero = heroById(heroId);
   if (!hero || hero.injured) return;
+  detachHeroFromOutposts(hero.uid);
   if (assignment === 'world' && !canJoinWorld(hero)) {
     const cap = worldCompanionCap();
     addLog(`大世界隨隊同伴上限 ${cap} 名（${protagonistStageLabel(worldCompanionCap())}）；提升轉職階段後才能再帶同伴。`);
@@ -6846,6 +6965,7 @@ function deleteSelectCharacter() {
   if (!confirm(`確定刪除同伴「${hero.name}」嗎？此動作會寫入目前本機存檔。`)) return;
   const uid = hero.uid;
   Object.values(state.buildings).forEach(b => { if (b.worker === uid) b.worker = null; });
+  Object.values(state.outposts || {}).forEach(record => { if (record.worker === uid) record.worker = null; });
   state.equipment.forEach(e => { if (e.boundHero === uid) e.boundHero = null; });
   state.roster = state.roster.filter(h => h.uid !== uid);
   if (state.selectedHero === uid) state.selectedHero = state.roster[0]?.uid || null;
@@ -8220,6 +8340,28 @@ function renderRoster() {
   }
 }
 
+function outpostPanelHtml(zone) {
+  const preview = outpostState(zone);
+  if (!preview.resource) {
+    return `<section class="world-map-panel"><h3>資源採集點</h3><p class="muted">滅世首領領域不設置常駐採集點；討伐結果會記錄在首領進度中。</p></section>`;
+  }
+  if (!preview.unlocked) {
+    return `<section class="world-map-panel"><h3>資源採集點</h3><p class="muted">攻略本區一般怪物並完成區域通關後，可指派同伴佔領此採集點，駐點者會隨生產週期取得少量區域素材。</p></section>`;
+  }
+  const options = [
+    `<option value="" ${!preview.hero ? 'selected' : ''}>釋出駐點者</option>`,
+    ...preview.available.map(h => {
+      const amount = h.uid === preview.hero?.uid ? preview.amount : Math.max(1, productionOf(h, preview.resource) + 1);
+      const heroLabel = h.isPlayer ? `🧭 主角：${h.name}` : `${h.icon} ${h.name}`;
+      return `<option value="${h.uid}" ${preview.hero?.uid === h.uid ? 'selected' : ''}>${heroLabel}｜${resourceText(preview.resource, amount, '+')}</option>`;
+    })
+  ].join('');
+  const workerText = preview.hero
+    ? `${preview.hero.icon} ${preview.hero.name}｜預估每生產週期 ${resourceText(preview.resource, preview.amount, '+')}`
+    : '目前尚未指派駐點者。';
+  return `<section class="world-map-panel"><h3>資源採集點</h3><p class="muted">產出：${RESOURCE_LABELS[preview.resource]}｜${workerText}</p><label class="muted">指派採集駐點者<select data-action="assign-outpost" data-zone="${zone.id}">${options}</select></label></section>`;
+}
+
 function renderWorldMap() {
   const zone = currentZone();
   const level = partyLevel();
@@ -8267,6 +8409,7 @@ function renderWorldMap() {
     <div class="stat-line muted">大世界進度：${progressSummary}</div>
     <div class="stat-line muted">${reputationSummary}</div>
     <div class="stat-line muted">主要威脅：${zone.enemyRaces.join('、')}｜區域材料：${resourceEntriesText(zone.loot)}</div>
+    ${outpostPanelHtml(zone)}
     <div class="stat-line muted">野外遭遇：${fieldMonsterText}</div>
     <div class="stat-line muted">野外弱點：${fieldWeaknessText}</div>
     <div class="stat-line muted">預估 EXP：一般戰 +${fieldExp}｜首領戰 +${bossExp}；額外掉落依既有規則整理為裝備、鑲嵌卡、首領結晶與礦石。</div>
@@ -8570,9 +8713,14 @@ function heroCard(h) {
   const guardianText = finalGuardianText(h);
   const defensePreview = defenderPreview(h);
   const worldLocked = !canJoinWorld(h);
+  const assignedOutpostZone = outpostZoneOfHero(h);
+  const assignedOutpostZoneDef = assignedOutpostZone ? zoneById(assignedOutpostZone) : null;
+  const occupyDisabled = h.injured || (h.assignment === 'outpost' && assignedOutpostZone === zone.id);
+  const occupyButton = outpostUnlocked(zone) ? `<button data-action="occupy-outpost" data-id="${h.uid}" ${occupyDisabled ? 'disabled' : ''}>佔領目前採集點</button>` : '';
   const actions = `
     <button data-action="defense" data-id="${h.uid}">駐守防守</button>
     <button data-action="world" data-id="${h.uid}" ${worldLocked ? 'disabled' : ''}>大世界探索</button>
+    ${occupyButton}
     <button data-action="rest" data-id="${h.uid}">休息</button>
     <button data-action="detail-hero" data-id="${h.uid}">詳情</button>
     ${promoteButton}
@@ -8582,7 +8730,7 @@ function heroCard(h) {
     <div class="hero-avatar">${avatarHtml(h.job, h.rarity)}</div>
     <div class="hero-main">
       <div class="unit-top"><strong class="rarity-${h.rarity}">${h.name}</strong><span class="muted">${RARITIES[h.rarity].name}</span></div>
-      <div class="muted hero-meta">${info.currentName || h.jobBase.name} · ${h.type === 'protagonist' ? '主角' : h.type === 'hero' ? '戰鬥' : h.type === 'final' ? '最終' : '生產'} · 屬性：${attackLabel} · 狀態：${h.injured ? '受傷' : h.assignment === 'defense' ? '駐守' : h.assignment === 'world' ? '遠征中' : h.assignment === 'idle' ? '空閒' : '生產中'}${positionText}</div>
+      <div class="muted hero-meta">${info.currentName || h.jobBase.name} · ${h.type === 'protagonist' ? '主角' : h.type === 'hero' ? '戰鬥' : h.type === 'final' ? '最終' : '生產'} · 屬性：${attackLabel} · 狀態：${h.injured ? '受傷' : h.assignment === 'defense' ? '駐守' : h.assignment === 'world' ? '遠征中' : h.assignment === 'outpost' ? `駐點中（${assignedOutpostZoneDef?.name || '採集點'}）` : h.assignment === 'idle' ? '空閒' : '生產中'}${positionText}</div>
       ${expBarHtml(h)}
       <div class="muted hero-stats">戰力 ${combatPower(h)}${h.type === 'protagonist' && h.job === 'traveler' ? '' : `｜進階 ${info.stage + 1}/5`}｜血 ${s.hp}｜攻 ${s.atk}｜防 ${s.def}｜暴擊 ${s.crit}%｜閃避 ${s.dodge}%｜命中 ${s.hit}%${raceText ? `｜${raceText}` : ''}${h.jobBase.skill ? `｜技能：${h.jobBase.skill.name}` : ''}${bossCounter ? '｜<span class="counter-tag">首領對策</span>' : ''}</div>
       <div class="muted">裝備：${bound}</div>
@@ -9113,6 +9261,7 @@ document.addEventListener('click', (ev) => {
   if (action === 'claim-world-quest') return claimWorldQuest(id);
   if (action === 'world-start') return startWorldSkirmish(false);
   if (action === 'world-boss') return startWorldSkirmish(false, true);
+  if (action === 'occupy-outpost') return assignOutpost(currentZone().id, id);
   if (action === 'inspect-map-node') return openMapNodeModal(btn.dataset.zone, Number(btn.dataset.index));
   if (action === 'world-skill') return castWorldSkill(id);
   if (action === 'auto-hunt') {
@@ -9385,6 +9534,10 @@ document.addEventListener('change', (ev) => {
       afterChange();
     }
     openBuildingModal(buildingId);
+    return;
+  }
+  if (select.dataset.action === 'assign-outpost') {
+    assignOutpost(select.dataset.zone, select.value);
     return;
   }
   if (select.dataset.action === 'world-zone') {
