@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-448';
+const APP_VERSION = 'prototype-449';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -2076,11 +2076,9 @@ function settleOfflineProgress() {
   const { expEach, coin, baseMaterial, resources, chances } = preview;
 
   squad.forEach(hero => gainExp(hero, expEach));
-  state.resources.coin = (state.resources.coin || 0) + resources.coin;
-  state.resources.food = (state.resources.food || 0) + resources.food;
-  state.resources.wood = (state.resources.wood || 0) + resources.wood;
-  state.resources.stone = (state.resources.stone || 0) + resources.stone;
-  state.resources.iron = (state.resources.iron || 0) + resources.iron;
+  Object.entries(resources).forEach(([key, amount]) => {
+    state.resources[key] = (state.resources[key] || 0) + amount;
+  });
 
   const equipmentDrop = minutes >= 15 && Math.random() < chances.equipment;
   const cardDrop = minutes >= 15 && Math.random() < chances.card;
@@ -2108,7 +2106,7 @@ function settleOfflineProgress() {
     cardDrop ? '鑲嵌卡 1' : null,
     bonusMaterial ? resourceText(bonusMaterial, 1) : null
   ].filter(Boolean).join('、');
-  state.offlineReport = { minutes: Math.floor(minutes), heroes: squad.length, expEach, coin, baseMaterial, equipment: equipmentDrop, card: cardDrop, bonusMaterial };
+  state.offlineReport = { minutes: Math.floor(minutes), heroes: squad.length, expEach, coin, baseMaterial, productionTicks: preview.productionTicks, productionResources: preview.productionResources, equipment: equipmentDrop, card: cardDrop, bonusMaterial };
   addLog(`離線狩獵 ${state.offlineReport.minutes} 分鐘：${squad.length} 名同伴 EXP +${expEach}、金幣 +${coin}，基礎材料少量入包；極低機率附帶${lootText || '未獲稀有掉落'}。結晶、強化礦石、首領素材仍需上線挑戰。`);
 }
 
@@ -3567,6 +3565,12 @@ function pacingBalancePreview() {
   return { phase, phaseText, day: state.day, wins: state.stats.wins || 0, defenderCount: defense.squad.length, expeditionCount: expedition.squadCount, workerCount: workers.length, injuredCount, lowResources, risks, recommendations, text };
 }
 
+function recipeCraftableCount(recipe) {
+  if (!recipe?.cost) return 0;
+  const cost = adjustedRecipeCost(recipe.cost);
+  return Math.min(...Object.entries(cost).map(([key, need]) => Math.floor((state.resources[key] || 0) / need)));
+}
+
 function materialSourcePreview() {
   const investment = investmentOrderPreview();
   const gaps = investment.needs.filter(item => item.missing > 0);
@@ -3583,7 +3587,10 @@ function materialSourcePreview() {
       .filter(([, reward]) => reward[gap.key])
       .map(([quality, reward]) => ({ quality, qualityName: EQUIP_QUALITY[quality]?.name || quality, amount: reward[gap.key], text: `分解${EQUIP_QUALITY[quality]?.name || quality}裝備` }));
     const recipe = RECIPES.find(item => item.id === gap.key || (item.result && item.result[gap.key]));
-    const recipeSource = recipe ? { recipeId: recipe.id, name: recipe.name, text: `配方提煉：${recipe.name}` } : null;
+    const craftable = recipe ? recipeCraftableCount(recipe) : 0;
+    const afterCraft = (state.resources[gap.key] || 0) + craftable;
+    const craftShort = Math.max(0, gap.needed - afterCraft);
+    const recipeSource = recipe ? { recipeId: recipe.id, name: recipe.name, craftable, craftShort, text: `配方提煉：${recipe.name}（現有素材可加工 ${craftable} 個）` } : null;
     const sources = [
       ...(homeSource ? [{ kind: 'home', name: homeSource.name, amount: homeSource.base, text: `家園生產：${homeSource.name}` }] : []),
       ...zoneSources.map(source => ({ kind: 'zone', ...source })),
@@ -3592,8 +3599,9 @@ function materialSourcePreview() {
       ...(recipeSource ? [{ kind: 'recipe', ...recipeSource }] : [])
     ];
     const bestSource = zoneSources.find(source => source.unlocked) || sources[0] || null;
-    const text = `${gap.label} 缺 ${gap.missing}｜來源：${bestSource ? bestSource.text : '目前未標示直接來源'}`;
-    return { ...gap, zoneSources, homeSource: homeSource ? { name: homeSource.name, amount: homeSource.base, text: `家園生產：${homeSource.name}` } : null, reputationSources, decomposeSources, recipeSource, sources, bestSource, text };
+    const craftText = recipe ? `可加工 ${craftable} 個；加工後缺 ${craftShort}` : null;
+    const text = `${gap.label} 缺 ${gap.missing}｜來源：${bestSource ? bestSource.text : '目前未標示直接來源'}${craftText ? `｜${craftText}` : ''}`;
+    return { ...gap, zoneSources, homeSource: homeSource ? { name: homeSource.name, amount: homeSource.base, text: `家園生產：${homeSource.name}` } : null, reputationSources, decomposeSources, recipeSource, craftable, craftShort, craftText, sources, bestSource, text };
   });
   const risks = [];
   if (items.some(item => item.protected && !item.zoneSources.some(source => source.unlocked))) risks.push('部分關鍵材料尚無已解鎖區域可直接取得，可優先衝聲望或分解多餘裝備');
@@ -3602,6 +3610,7 @@ function materialSourcePreview() {
   const firstZoneItem = items.find(item => item.bestSource?.kind === 'zone');
   if (firstZoneItem) recommendations.push(`優先前往 ${firstZoneItem.bestSource.name} 補 ${firstZoneItem.label}`);
   if (items.some(item => item.homeSource)) recommendations.push('指派工人對應生產建築，可穩定補足基礎材料');
+  if (items.some(item => item.recipeSource && item.craftable > 0 && item.missing > 0)) recommendations.push('先把多餘基礎素材加工成缺口建材，再升級守城或倉庫');
   if (items.some(item => item.decomposeSources.length)) recommendations.push('多餘未綁定、未鎖定裝備可分解成碎片、礦石或結晶');
   const text = `素材來源預覽：缺口 ${items.length} 種${items.length ? `｜${items.slice(0, 3).map(item => item.text).join('｜')}` : '｜成長材料暫無明顯缺口'}${risks.length ? `｜風險：${risks.join('、')}` : ''}`;
   return { items, gaps: items.length, risks, recommendations, text };
@@ -3775,18 +3784,48 @@ function offlinePreview(minutesArg) {
     card: minutes >= 15 ? 0.03 * timeScale : 0,
     material: 0.06 * timeScale
   };
+  const productionTicks = Math.max(0, Math.min(4, Math.floor(minutes / 30)));
   const production = HOME_BUILDING_DEFS.filter(def => def.kind === 'production').map(def => {
     const b = homeBuildingState(def.id);
     const hero = heroById(b?.worker);
     const assigned = Boolean(b?.plot && hero && hero.assignment === def.id);
+    const estimate = assigned ? workerTickEstimate(def.id, hero) : null;
     return {
+      kind: 'building',
       id: def.id,
       name: def.name,
+      resource: BUILDINGS[def.id]?.resource || null,
       placed: Boolean(b?.plot),
       assigned,
       worker: hero?.name || null,
-      estimate: assigned ? workerTickEstimate(def.id, hero) : null
+      estimate,
+      amount: estimate?.amount ? estimate.amount * productionTicks : 0
     };
+  });
+  const outpostList = Object.entries(state.outposts || {}).map(([zoneId, record]) => {
+    const zone = zoneById(zoneId);
+    const resource = zoneOutpostResource(zone);
+    const hero = heroById(record?.worker);
+    const assigned = Boolean(zone && resource && hero && hero.assignment === 'outpost' && !hero.injured && outpostUnlocked(zone));
+    const amount = assigned ? outpostProduction(zone, record, hero) * productionTicks : 0;
+    return {
+      kind: 'outpost',
+      id: zoneId,
+      name: zone?.name || '',
+      resource,
+      level: outpostLevel(record),
+      assigned,
+      worker: hero?.name || null,
+      amount
+    };
+  });
+  const productionResources = {};
+  [...production, ...outpostList].forEach(item => {
+    if (!item.assigned || !item.resource) return;
+    productionResources[item.resource] = (productionResources[item.resource] || 0) + item.amount;
+  });
+  Object.entries(productionResources).forEach(([key, amount]) => {
+    resources[key] = (resources[key] || 0) + amount;
   });
   const idleWorkerCount = production.filter(item => item.placed && !item.assigned).length;
   const risks = [];
@@ -3795,8 +3834,9 @@ function offlinePreview(minutesArg) {
   if (squad.length && idleCount > 0) risks.push(`${idleCount} 名可用同伴目前閒置`);
   if (idleWorkerCount > 0) risks.push(`${idleWorkerCount} 座生產建築尚未指派工人`);
   const resourceText = resourceEntriesText(resources, { sep: '、' });
+  const productionText = Object.keys(productionResources).length ? `｜生產收穫 ${resourceEntriesText(productionResources, { sep: '、' })}` : '';
   const chanceText = `裝備 ${Math.round(chances.equipment * 100)}%｜卡片 ${Math.round(chances.card * 100)}%｜額外材料 ${Math.round(chances.material * 100)}%`;
-  const text = `離線預覽：${Math.floor(minutes)} 分鐘｜小隊 ${squad.length} 人｜每人 EXP +${expEach}｜${resourceText}｜${chanceText}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致可用'}`;
+  const text = `離線預覽：${Math.floor(minutes)} 分鐘｜小隊 ${squad.length} 人｜每人 EXP +${expEach}｜${resourceText}${productionText}｜${chanceText}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致可用'}`;
   return {
     minutes: Math.floor(minutes),
     squad: squad.map(hero => ({ uid: hero.uid, name: hero.name, icon: hero.icon, job: hero.job })),
@@ -3809,6 +3849,9 @@ function offlinePreview(minutesArg) {
     resources,
     chances,
     production,
+    outposts: outpostList,
+    productionTicks,
+    productionResources,
     idleWorkerCount,
     risks,
     text
