@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-436';
+const APP_VERSION = 'prototype-437';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -7394,13 +7394,14 @@ function openEventBossPreview(bossId) {
   const boss = EVENT_BOSSES.find(b => b.id === bossId);
   if (!boss) return;
   const combat = `預計血量 ${boss.plannedHp}｜預計攻擊 ${boss.plannedAtk}｜預計戰力 ${boss.plannedPower}｜弱點：${boss.weakness.map(attackTypeLabel).join('、')}`;
+  const statusText = boss.status === 'active' ? '原型試戰開放｜正式活動獎勵與開放時間待定' : '活動未開放';
   openModal(`
     <div class="job-preview-modal rarity-border-eventEpic">
       <div class="preview-hero-card">
         <div class="preview-avatar">${monsterAvatarHtml(boss)}</div>
         <div>
           <h2 class="rarity-eventEpic">${boss.icon} ${boss.name}</h2>
-          <p>定位：${boss.title}｜狀態：活動未開放</p>
+          <p>定位：${boss.title}｜狀態：${statusText}</p>
           <p>技能：${boss.skills.join('、')}</p>
           <p class="muted">${combat}</p>
           <p class="muted">${boss.desc}</p>
@@ -7408,7 +7409,7 @@ function openEventBossPreview(bossId) {
         </div>
       </div>
       ${boss.reference ? `<img class="preview-ref-large" src="${boss.reference}" alt="${boss.name}完整參考圖" loading="eager"/>` : ''}
-      <div class="unit-actions"><button data-action="start-event-boss" data-id="${boss.id}">⚔ 立即試戰（25 體力）</button><button data-close>關閉預覽</button></div>
+      <div class="unit-actions"><button data-action="start-event-boss" data-id="${boss.id}">⚔ 原型試戰（25 體力）</button><button data-close>關閉預覽</button></div>
     </div>`, { hideClosePreview: true });
 }
 
