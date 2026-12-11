@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="../assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="home.css?v=454">
+  <link rel="stylesheet" href="home.css?v=456">
 </head>
 <body>
   <header class="topbar">
@@ -143,6 +143,22 @@
     </section>
   </main>
 
+  <div id="gachaFxOverlay" class="gacha-fx-overlay hidden">
+    <canvas id="gachaFxCanvas"></canvas>
+    <button id="gachaFxSkip" class="gacha-fx-skip" data-action="gacha-skip" type="button">跳過 Skip</button>
+    <div id="gachaChargeHint" class="gacha-fx-hint hidden">點擊或滑動水晶釋放魔力</div>
+    <div id="gachaEnergyBar" class="gacha-energy hidden"><i id="gachaEnergyFill"></i></div>
+  </div>
+  <div id="gachaFocusOverlay" class="gacha-focus-overlay hidden" data-action="close-gacha-focus">
+    <div class="gacha-focus-stage">
+      <div id="gachaFocusPortrait" class="gacha-focus-portrait"></div>
+      <div id="gachaFocusName" class="gacha-focus-name"></div>
+      <div id="gachaFocusJob" class="gacha-focus-job"></div>
+      <p id="gachaFocusQuote" class="gacha-focus-quote"></p>
+      <p class="gacha-focus-tip">點擊任意處返回召喚結果</p>
+    </div>
+  </div>
+
   <div id="modalBackdrop" class="modal-backdrop hidden">
     <div class="modal" role="dialog" aria-modal="true">
       <button id="modalClose" class="modal-close" data-close>×</button>
@@ -150,8 +166,8 @@
     </div>
   </div>
 
-  <script src="firebase-config.public.js?v=454"></script>
-  <script src="cloud-save.js?v=454"></script>
-  <script src="home.js?v=454"></script>
+  <script src="firebase-config.public.js?v=456"></script>
+  <script src="cloud-save.js?v=456"></script>
+  <script src="home.js?v=456"></script>
 </body>
 </html>

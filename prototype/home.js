@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-454';
+const APP_VERSION = 'prototype-456';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -7292,30 +7292,211 @@ const SUMMON_TEN_COST = 720;
 const SUMMON_SINGLE_STAMINA = 10;
 const SUMMON_TEN_STAMINA = 100;
 
+let gachaLastResults = [];
+let gachaFx = null;
+let gachaAudio = null;
+let gachaHum = null;
+let gachaFxBound = false;
+
+function gachaTier(rarityId) {
+  return ['ultra', 'secret', 'eventEpic', 'mythic'].includes(rarityId) ? 2 : rarityId === 'holo' ? 1 : 0;
+}
+function gachaRarityRgb(rarityId) {
+  const tier = gachaTier(rarityId);
+  return tier === 2 ? '255,214,107' : tier === 1 ? '199,146,255' : '125,183,255';
+}
+function gachaAudioCtx() {
+  if (state.settings?.soundMuted) return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  gachaAudio = gachaAudio || new AudioCtx();
+  if (gachaAudio.state === 'suspended') void gachaAudio.resume();
+  return gachaAudio;
+}
+function startGachaHum() {
+  const ctx = gachaAudioCtx();
+  if (!ctx || gachaHum) return;
+  const osc = ctx.createOscillator(); const gain = ctx.createGain();
+  osc.type = 'sawtooth'; osc.frequency.value = 80; gain.gain.value = 0.035;
+  osc.connect(gain).connect(ctx.destination); osc.start();
+  gachaHum = { osc, gain };
+}
+function updateGachaHum(energy) {
+  if (!gachaHum || !gachaAudio) return;
+  gachaHum.osc.frequency.setTargetAtTime(80 + energy * 260, gachaAudio.currentTime, 0.05);
+  gachaHum.gain.gain.setTargetAtTime(0.035 + energy * 0.045, gachaAudio.currentTime, 0.05);
+}
+function stopGachaHum() {
+  if (gachaHum) { try { gachaHum.osc.stop(); } catch { /* already stopped */ } gachaHum = null; }
+}
+function gachaMagicCircle(ctx, cx, cy, radius, t, direction, color) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * direction);
+  ctx.strokeStyle = color; ctx.globalAlpha = 0.7; ctx.lineWidth = 2;
+  for (let ring = 0; ring < 3; ring += 1) {
+    const r = radius * (1 - ring * 0.22); ctx.beginPath();
+    for (let a = 0; a < Math.PI * 2; a += 0.18) {
+      ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.lineTo(Math.cos(a + 0.06) * r, Math.sin(a + 0.06) * r);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const a = i / 12 * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(Math.cos(a) * radius * 0.78, Math.sin(a) * radius * 0.78, 3, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+function openGachaFx(pending) {
+  const overlay = document.getElementById('gachaFxOverlay');
+  const canvas = document.getElementById('gachaFxCanvas');
+  if (!overlay || !canvas) return;
+  if (!gachaFxBound) {
+    const charge = event => { if (gachaFx?.stage === 2) gachaFx.energy = Math.min(1, gachaFx.energy + (event.type === 'pointermove' && !event.buttons ? 0 : 0.16)); };
+    overlay.addEventListener('pointerdown', charge);
+    overlay.addEventListener('pointermove', charge);
+    gachaFxBound = true;
+  }
+  stopGachaHum();
+  const w = canvas.width = overlay.clientWidth || window.innerWidth;
+  const h = canvas.height = overlay.clientHeight || window.innerHeight;
+  const tier = gachaTier(pending.rarityId);
+  gachaFx = {
+    pending, active: true, stage: 1, start: performance.now(), last: performance.now(),
+    energy: 0, tier, reversal: tier === 2 && Math.random() < 0.3,
+    particles: Array.from({ length: 140 }, () => ({
+      angle: Math.random() * Math.PI * 2, radius: Math.random() * Math.max(w, h) * 0.55,
+      speed: 0.008 + Math.random() * 0.02, size: 1 + Math.random() * 2.4, alpha: 0.25 + Math.random() * 0.6
+    }))
+  };
+  overlay.classList.remove('hidden');
+  document.getElementById('gachaChargeHint').classList.add('hidden');
+  document.getElementById('gachaEnergyBar').classList.add('hidden');
+  requestAnimationFrame(gachaFxLoop);
+}
+function closeGachaFx() {
+  if (gachaFx) { gachaFx.active = false; cancelAnimationFrame(gachaFx.raf); }
+  gachaFx = null; stopGachaHum();
+  const overlay = document.getElementById('gachaFxOverlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+function skipGachaFx() {
+  if (!gachaFx) return;
+  if (gachaFx.pending && gachaFx.pending.phase !== 'revealing') {
+    gachaFx.pending.phase = 'card-ready';
+    gachaFx.pending.stage = '召喚結果已就緒，正在跳過過場演出…';
+  }
+  gachaFx.energy = 1; gachaFx.stage = 4; gachaFx.start = performance.now(); gachaFx.last = performance.now();
+}
+function gachaFxLoop(now) {
+  if (!gachaFx || !gachaFx.active) return;
+  const fx = gachaFx; const pending = fx.pending;
+  const canvas = document.getElementById('gachaFxCanvas'); const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+  const t = (now - fx.start) / 1000; const dt = now - fx.last; fx.last = now;
+  ctx.clearRect(0, 0, w, h);
+
+  if (fx.stage === 1) {
+    gachaMagicCircle(ctx, cx, cy, Math.min(w, h) * 0.26, t, 1, 'rgba(125,183,255,.55)');
+    gachaMagicCircle(ctx, cx, cy, Math.min(w, h) * 0.36, t, -1, 'rgba(199,146,255,.42)');
+    fx.particles.forEach(p => {
+      p.radius -= p.speed * 22; if (p.radius < 12) p.radius = Math.max(w, h) * 0.55;
+      const x = cx + Math.cos(p.angle) * p.radius, y = cy + Math.sin(p.angle) * p.radius;
+      ctx.globalAlpha = p.alpha; ctx.fillStyle = '#d8c9ff'; ctx.beginPath(); ctx.arc(x, y, p.size, 0, Math.PI * 2); ctx.fill();
+    });
+    if (t > 1.15) {
+      fx.stage = 2; fx.start = now; fx.last = now;
+      pending.phase = 'pack-tearing'; pending.stage = '水晶封印正在裂開，魔力沿著召喚陣匯向星靈卡片…';
+      ritualSound('tear'); startGachaHum();
+      document.getElementById('gachaChargeHint').classList.remove('hidden');
+      document.getElementById('gachaEnergyBar').classList.remove('hidden');
+      afterChange();
+    }
+  } else if (fx.stage === 2) {
+    gachaMagicCircle(ctx, cx, cy, Math.min(w, h) * 0.24, t, -1, 'rgba(255,214,107,.35)');
+    const pulse = 1 + Math.sin(t * 5) * 0.06;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(pulse, pulse);
+    const grad = ctx.createLinearGradient(-70, -90, 70, 90);
+    grad.addColorStop(0, 'rgba(125,183,255,.9)'); grad.addColorStop(.5, 'rgba(255,255,255,.92)'); grad.addColorStop(1, 'rgba(199,146,255,.9)');
+    ctx.fillStyle = grad; ctx.shadowColor = '#7db7ff'; ctx.shadowBlur = 34;
+    ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(68, 0); ctx.lineTo(0, 92); ctx.lineTo(-68, 0); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    fx.energy = Math.min(1, fx.energy + dt * 0.00012);
+    updateGachaHum(fx.energy);
+    document.getElementById('gachaEnergyFill').style.width = `${fx.energy * 100}%`;
+    if (fx.energy >= 1) {
+      fx.stage = 3; fx.start = now; fx.last = now; fx.third = now;
+      pending.phase = 'card-ready'; pending.stage = '星靈光線貫穿召喚台，卡片軌跡正在顯現…';
+      stopGachaHum(); ritualSound('reveal', pending.rarityId); afterChange();
+    }
+  } else if (fx.stage === 3) {
+    const local = (now - fx.third) / 1000;
+    const shake = fx.tier === 2 ? 10 : fx.tier === 1 ? 6 : 3;
+    ctx.save(); ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    let color = gachaRarityRgb(pending.rarityId);
+    if (fx.reversal && local < .5) color = '125,183,255';
+    else if (fx.tier === 2 || (fx.reversal && local >= .5)) color = '255,214,107';
+    const pillarW = Math.min(120, w * .16) * Math.min(1, local * 5);
+    const grad = ctx.createLinearGradient(cx - pillarW, 0, cx + pillarW, 0);
+    grad.addColorStop(0, `rgba(${color},0)`); grad.addColorStop(.5, `rgba(${color},.95)`); grad.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = grad; ctx.fillRect(cx - pillarW / 2, -20, pillarW, h + 40);
+    if (fx.reversal && local >= .5) {
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 7; i += 1) {
+        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.beginPath();
+        ctx.moveTo(Math.random() * w, 0);
+        for (let seg = 1; seg <= 8; seg += 1) ctx.lineTo(Math.random() * w, h * seg / 8);
+        ctx.stroke();
+      }
+    }
+    fx.particles.forEach((p, i) => {
+      p.radius += p.speed * 30; p.angle += .01;
+      const x = cx + Math.cos(p.angle) * p.radius, y = cy + Math.sin(p.angle) * p.radius - local * 80;
+      ctx.globalAlpha = Math.max(0, p.alpha - local * .25); ctx.fillStyle = i % 3 === 0 ? '#ffd66b' : '#c792ff';
+      ctx.beginPath(); ctx.arc(x, y, p.size, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+    if (now - fx.third > 2050) { fx.stage = 4; fx.start = now; }
+  } else {
+    const local = (now - fx.start) / 600;
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, local)})`; ctx.fillRect(0, 0, w, h);
+    if (local >= 1) { closeGachaFx(); revealPendingCard(); return; }
+  }
+  fx.raf = requestAnimationFrame(gachaFxLoop);
+}
+function openGachaFocus(result) {
+  if (!result) return;
+  const job = JOBS.find(j => j.id === result.jobId) || {};
+  const portrait = document.getElementById('gachaFocusPortrait');
+  portrait.innerHTML = `<div class="gacha-focus-avatar">${avatarHtml(result.jobId, result.rarityId)}</div>`;
+  if (job.reference) {
+    const img = document.createElement('img'); img.src = job.reference; img.alt = result.jobName;
+    img.onerror = () => img.classList.add('is-hidden'); portrait.append(img);
+  }
+  document.getElementById('gachaFocusName').textContent = `${result.icon} ${result.jobName}`;
+  document.getElementById('gachaFocusJob').textContent = `${RARITIES[result.rarityId]?.name || '星靈'}｜${result.typeLabel}`;
+  document.getElementById('gachaFocusQuote').textContent = job.desc || job.skill?.desc || result.prodText || '星靈軌跡在召喚陣上顯現。';
+  document.getElementById('gachaFocusOverlay').classList.remove('hidden');
+}
+function closeGachaFocus() { document.getElementById('gachaFocusOverlay')?.classList.add('hidden'); }
+function flipResultCard(index) {
+  const result = gachaLastResults[index];
+  const card = document.querySelector(`.recruit-result-card[data-index="${index}"]`);
+  if (!result || !card) return;
+  card.classList.add('flipped');
+  if (gachaTier(result.rarityId) >= 2) openGachaFocus(result);
+}
+function revealAllResultCards() {
+  document.querySelectorAll('.recruit-result-card[data-index]').forEach(card => card.classList.add('flipped'));
+  const high = gachaLastResults.find(r => gachaTier(r.rarityId) >= 2);
+  if (high) openGachaFocus(high);
+}
+
 function scheduleRitualOpening(pending) {
   ritualSound('ready', pending.rarityId);
-  const rarityTier = { holo: 1, ultra: 2, secret: 3, eventEpic: 3, mythic: 4 };
-  const tier = rarityTier[pending.rarityId] || 0;
-  const chargeDelay = tier === 0 ? 820 : 960 + tier * 100;
-  const tearDelay = tier === 0 ? 1250 : 1380 + tier * 100;
-  if (tier >= 2) pending.stage = '高階星靈正在跨越次元：金光、紫電或赤焰環繞召喚台集結…';
-  if (tier >= 3) pending.stage = '頂級星靈封印即將解除：異彩光束與星塵漩渦正在卡包周圍成形…';
+  pending.phase = 'summon-charge';
+  pending.stage = '召喚陣正在匯集星靈：星塵、星光與軌跡向水晶集中…';
+  openGachaFx(pending);
   afterChange();
-  window.setTimeout(() => {
-    if (pendingRecruit === pending && pending.phase === 'summon-charge') {
-      pending.phase = 'pack-tearing';
-      pending.stage = '卡包封印正在裂開，星靈光線從撕裂縫隙透出…';
-      ritualSound('tear');
-      afterChange();
-      window.setTimeout(() => {
-        if (pendingRecruit === pending && pending.phase === 'pack-tearing') {
-          pending.phase = 'card-ready';
-          pending.stage = '卡包已化作星光散去，星靈卡片漂浮在召喚台前；點擊卡片揭示結果。';
-          afterChange();
-        }
-      }, tearDelay);
-    }
-  }, chargeDelay);
 }
 
 function recruit(count = 1) {
@@ -7368,21 +7549,25 @@ function recruit(count = 1) {
   results.sort((a, b) => rarityOrder.indexOf(b.rarityId) - rarityOrder.indexOf(a.rarityId) || Number(a.duplicate) - Number(b.duplicate));
   const highest = results.reduce((best, result) => rarityOrder.indexOf(result.rarityId) > rarityOrder.indexOf(best.rarityId) ? result : best, results[0]);
   const cardHtml = results.map((result, index) => `
-    <div class="recruit-result-card rarity-${result.rarityId} pending-flip" style="--flip-delay:${index * 70}ms">
-      <span class="card-flip-seal" aria-hidden="true">✦</span>
-      ${avatarHtml(result.jobId, result.rarityId)}
-      <div>
-        <strong class="rarity-${result.rarityId}">${result.icon} ${result.jobName}</strong>
-        <p>稀有度：${RARITIES[result.rarityId].name}｜${result.typeLabel}${result.duplicate ? '｜重複轉換' : ''}</p>
-        <p>${result.duplicate ? `轉換 ${result.bonusShard} 張卡片碎片${result.bonusEssence ? ` 與 ${result.bonusEssence} 結晶` : ''}` : `生產：${result.prodText}｜數值 ×${result.hero.rarityMult}`}</p>
-      </div>
-    </div>`).join('');
+    <button type="button" class="recruit-result-card flip-card rarity-${result.rarityId} pending-flip" data-action="flip-result-card" data-index="${index}" style="--flip-delay:${index * 70}ms">
+      <span class="flip-card-inner">
+        <span class="flip-card-back"><span>✦</span><small>星靈卡</small></span>
+        <span class="flip-card-front">
+          ${avatarHtml(result.jobId, result.rarityId)}
+          <span class="flip-card-info">
+            <strong class="rarity-${result.rarityId}">${result.icon} ${result.jobName}</strong>
+            <p>稀有度：${RARITIES[result.rarityId].name}｜${result.typeLabel}${result.duplicate ? '｜重複轉換' : ''}</p>
+            <p>${result.duplicate ? `轉換 ${result.bonusShard} 張卡片碎片${result.bonusEssence ? ` 與 ${result.bonusEssence} 結晶` : ''}` : `生產：${result.prodText}｜數值 ×${result.hero.rarityMult}`}</p>
+          </span>
+        </span>
+      </span>
+    </button>`).join('');
   const newCount = results.filter(result => !result.duplicate).length;
   const resultHtml = results.length === 1 && !results[0].duplicate
     ? `<div class="modal-hero reveal-result rarity-${results[0].rarityId}">${avatarHtml(results[0].jobId, results[0].rarityId)}<div><h2 class="rarity-${results[0].rarityId}">${results[0].icon} ${results[0].jobName}</h2><p>職業：${results[0].typeLabel}</p><p>稀有度：${RARITIES[results[0].rarityId].name}｜運氣加成：生產或戰鬥數值 ×${results[0].hero.rarityMult}</p><p>生產：${results[0].prodText}</p><button data-close>繼續</button></div></div>`
     : results.length === 1
       ? `<h2>重複角色轉換</h2><p>重複的 ${results[0].icon} ${results[0].jobName}（${RARITIES[results[0].rarityId].name}）轉換成 ${results[0].bonusShard} 張卡片碎片${results[0].bonusEssence ? ` 與 ${results[0].bonusEssence} 結晶` : ''}。</p><div class="unit-actions"><button data-close>繼續</button></div>`
-      : `<div class="modal-hero reveal-result recruit-result-modal rarity-${highest.rarityId}"><h2>十連召喚結果｜${newCount} 名新同伴</h2><div class="recruit-result-grid">${cardHtml}</div><div class="unit-actions"><button data-close>繼續</button></div></div>`;
+      : `<div class="modal-hero reveal-result recruit-result-modal rarity-${highest.rarityId}"><h2>十連召喚結果｜${newCount} 名新同伴</h2><div class="recruit-result-grid">${cardHtml}</div><div class="unit-actions"><button data-action="reveal-all-result-cards">一鍵翻開</button><button data-close>繼續</button></div></div>`;
 
   pendingRecruit = {
     count: results.length,
@@ -7410,11 +7595,13 @@ function revealPendingCard() {
   afterChange();
   setTimeout(() => {
     ritualSound('reveal', rarityId);
+    gachaLastResults = pendingRecruit.results;
     pendingRecruit = null;
     openModal(resultHtml);
-    document.querySelectorAll('.reveal-result .recruit-result-card.pending-flip').forEach((card, index) => {
-      window.setTimeout(() => card.classList.remove('pending-flip'), 180 + index * 70);
-    });
+    const cards = [...document.querySelectorAll('.reveal-result .recruit-result-card[data-index]')];
+    cards.forEach((card, index) => window.setTimeout(() => card.classList.add('flipped'), 180 + index * 70));
+    const high = gachaLastResults.find(result => gachaTier(result.rarityId) >= 2);
+    if (high) window.setTimeout(() => openGachaFocus(high), 420 + cards.length * 70);
     afterChange();
   }, 1250);
 }
@@ -7851,84 +8038,7 @@ function renderGacha() {
   const box = document.getElementById('gachaContent');
   if (!box) return;
   if (pendingRecruit) {
-    const rarityId = pendingRecruit.rarityId;
-    const auraClass = rarityId ? `ritual-aura-${rarityId}` : '';
-    const rarityClass = rarityId ? `rarity-${rarityId}` : '';
-    const particleClass = rarityId === 'secret' ? 'violet-particles' : rarityId === 'eventEpic' || rarityId === 'mythic' ? 'red-particles' : rarityId === 'ultra' ? 'gold-particles' : rarityId === 'holo' ? 'tea-particles' : '';
-    const highRarity = ['holo', 'ultra', 'secret', 'eventEpic', 'mythic'].includes(rarityId);
-    const revealing = pendingRecruit.phase === 'revealing';
-    const shards = revealing
-      ? `<div class="ritual-shards ${particleClass}" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => { const angle = (i / 18) * Math.PI * 2; const dx = Math.cos(angle) * (76 + (i % 3) * 18); const dy = Math.sin(angle) * (58 + (i % 4) * 14); const rot = i * 26; return `<span style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot}deg"></span>`; }).join('')}</div>`
-      : '';
-    const starField = `<div class="ritual-starfield" aria-hidden="true">${Array.from({ length: 72 }, (_, i) => { const x = 4 + (i * 37.7) % 92; const y = 8 + (i * 23.9) % 78; const delay = (i % 7) * 0.28; const size = 2 + (i % 3); return `<span style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--delay:${delay.toFixed(2)}s;--size:${size}px;--twinkle:${(0.8 + (i % 4) * 0.18).toFixed(2)}"></span>`; }).join('')}</div>`;
-    const meteors = `<div class="ritual-meteors" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => { const x = 8 + (i * 41) % 84; const delay = ((i * 0.33) % 2.4).toFixed(2); const duration = (1.3 + (i % 3) * 0.42).toFixed(2); const size = 2 + (i % 2); const drift = 28 + (i % 3) * 16; return `<span style="--mx:${x.toFixed(1)}%;--delay:${delay}s;--duration:${duration}s;--size:${size}px;--drift:${drift}px"></span>`; }).join('')}</div>`;
-    const beltRocks = `<div class="ritual-belt" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => { const x = i < 5 ? 4 + (i * 17) % 34 : 62 + (i % 5) * 7; const y = 10 + (i * 13) % 42; const size = 6 + (i % 4) * 3; const rot = (i * 31) % 180; const opacity = (0.28 + (i % 3) * 0.12).toFixed(2); return `<span style="--bx:${x.toFixed(1)}%;--by:${y.toFixed(1)}%;--bs:${size}px;--rot:${rot}deg;--opacity:${opacity}"></span>`; }).join('')}</div>`;
-    const asteroids = `<div class="ritual-asteroids" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => { const x = 10 + (i * 15.7) % 80; const delay = ((i * 0.42) % 2.2).toFixed(2); const depth = i < 2 ? 1 : i < 4 ? 0.88 : 0.72; const blur = i < 2 ? 0 : i < 4 ? 0.7 : 1.4; const duration = (2.6 - depth * 0.4 + (i % 3) * 0.12).toFixed(2); const size = i < 2 ? 24 + (i % 2) * 4 : i < 4 ? 19 : 14; const drift = 34 + (i % 3) * 18; const tilt = 18 + (i % 4) * 8; return `<span style="--ax:${x.toFixed(1)}%;--delay:${delay}s;--duration:${duration}s;--size:${size}px;--drift:${drift}px;--tilt:${tilt}deg;--depth:${depth};--blur:${blur}px"></span>`; }).join('')}</div>`;
-    const grain = '<div class="ritual-grain" aria-hidden="true"></div>';
-    const rays = `<div class="ritual-rays" aria-hidden="true"></div>`;
-    const motes = `<div class="ritual-motes" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => { const x = 8 + (i * 17.3) % 84; const y = 14 + (i * 29.7) % 68; const delay = (i % 5) * 0.32; const size = 3 + (i % 3); return `<span style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--delay:${delay.toFixed(2)}s;--size:${size}px"></span>`; }).join('')}</div>`;
-    const embers = `<div class="ritual-embers" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => { const x = 12 + (i * 13.7) % 76; const y = 38 + (i * 19) % 44; const delay = ((i * 0.23) % 2.6).toFixed(2); const duration = (1.7 + (i % 3) * 0.45).toFixed(2); const size = 2 + (i % 3); const drift = 8 + (i % 3) * 7; return `<span style="--ex:${x.toFixed(1)}%;--ey:${y.toFixed(1)}%;--delay:${delay}s;--duration:${duration}s;--size:${size}px;--drift:${drift}px"></span>`; }).join('')}</div>`;
-    const dust = pendingRecruit.phase === 'summon-charge' || pendingRecruit.phase === 'pack-tearing' ? `<div class="ritual-dust" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => { const angle = (i / 34) * Math.PI * 2; const dx = (Math.cos(angle) * (120 + (i % 3) * 18)).toFixed(1); const dy = (Math.sin(angle) * (78 + (i % 4) * 14)).toFixed(1); const delay = ((i % 5) * 0.12).toFixed(2); return `<span style="--dx:${dx}px;--dy:${dy}px;--delay:${delay}s"></span>`; }).join('')}</div>` : '';
-    const shockwave = revealing ? '<i class="ritual-shockwave" aria-hidden="true"></i><i class="ritual-shockwave second" aria-hidden="true"></i>' : '';
-    const flash = revealing ? '<i class="ritual-flash" aria-hidden="true"></i>' : '';
-    const landingRing = pendingRecruit.phase === 'card-ready' ? '<i class="ritual-landing-ring" aria-hidden="true"></i><i class="ritual-landing-ring second" aria-hidden="true"></i>' : '';
-    const landingSparks = pendingRecruit.phase === 'card-ready' ? `<div class="ritual-landing-sparks ${highRarity ? 'is-high' : ''}" aria-hidden="true">${Array.from({ length: highRarity ? 18 : 10 }, (_, i) => { const angle = (i / (highRarity ? 18 : 10)) * Math.PI * 2; const dx = Math.cos(angle) * (42 + (i % 3) * 16); const dy = Math.sin(angle) * (24 + (i % 4) * 10) - 10; const size = 2 + (i % 3); const rot = i * 29; const kind = i % 3 === 2 ? 'debris' : 'spark'; return `<span class="${kind}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot}deg;--size:${size}px;--delay:${((i % 5) * 0.035).toFixed(2)}s"></span>`; }).join('')}</div>` : '';
-    const tearing = pendingRecruit.phase === 'pack-tearing';
-    const tearFibers = `<div class="tear-fibers" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<span style="--fx:${(5 + i * 4.7).toFixed(1)}%;--delay:${(i * 0.024).toFixed(2)}s"></span>`).join('')}</div>`;
-    const tearFragments = tearing ? `<div class="tear-fragments" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => { const angle = (i / 26) * Math.PI * 2; const dx = Math.cos(angle) * (34 + (i % 3) * 18); const dy = Math.sin(angle) * 26 + (i % 2 ? 18 : -12); const rot = i * 31; const size = 4 + (i % 3) * 2; return `<span style="--fx:${dx.toFixed(1)}px;--fy:${dy.toFixed(1)}px;--rot:${rot}deg;--size:${size}px;--delay:${((i % 4) * 0.035).toFixed(2)}s"></span>`; }).join('')}</div>` : '';
-    const packVisible = pendingRecruit.phase === 'summon-charge' || pendingRecruit.phase === 'pack-tearing';
-    const packHtml = packVisible ? `<div class="tear-pack ritual-pack cosmic-pack ${pendingRecruit.phase}" aria-hidden="true" style="--tear-p:${pendingRecruit.progress}">
-        <div class="pack-halo" aria-hidden="true"></div>
-        <div class="pack-foil" aria-hidden="true"></div>
-        <div class="pack-rip-light" aria-hidden="true"></div>
-        <div class="tear-card-back">✦<small>星界召喚</small><em>星塵集結中</em></div>
-        <div class="pack-seal" aria-hidden="true">✦</div>
-        <div class="pack-title" aria-hidden="true">星界卡包</div>
-        <div class="tear-pack-top"></div>
-        <div class="tear-pack-bottom"></div>
-        <div class="tear-seam"></div>
-        ${tearFibers}
-        ${tearFragments}
-      </div>` : '';
-    const floatingCards = pendingRecruit.count === 1
-      ? `<button type="button" class="summon-float-card ${auraClass} ${rarityClass}" data-action="reveal-card" role="button" aria-label="點擊揭示星靈卡片"><span class="float-card-shadow" aria-hidden="true"></span><span class="float-card-emblem">${avatarHtml(pendingRecruit.results[0]?.jobId, rarityId)}</span><span class="float-runestars">✦ ◇ ✧ ◈</span><strong>✦ ${RARITIES[rarityId]?.name || '星靈'}卡</strong><small>${pendingRecruit.jobName}｜${RARITIES[rarityId]?.name || '星靈'}卡片</small><em>點擊打開召喚結果</em></button>`
-      : `<div class="float-card-row">${Array.from({ length: pendingRecruit.count }, (_, i) => { const resultRarityId = pendingRecruit.results[i]?.rarityId || rarityId; const resultJobName = pendingRecruit.results[i]?.jobName || '星靈卡'; return `<button type="button" class="summon-float-card float-card-slot ${auraClass} rarity-${resultRarityId}" data-action="reveal-card" role="button" aria-label="點擊揭示十連召喚結果" style="--i:${i};--delay:${(i % 5) * 0.18}s"><span class="float-card-shadow" aria-hidden="true"></span><span class="float-card-emblem">${avatarHtml(pendingRecruit.results[i]?.jobId, resultRarityId)}</span><span class="float-runestars">✦</span><strong>第 ${i + 1} 張</strong><small>${resultJobName}</small><em>點擊揭示</em></button>`; }).join('')}</div>`;
-    const helpText = pendingRecruit.phase === 'summon-charge'
-      ? '召喚陣集結中，星塵與星光會先向卡包匯聚。'
-      : pendingRecruit.phase === 'pack-tearing'
-        ? '封印裂開的瞬間，卡包上下層會沿著撕裂縫隙分開，星光先從中央透出。'
-        : pendingRecruit.phase === 'card-ready'
-          ? '卡包已化作星空粒子散去，星靈卡片漂浮在召喚台前；點擊卡片才會打開揭示結果。'
-          : '卡片翻轉中，正在確認星靈軌跡、稀有度光環與碎片特效…';
-    const rarityColor = { rare: '#6db7ff', holo: '#e6b87f', ultra: '#ffd454', secret: '#b78cff', eventEpic: '#ff5a6e' }[rarityId] || '#ffd454';
-    box.innerHTML = `<section class="gacha-hero gacha-reveal-stage ritual-stage ritual-active ${auraClass} ${pendingRecruit.phase}" style="--rarity:${rarityColor}" aria-live="polite">
-      ${starField}
-      ${meteors}
-      ${beltRocks}
-      ${asteroids}
-      ${grain}
-      ${rays}
-      <div class="ritual-nebula" aria-hidden="true"></div>
-      <div class="ritual-pillars" aria-hidden="true"></div>
-      <i class="ritual-spotlight" aria-hidden="true"></i>
-      <i class="ritual-rune ritual-rune-a" aria-hidden="true"></i>
-      <i class="ritual-rune ritual-rune-b" aria-hidden="true"></i>
-      <div class="ritual-orbit" aria-hidden="true"><span>✦</span><span>◇</span><span>✧</span><span>◈</span></div>
-      ${motes}
-      ${embers}
-      ${dust}
-      <div class="ritual-pedestal" aria-hidden="true"></div>
-      ${landingRing}
-      ${landingSparks}
-      ${shards}
-      ${shockwave}
-      ${flash}
-      ${packHtml}
-      ${floatingCards}
-      <div class="ritual-vignette" aria-hidden="true"></div>
-      <p class="ritual-status">${pendingRecruit.stage}</p>
-      <p class="muted">${helpText}</p>
-    </section>`;
+    box.innerHTML = `<section class="gacha-hero gacha-fx-host" aria-live="polite"><h2>✦ 召喚演出進行中</h2><p class="muted">${pendingRecruit.stage}</p></section>`;
     return;
   }
   const entries = Object.entries(RARITIES);
@@ -9472,6 +9582,10 @@ document.addEventListener('click', (ev) => {
   if (action === 'recruit') return recruit(1);
   if (action === 'recruit-ten') return recruit(10);
   if (action === 'reveal-card') return revealPendingCard();
+  if (action === 'flip-result-card') return flipResultCard(Number(btn.dataset.index));
+  if (action === 'reveal-all-result-cards') return revealAllResultCards();
+  if (action === 'gacha-skip') return skipGachaFx();
+  if (action === 'close-gacha-focus') return closeGachaFocus();
   if (action === 'preview-rarity') return previewRitual(id);
   if (action === 'confirm-name') return confirmIntroName();
   if (action === 'select-system') action = 'system-menu';
