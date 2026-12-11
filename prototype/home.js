@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-437';
+const APP_VERSION = 'prototype-438';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -8693,6 +8693,7 @@ function equipmentDetailHtml(e) {
     ['打孔材料', punchMaterialText],
     ['重鑄材料', reforgeMaterialText],
     ['套裝', `${setName}${setBonusText ? `｜${setBonusText}` : ''}`],
+    ['鑲卡規則', filled > 0 ? '已鑲卡片目前綁定孔位；原型尚未提供取下操作。' : '空孔可從背包或鑲嵌介面放入相容卡片。'],
     ['配置預覽', recommendation.text],
     ['數值', stats.join('、') || '無額外數值'],
     ['職業限制', '全職業'],
@@ -8772,6 +8773,7 @@ function cardDetailHtml(c) {
     detailRow('卡片類型', role),
     detailRow('等級', `Lv.${c.level}`),
     detailRow('綁定裝備', eq ? eq.name : '尚未鑲嵌'),
+    detailRow('取下規則', eq ? '已鑲卡片目前無法直接取下；稀有卡片移除器為後續規劃項目。' : '尚未綁定裝備，可放入相容空孔。'),
     detailRow('鎖定狀態', c.locked ? '已鎖定' : '未鎖定'),
     detailRow('效果強化', `+${Math.round((c.level - 1) * 25)}%`),
     detailRow('升級材料', upgrade.hint),
@@ -9253,6 +9255,10 @@ document.addEventListener('click', (ev) => {
   if (action === 'claim-milestone') return claimMilestone(id);
   if (action === 'craft') return craft(id);
   if (btn.dataset.tab) { state.selectedTab = btn.dataset.tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b === btn)); return afterChange(); }
+  if (action) {
+    addLog(`操作「${action}」尚未接線或目前版本不支援；已記錄此原型問題。`);
+    render();
+  }
 });
 
 const menuButtonSelector = '#titleMenu button, #selectScreen button';
