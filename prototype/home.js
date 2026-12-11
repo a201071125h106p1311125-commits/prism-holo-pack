@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-439';
+const APP_VERSION = 'prototype-440';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -2150,9 +2150,11 @@ function openIntroName(fromSelect = false) {
 function openHelpModal() {
   openModal(`<h2>遊戲說明</h2><div class="detail-grid">
     <section class="ro-panel"><h3>家園日夜</h3><p class="muted">白天安排生產與同伴指派；入夜前配置守城戰力，結算後再迎接早晨。</p></section>
-    <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。</p></section>
-    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">召喚台取得家園支援同伴；主角轉職階段越高，大世界可隨行同伴數量越多。</p></section>
-    <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。</p></section>
+    <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。地圖節點可點擊檢視據點類型與原型範圍說明。</p></section>
+    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">召喚台取得家園支援同伴；主角轉職階段越高，大世界可隨行同伴數量越多。同伴詳情會顯示轉職進度與材料提示。</p></section>
+    <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。已鑲卡片目前無法直接取下，稀有卡片移除器為後續規劃項目。</p></section>
+    <section class="ro-panel"><h3>主線結局</h3><p class="muted">討伐日蝕神凰・曜燼與天淵玄鯤・無垠兩名滅世級首領後觸發結局；結局後仍可自由探索、培養同伴與再次挑戰首領。</p></section>
+    <section class="ro-panel"><h3>活動首領</h3><p class="muted">暴食暴君目前提供原型試戰，沿用既有體力、守衛編制與首領獎勵規則；正式活動獎勵與開放時間待定。</p></section>
   </div><p class="muted" style="margin-top:10px">未設定 Firebase 時，存檔、匯出匯入與除錯管理員都只存在本機瀏覽器；Firebase 匿名雲端存檔為選用同步，不影響戰鬥數值與存檔格式。</p><div class="unit-actions"><button data-close>關閉</button></div>`);
 }
 
