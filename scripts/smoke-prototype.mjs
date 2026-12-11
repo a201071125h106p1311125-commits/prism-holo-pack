@@ -63,7 +63,7 @@ const equipDetailOk = code.includes('function equipmentDetailHtml') && code.incl
 const cardDetailOk = code.includes('function cardDetailHtml') && code.includes('function inspectCard') && code.includes('data-action="inspect-card"') && code.includes("activeModal = { view: 'card'") && css.includes('.ro-card-window') && css.includes('.ro-card-head') && css.includes('.ro-card-art');
 const cardRemovalRuleOk = code.includes('function cardRemovalState') && code.includes('function removeSocketCard') && code.includes('data-action="remove-card"') && code.includes('失敗時卡片損毀') && code.includes('已鎖定卡片不可拔卡') && code.includes('尚未接線或目前版本不支援');
 const outpostRuleOk = code.includes('function zoneOutpostResource') && code.includes('function outpostState') && code.includes('function assignOutpost') && code.includes('function releaseOutpost') && code.includes('function upgradeOutpost') && code.includes('function outpostUpgradeCost') && code.includes('function upgradeMaterialGaps') && code.includes('data-action="assign-outpost"') && code.includes('data-action="occupy-outpost"') && code.includes('data-action="upgrade-outpost"') && code.includes('攻略本區一般怪物') && code.includes('常駐採集點');
-const helpGuideOk = code.includes('地圖節點可點擊檢視據點類型') && code.includes('同伴詳情會顯示轉職進度') && code.includes('兩名滅世級首領') && code.includes('暴食暴君目前提供原型試戰') && code.includes('指派同伴佔領採集點');
+const helpGuideOk = code.includes('地圖節點可點擊檢視據點類型') && code.includes('同伴詳情會顯示轉職進度') && code.includes('兩名滅世級首領') && code.includes('暴食暴君目前提供原型試戰') && code.includes('指派同伴佔領採集點') && code.includes('採集點可消耗木材、石頭、皮革') && code.includes('精製木材、砌石') && code.includes('中期後城牆、箭塔、陷阱與倉庫升級');
 if (!cardRemovalRuleOk) throw new Error('card removal rule hint or unknown action fallback is missing');
 if (!outpostRuleOk) throw new Error('outpost occupation, worker select, or hint wiring is missing');
 if (!helpGuideOk) throw new Error('help guide is missing ending, map node, promotion, event boss trial, or outpost guidance');
@@ -326,6 +326,17 @@ try {
   if (!investmentPreview.text.includes('投資順序預覽：') || !Array.isArray(investmentPreview.priorities) || !Array.isArray(investmentPreview.heroes) || !Array.isArray(investmentPreview.equipment) || !Array.isArray(investmentPreview.cards) || !Array.isArray(investmentPreview.needs) || !Array.isArray(investmentPreview.recommendations)) throw new Error('investment order preview failed');
   const materialPreview = globalThis.__prototype.materialSourcePreview();
   if (!materialPreview.text.includes('素材來源預覽：') || !Array.isArray(materialPreview.items) || typeof materialPreview.gaps !== 'number' || !Array.isArray(materialPreview.recommendations)) throw new Error('material source preview failed');
+  p.state.facilities.warehouse.level = 2;
+  p.state.resources.plank = 0;
+  p.state.resources.stoneblock = 0;
+  p.state.resources.leather = 0;
+  const buildingInvestment = p.investmentOrderPreview();
+  const buildingMaterial = p.materialSourcePreview();
+  const plankItem = buildingMaterial.items.find(item => item.key === 'plank');
+  const stoneblockItem = buildingMaterial.items.find(item => item.key === 'stoneblock');
+  if (!buildingInvestment.needs.some(item => item.key === 'plank' && item.missing > 0) || !buildingInvestment.needs.some(item => item.key === 'stoneblock' && item.missing > 0) || !buildingInvestment.needs.some(item => item.key === 'leather' && item.missing > 0)) throw new Error('building upgrade materials were not included in investment gaps');
+  if (!plankItem?.recipeSource || plankItem.recipeSource.recipeId !== 'plank' || !stoneblockItem?.recipeSource || stoneblockItem.recipeSource.recipeId !== 'stoneblock') throw new Error('processed material recipe source preview failed');
+  p.state.facilities.warehouse.level = 1;
   const archivePreview = globalThis.__prototype.archiveSafetyPreview();
   if (!archivePreview.text.includes('存檔安全預覽：') || !Array.isArray(archivePreview.issues) || !Array.isArray(archivePreview.errors) || !Array.isArray(archivePreview.warnings) || typeof archivePreview.lockedEquipment !== 'number' || typeof archivePreview.lockedCards !== 'number' || !Array.isArray(archivePreview.recommendations)) throw new Error('archive safety preview failed');
   const pacingPreview = globalThis.__prototype.pacingBalancePreview();
