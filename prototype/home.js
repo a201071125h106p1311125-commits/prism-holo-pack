@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-457';
+const APP_VERSION = 'prototype-458';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -4069,6 +4069,21 @@ function currentZone() {
   return zoneById(state.world && state.world.zoneId);
 }
 
+function selectWorldZone(zoneId) {
+  const z = zoneById(zoneId);
+  if (!zoneUnlocked(z)) {
+    addLog(`尚未解鎖 ${z.name}，${zoneLockReasonText(z)}。`);
+    afterChange();
+    return false;
+  }
+  state.world.zoneId = z.id;
+  state.world.zone = z.name;
+  state.world.zoneLevel = z.level;
+  state.world.zoneDesc = z.desc;
+  afterChange();
+  return true;
+}
+
 function mapNodeKind(node) {
   if (node.includes('首領')) return '首領入口';
   if (node.includes('迷宮')) return '迷宮入口';
@@ -6036,6 +6051,11 @@ function worldTick() {
     if (Date.now() - w.lootAt >= 2200) return settleWorld(true);
     return;
   }
+}
+
+function tickWorldCooldown() {
+  if (state.world.mode === 'idle' && state.world.cooldown > 0) state.world.cooldown -= 1;
+  afterChange();
 }
 
 function settleWorld(win) {
@@ -9967,16 +9987,7 @@ document.addEventListener('change', (ev) => {
     return;
   }
   if (select.dataset.action === 'world-zone') {
-    const z = zoneById(select.value);
-    if (!zoneUnlocked(z)) {
-      addLog(`尚未解鎖 ${z.name}，第 ${z.unlockDay} 天開放。`);
-      return afterChange();
-    }
-    state.world.zoneId = z.id;
-    state.world.zone = z.name;
-    state.world.zoneLevel = z.level;
-    state.world.zoneDesc = z.desc;
-    afterChange();
+    selectWorldZone(select.value);
   }
 });
 
@@ -9989,8 +10000,7 @@ document.querySelectorAll('.tabs button').forEach(btn => btn.addEventListener('c
 setInterval(() => {
   productionTick();
   defenseRoTick();
-  if (state.world.mode === 'idle' && state.world.cooldown > 0) state.world.cooldown -= 1;
-  afterChange();
+  tickWorldCooldown();
 }, 1000);
 
 function openJobPreview() {

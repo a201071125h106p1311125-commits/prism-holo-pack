@@ -1,0 +1,390 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const code = fs.readFileSync(path.join(root, 'prototype', 'home.js'), 'utf8');
+const scriptCode = fs.readFileSync(path.join(root, 'scripts', 'final-campaign-e2e.mjs'), 'utf8');
+
+const elements = new Map();
+function getElement(id) {
+  if (!elements.has(id)) {
+    elements.set(id, {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      style: {},
+      dataset: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      addEventListener() {},
+      querySelectorAll: () => []
+    });
+  }
+  return elements.get(id);
+}
+
+const context = {
+  console,
+  Date,
+  Math,
+  JSON,
+  Number,
+  Object,
+  Array,
+  String,
+  Boolean,
+  parseInt,
+  parseFloat,
+  isNaN,
+  isFinite,
+  URLSearchParams
+};
+context.globalThis = context;
+context.window = context;
+context.location = { search: '', pathname: '/prototype/index.html', href: '' };
+context.document = {
+  body: { classList: { add() {}, remove() {}, toggle() {} } },
+  activeElement: null,
+  getElementById: getElement,
+  querySelectorAll: () => [],
+  addEventListener() {}
+};
+context.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+context.setInterval = () => 0;
+context.clearInterval = () => {};
+context.requestAnimationFrame = () => 0;
+context.cancelAnimationFrame = () => {};
+context.performance = { now: () => 0 };
+context.confirm = () => true;
+context.setTimeout = (fn) => { fn?.(); return 0; };
+context.clearTimeout = () => {};
+
+const expose = `
+;globalThis.__e2e = {
+  get state() { return state; },
+  APP_VERSION,
+  confirmIntroName,
+  setHomePlot,
+  assignHero,
+  productionTick,
+  claimMilestone,
+  equipItem,
+  insertSocket,
+  materialSourcePreview,
+  zoneRecommendationPreview,
+  defenseReadinessPreview,
+  currentZone,
+  zoneUnlocked,
+  zoneLockReasonText,
+  promotionState,
+  worldDefenders,
+  defenders,
+  worldCompanionCap,
+  rosterCap,
+  combatPower,
+  startWorldSkirmish,
+  settleWorld,
+  settleNight,
+  finalizeMorning,
+  tickWorldCooldown,
+  promoteHero,
+  checkMainEnding,
+  finalBossDefeatCount,
+  selectWorldZone,
+  recruit,
+  craft,
+  upgradeEquipment,
+  availableRecruitJobs,
+  recruitJobWeight,
+  MILESTONES,
+  RECIPES,
+  WORLD_ZONES,
+  FINAL_ZONE_IDS,
+  BOSS_PROFILES,
+  EQUIP_QUALITY,
+  RESOURCE_LABELS
+};
+`;
+
+vm.runInNewContext(`${code}${expose}`, context, { filename: 'home.js' });
+const g = context.__e2e;
+
+const forbiddenExports = [
+  'adminLogin', 'adminFill', 'adminUnlock', 'adminLevelDown', 'adminFreeJob',
+  'adminChooseJob', 'adminLogout', 'adminDebug', 'debug'
+];
+const exportedKeys = new Set(Object.keys(g));
+const forbiddenExposed = forbiddenExports.filter(key => exportedKeys.has(key));
+
+const report = {
+  mode: 'final-campaign-e2e',
+  version: g.APP_VERSION,
+  skipped: false,
+  publicActionsUsed: [
+    'confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone',
+    'equipItem', 'insertSocket', 'craft', 'upgradeEquipment', 'promoteHero', 'recruit',
+    'selectWorldZone', 'startWorldSkirmish', 'settleWorld', 'settleNight', 'finalizeMorning',
+    'checkMainEnding'
+  ],
+  adminActionsClicked: [],
+  forbiddenExposed,
+  days: [],
+  finalBosses: [],
+  ending: {},
+  gaps: [],
+  caveat: 'Node E2E 只呼叫公開流程函式；它推進生產、製作、裝備配置與升階、同伴晉升、公開召喚、區域選擇、遠征結算與結局檢查。settleWorld(true) 用來代表 RO iframe 已回報勝利，以驗證公開結算、解鎖、掉落與結局路徑；Node 本身沒有模擬即時戰鬥，也不能證明最終 Boss 實際可勝。戰鬥傷害由 RO iframe 即時橋接處理，這裡依據公開快照做保守回合數與戰力投影，不直接寫入 clearedZones、finalBosses 或 endingDone。',
+  browserFinalBossCombatVerified: false,
+  settlementBasis: 'Public settleWorld(true) represents an RO iframe victory for settlement/reward-path testing; combat viability is estimated only by the conservative snapshot projection.'
+};
+
+const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
+const resources = () => clone(g.state.resources);
+const equipmentScore = (eq) => {
+  const rank = Object.keys(g.EQUIP_QUALITY).indexOf(eq.quality);
+  const base = Object.values(eq.baseStats || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+  return rank * 1000 + Number(eq.refine || 0) * 50 + base;
+};
+const applyPublicLoadout = () => {
+  const combatHeroes = g.state.roster
+    .filter(hero => !hero.injured && (hero.isPlayer || hero.starter || hero.assignment === 'world' || hero.assignment === 'defense'));
+  ['weapon', 'armor', 'shield'].forEach(slot => {
+    const candidates = g.state.equipment
+      .filter(eq => eq.slot === slot && !eq.boundHero && !eq.locked)
+      .sort((a, b) => equipmentScore(b) - equipmentScore(a));
+    for (const hero of combatHeroes) {
+      if (g.state.equipment.some(eq => eq.boundHero === hero.uid && eq.slot === slot)) continue;
+      const eq = candidates.shift();
+      if (eq) g.equipItem(eq.uid, hero.uid);
+    }
+  });
+  g.state.socketCards.forEach(card => {
+    if (card.boundEquip) return;
+    const eq = g.state.equipment.find(item => item.boundHero && item.slot === card.slot && item.slots.includes(null));
+    if (eq) g.insertSocket(card.uid, eq.uid);
+  });
+};
+const heroSnapshot = (hero) => ({
+  uid: hero.uid,
+  name: hero.name,
+  job: hero.job,
+  rarity: hero.rarity,
+  level: hero.level,
+  exp: hero.exp,
+  assignment: hero.assignment,
+  injured: Boolean(hero.injured),
+  advanceStage: hero.advanceStage,
+  power: g.combatPower(hero)
+});
+const lightUnit = (unit) => ({
+  id: unit.id,
+  name: unit.name,
+  race: unit.race,
+  level: unit.level,
+  hp: unit.hp,
+  maxHp: unit.maxHp,
+  atk: unit.atk,
+  def: unit.def,
+  heal: unit.heal || 0,
+  power: unit.power,
+  dodge: unit.dodge,
+  crit: unit.crit,
+  boss: Boolean(unit.boss),
+  elite: Boolean(unit.elite),
+  miniBoss: Boolean(unit.miniBoss),
+  apocalypse: Boolean(unit.apocalypse),
+  weakness: [...(unit.weakness || [])],
+  trait: unit.trait || ''
+});
+const zoneSnapshot = (zone) => ({
+  id: zone.id,
+  name: zone.name,
+  level: zone.level,
+  unlocked: g.zoneUnlocked(zone),
+  lockReason: g.zoneUnlocked(zone) ? '' : g.zoneLockReasonText(zone),
+  requiresCleared: zone.requiresCleared || 0,
+  unlockDay: zone.unlockDay,
+  boss: zone.boss ? { profile: zone.boss.profile || null, name: zone.boss.name, race: zone.boss.race, weakness: [...(zone.boss.weakness || [])] } : null,
+  loot: clone(zone.loot || {})
+});
+
+getElement('playerNameInput').value = 'Campaign旅人';
+g.confirmIntroName();
+const player = g.state.roster.find(hero => hero.isPlayer);
+const starter = g.state.roster.find(hero => hero.starter);
+if (!player) throw new Error('公開開場流程沒有建立主角');
+if (!starter) throw new Error('新手保底稀有戰鬥同伴沒有加入隊伍');
+
+g.setHomePlot('farm', 'plot-1');
+g.assignHero(starter.uid, 'world');
+
+const plannedZones = [...g.WORLD_ZONES.filter(zone => !g.FINAL_ZONE_IDS.includes(zone.id)), ...g.WORLD_ZONES.filter(zone => g.FINAL_ZONE_IDS.includes(zone.id))];
+
+for (const zone of plannedZones) {
+  const day = g.state.day;
+  const isFinal = g.FINAL_ZONE_IDS.includes(zone.id);
+
+  g.assignHero(player.uid, 'farm', 'farm');
+  g.productionTick();
+  g.assignHero(player.uid, 'defense');
+  g.state.roster.forEach(hero => {
+    if (!hero.isPlayer && !hero.injured && hero.assignment !== 'defense') g.assignHero(hero.uid, 'world');
+  });
+
+  const craftAttempts = [];
+  for (const recipe of g.RECIPES) {
+    const beforeResources = resources();
+    const beforeEquipment = g.state.equipment.length;
+    const beforeCards = g.state.socketCards.length;
+    g.craft(recipe.id);
+    const afterResources = resources();
+    const changed = JSON.stringify(beforeResources) !== JSON.stringify(afterResources)
+      || g.state.equipment.length !== beforeEquipment
+      || g.state.socketCards.length !== beforeCards;
+    craftAttempts.push({ id: recipe.id, attempted: true, changed });
+  }
+
+  g.state.equipment.filter(equip => !equip.boundHero).slice().forEach(equip => g.upgradeEquipment(equip.uid));
+
+  if (g.state.roster.length < g.rosterCap() && g.state.resources.coin >= 80 && g.state.stamina >= 10) {
+    g.recruit(1);
+  }
+
+  const starterPromo = g.promotionState(starter);
+  if (starterPromo.info?.canPromote || starterPromo.ready) g.promoteHero(starter.uid);
+  applyPublicLoadout();
+
+  const selected = g.selectWorldZone(zone.id);
+  for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
+  const beforeResources = resources();
+  const beforeEquipment = g.state.equipment.length;
+  const beforeCards = g.state.socketCards.length;
+  const squadBefore = g.state.roster.filter(hero => hero.assignment === 'world' && !hero.injured).map(heroSnapshot);
+
+  const started = g.startWorldSkirmish(false, isFinal);
+  const w = g.state.world;
+  const modeAfterStart = w.mode;
+  const cooldownAfterStart = w.cooldown;
+  const defenders = (w.defenders || []).map(lightUnit);
+  const enemies = (w.enemies || []).map(lightUnit);
+  const boss = enemies.find(unit => unit.boss) || null;
+
+  const defenderHp = defenders.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
+  const defenderAtk = defenders.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
+  const defenderHeal = defenders.reduce((sum, unit) => sum + Math.max(0, unit.heal), 0);
+  const enemyHp = enemies.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
+  const enemyAtk = enemies.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
+  const roundsToClear = Math.ceil(enemyHp / Math.max(1, defenderAtk));
+  const roundsToFall = Math.ceil(defenderHp / Math.max(1, enemyAtk - defenderHeal));
+  const projectedOutcome = defenders.length === 0
+    ? 'no-squad'
+    : roundsToClear <= roundsToFall
+      ? 'projected-win'
+      : 'projected-loss';
+  const powerRatio = w.enemyPower > 0 ? Number((w.power / Math.max(1, w.enemyPower)).toFixed(3)) : null;
+
+  g.settleWorld(true);
+  const loot = w.lastLoot ? clone(w.lastLoot) : null;
+  const afterResources = resources();
+  const resourceDelta = Object.fromEntries(Object.keys(afterResources).map(key => [key, afterResources[key] - (beforeResources[key] || 0)]));
+
+  const milestonesClaimed = [];
+  g.MILESTONES.forEach(milestone => {
+    const before = Boolean(g.state.milestones.claimed[milestone.id]);
+    g.claimMilestone(milestone.id);
+    if (!before && g.state.milestones.claimed[milestone.id]) milestonesClaimed.push(milestone.id);
+  });
+
+  const dayReport = {
+    day,
+    zone: zoneSnapshot(zone),
+    selected,
+    started: Boolean(started !== false && modeAfterStart !== 'idle'),
+    modeAfterStart,
+    cooldownAfterStart,
+    squadCount: defenders.length,
+    squadPower: w.power,
+    enemyPower: w.enemyPower,
+    homeSupport: w.homeSupport,
+    squadBefore,
+    defenders,
+    enemies,
+    boss,
+    projection: {
+      defenderHp,
+      defenderAtk,
+      defenderHeal,
+      enemyHp,
+      enemyAtk,
+      roundsToClear,
+      roundsToFall,
+      projectedOutcome,
+      powerRatio,
+      conservative: true,
+      note: '投影未模擬 iframe 逐目標鎖定、走位、技能時機、暴擊、閃避、狀態與即時傷害；projected-loss 是保守風險，不是真實戰敗結論。'
+    },
+    craftAttempts,
+    loot,
+    resourceDelta,
+    equipmentGained: g.state.equipment.length - beforeEquipment,
+    cardsGained: g.state.socketCards.length - beforeCards,
+    milestonesClaimed,
+    cleared: Boolean(g.state.stats.clearedZones[zone.id]),
+    finalBoss: Boolean(g.state.stats.finalBosses[zone.id]),
+    staminaAfter: g.state.stamina,
+    roster: g.state.roster.map(heroSnapshot)
+  };
+  report.days.push(dayReport);
+
+  if (isFinal) {
+    report.finalBosses.push({
+      zoneId: zone.id,
+      zoneName: zone.name,
+      boss: boss ? clone(boss) : null,
+      projection: clone(dayReport.projection),
+      loot: dayReport.finalBoss && loot ? { resources: loot.resources, equipment: loot.equipment, cards: loot.cards, crystals: loot.crystals, bonuses: loot.bonuses } : null,
+      defeated: dayReport.finalBoss
+    });
+    if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
+      report.gaps.push(`${zone.name}（${boss?.name || '首領'}）：保守投影戰力不足，powerRatio=${powerRatio}，預估可支撐 ${roundsToFall} 輪、清場需 ${roundsToClear} 輪。`);
+    }
+  }
+
+  g.settleNight(true);
+  g.finalizeMorning();
+}
+
+report.gaps.push('最終 Boss 真實 RO iframe 長流程尚未由瀏覽器 E2E 驗證；目前 Node E2E 只驗證公開結算、快照、掉落與結局路徑。');
+g.checkMainEnding();
+report.ending = {
+  done: Boolean(g.state.endingDone),
+  defeated: g.finalBossDefeatCount(),
+  target: g.FINAL_ZONE_IDS.length,
+  clearedRegular: Object.keys(g.state.stats.clearedZones || {}).length,
+  finalBosses: clone(g.state.stats.finalBosses || {})
+};
+
+const archiveAssignmentPattern = new RegExp(`state\\.(?:stats\\.${'clearedZones'}|stats\\.${'finalBosses'}|${'endingDone'})\\s*=[^=]`);
+const directArchiveWrite = archiveAssignmentPattern.test(scriptCode);
+const adminActionMarker = ['data-action="ad', 'min-'].join('');
+const adminReference = scriptCode.includes(adminActionMarker) || forbiddenExposed.length > 0;
+
+const checks = {
+  introCompleted: Boolean(player && starter),
+  noAdminExposed: forbiddenExposed.length === 0,
+  publicOnly: !directArchiveWrite && !adminReference,
+  eightRegularCleared: report.ending.clearedRegular >= 8,
+  bothFinalBossesDefeated: report.ending.defeated === report.ending.target,
+  endingDone: report.ending.done,
+  finalBossSnapshotsRecorded: report.finalBosses.length === 2 && report.finalBosses.every(boss => boss.boss && boss.projection.roundsToClear > 0),
+  finalBossLootRecorded: report.finalBosses.every(boss => boss.loot && Array.isArray(boss.loot.crystals) && boss.loot.resources?.essence >= 2),
+  campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).every(day => day.selected && day.started)
+};
+
+report.checks = checks;
+console.log(JSON.stringify(report, null, 2));
+
+if (!Object.values(checks).every(Boolean)) {
+  throw new Error(`最終 Boss 公開流程 E2E 檢查失敗：${JSON.stringify(checks)}`);
+}
