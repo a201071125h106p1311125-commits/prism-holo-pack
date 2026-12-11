@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-449';
+const APP_VERSION = 'prototype-450';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -891,8 +891,8 @@ const RECIPES = [
 ];
 
 const MILESTONES = [
-  { id: 'first-produce', name: '第一筆生產', icon: '🌾', desc: '家園一開始是空地；先用初始材料放置一座生產建築，並指派主角或同伴工作，觀察資源如何增加。', hint: '操作：點任意「＋空地」→ 選擇🌾農田或其他生產建築；再點該建築卡片，在「指派工作者」下拉選主角或同伴。主角尚未專精生產時，會以見習勞動提供少量基礎產出。', reward: { food: 10, wood: 10, stone: 5 }, target: 1, progress: s => Object.values(s.buildings).filter(b => b.worker && b.plot).length, check: s => Object.values(s.buildings).some(b => b.worker && b.plot) },
-  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：打開「👥同伴」，把主角或同伴設為「駐守防守」；回到家園確認防守戰力後，點頂部「提早入夜」或等待攻城準備結束，守住該晚即可。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', target: 1, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 1 },
+  { id: 'first-produce', name: '第一筆生產', icon: '🌾', desc: '家園一開始是空地；先用初始材料放置一座生產建築，並指派主角或同伴工作，觀察資源如何增加。', hint: '操作：點任意「＋空地」→ 選擇🌾農田或其他生產建築；再點該建築卡片，在「指派工作者」下拉選主角或同伴。入夜前若需要守城，可先解除生產指派、改為駐守防守，守城結束後再回去工作。', reward: { food: 10, wood: 10, stone: 5 }, target: 1, progress: s => Object.values(s.buildings).filter(b => b.worker && b.plot).length, check: s => Object.values(s.buildings).some(b => b.worker && b.plot) },
+  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：若主角剛被指派到農田或伐木場等生產建築，請先打開建築或同伴指派，把主角改為「駐守防守」；守城結束後再重新指派回生產。確認防守戰力後，點頂部「提早入夜」或等待攻城準備結束，守住該晚即可。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', target: 1, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 1 },
   { id: 'socket-1', name: '符文鑲嵌', icon: '🔮', requires: 'first-defense', desc: '完成 1 次卡片鑲嵌，理解卡片如何強化裝備與同伴；完成後礦工前來加入。', hint: '操作：打開「🎒背包」，找一件還有空孔的裝備並點「鑲嵌」；在相容卡片中選一張點「鑲入」。起始武器與鎧甲已各有一張相容卡片可示範。', reward: { shard: 4, coin: 30 }, grant: ['miner'], target: 1, progress: s => s.stats.socketed || 0, check: s => s.stats.socketed >= 1 },
   { id: 'refine-1', name: '裝備鍛造', icon: '⚒️', requires: 'socket-1', desc: '完成 1 次裝備強化，理解裝備強化、副屬性與打孔風險；完成後進階藥劑師前來加入。', hint: '操作：若強化礦石不足，先在家園「製作與鍛造」提煉強化礦石；再打開背包中的裝備詳情，點「強化」消耗強化礦石、鐵礦與金幣完成一次精煉。', reward: { ore: 1, scrap: 4 }, grant: ['advherbalist'], target: 1, progress: s => s.stats.refined || 0, check: s => s.stats.refined >= 1 },
   { id: 'boss-5', name: '巨人剋星', icon: '👑', requires: 'refine-1', desc: '擊退 5 波怪物或守城首領，煉金工匠會加入家園協助製作。', hint: '操作：累計守住 5 次夜晚即可；每次守城前可先派高戰力角色駐守、用生產資源升級城牆或箭塔，並把背包中的裝備與卡片配置給防守角色。', reward: { essence: 3, ore: 2, shard: 3 }, grant: ['smith'], target: 5, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 5 },
@@ -904,7 +904,7 @@ const MILESTONES = [
 const GUIDE_MILESTONE_IDS = ['first-produce', 'first-defense', 'socket-1'];
 const GUIDE_STEPS = {
   'first-produce': '引導 1/3：點一塊空地放置農田或其他生產建築，打開建築後把主角指派為工作者，等待資源開始增產。',
-  'first-defense': '引導 2/3：把主角或剛加入的同伴指派駐守防守，準備完成後提早入夜，守住第一波怪物。',
+  'first-defense': '引導 2/3：若主角正在生產，先解除生產指派並改為駐守防守；準備完成後提早入夜，守住第一波怪物，守城結束後再回去工作。',
   'socket-1': '引導 3/3：打開裝備與背包，把一張卡片鑲嵌到有空孔的裝備；完成這一步後，其餘任務可自由探索。'
 };
 
@@ -2176,7 +2176,7 @@ function openHelpModal() {
     <section class="ro-panel"><h3>家園日夜</h3><p class="muted">白天安排生產與同伴指派；入夜前配置守城戰力，結算後再迎接早晨。</p></section>
     <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。一般區域攻略後可指派同伴佔領採集點，駐點者隨生產週期取得少量區域素材；採集點可消耗木材、石頭、皮革與後期精製木材升級，提高駐點產量。地圖節點可點擊檢視據點類型與原型範圍說明。</p></section>
     <section class="ro-panel"><h3>中級建材</h3><p class="muted">工藝坊可把大量木材與石頭加工成精製木材、砌石；中期後城牆、箭塔、陷阱與倉庫升級會使用這些建材，升級面板與守城預覽會顯示材料缺口。</p></section>
-    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">召喚台取得家園支援同伴；主角轉職階段越高，大世界可隨行同伴數量越多。同伴詳情會顯示轉職進度與材料提示。</p></section>
+    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">開場主角是見習旅人，正常流程不能直接選最終職業；等主角達到指定等級、取得主角轉職結晶（第一次守城）後，可在同伴詳情或卡片上的「晉升」開啟九條分支選擇。同伴詳情會顯示轉職進度與材料提示；選擇分支後目前原型不可隨意轉換。召喚台取得家園支援同伴，主角轉職階段越高，大世界可隨行同伴數量越多。</p></section>
     <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。已鑲卡片可在卡片詳情拔卡：90% 安全退回，10% 卡片損毀、孔位清空；鎖定卡片不可拔。</p></section>
     <section class="ro-panel"><h3>主線結局</h3><p class="muted">討伐日蝕神凰・曜燼與天淵玄鯤・無垠兩名滅世級首領後觸發結局；結局後仍可自由探索、培養同伴與再次挑戰首領。</p></section>
     <section class="ro-panel"><h3>活動首領</h3><p class="muted">暴食暴君目前提供原型試戰，沿用既有體力、守衛編制與首領獎勵規則；正式活動獎勵與開放時間待定。</p></section>
@@ -3577,38 +3577,56 @@ function materialSourcePreview() {
   const items = gaps.map(gap => {
     const zoneSources = WORLD_ZONES
       .filter(zone => zone.loot && zone.loot[gap.key])
-      .map(zone => ({ zoneId: zone.id, name: zone.name, level: zone.level, amount: zone.loot[gap.key], unlocked: zoneUnlocked(zone), text: `${zone.name}（${zone.level}）` }))
+      .map(zone => {
+        const unlocked = zoneUnlocked(zone);
+        const lockReason = unlocked ? '' : zoneLockReasonText(zone);
+        return {
+          zoneId: zone.id,
+          name: zone.name,
+          level: zone.level,
+          amount: zone.loot[gap.key],
+          unlocked,
+          available: unlocked,
+          lockReason,
+          text: `${zone.name}（${zone.level}）${lockReason ? `｜未解鎖：${lockReason}` : ''}`
+        };
+      })
       .sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
     const homeSource = Object.values(BUILDINGS).find(building => building.resource === gap.key) || null;
     const reputationSources = Object.entries(REPUTATION_LEVEL_REWARDS)
       .filter(([, reward]) => reward[gap.key])
-      .map(([level, reward]) => ({ level: Number(level), amount: reward[gap.key], text: `聲望 Lv.${level} 晉級補給` }));
+      .map(([level, reward]) => ({ level: Number(level), amount: reward[gap.key], available: true, text: `聲望 Lv.${level} 晉級補給` }));
     const decomposeSources = Object.entries(DECOMPOSE_REWARDS)
       .filter(([, reward]) => reward[gap.key])
-      .map(([quality, reward]) => ({ quality, qualityName: EQUIP_QUALITY[quality]?.name || quality, amount: reward[gap.key], text: `分解${EQUIP_QUALITY[quality]?.name || quality}裝備` }));
+      .map(([quality, reward]) => ({ quality, qualityName: EQUIP_QUALITY[quality]?.name || quality, amount: reward[gap.key], available: true, text: `分解${EQUIP_QUALITY[quality]?.name || quality}裝備` }));
     const recipe = RECIPES.find(item => item.id === gap.key || (item.result && item.result[gap.key]));
     const craftable = recipe ? recipeCraftableCount(recipe) : 0;
     const afterCraft = (state.resources[gap.key] || 0) + craftable;
     const craftShort = Math.max(0, gap.needed - afterCraft);
-    const recipeSource = recipe ? { recipeId: recipe.id, name: recipe.name, craftable, craftShort, text: `配方提煉：${recipe.name}（現有素材可加工 ${craftable} 個）` } : null;
+    const recipeSource = recipe ? { recipeId: recipe.id, name: recipe.name, craftable, craftShort, available: true, text: `配方提煉：${recipe.name}（現有素材可加工 ${craftable} 個）` } : null;
     const sources = [
-      ...(homeSource ? [{ kind: 'home', name: homeSource.name, amount: homeSource.base, text: `家園生產：${homeSource.name}` }] : []),
+      ...(homeSource ? [{ kind: 'home', available: true, name: homeSource.name, amount: homeSource.base, text: `家園生產：${homeSource.name}` }] : []),
       ...zoneSources.map(source => ({ kind: 'zone', ...source })),
       ...reputationSources.map(source => ({ kind: 'reputation', ...source })),
       ...decomposeSources.map(source => ({ kind: 'decompose', ...source })),
       ...(recipeSource ? [{ kind: 'recipe', ...recipeSource }] : [])
     ];
-    const bestSource = zoneSources.find(source => source.unlocked) || sources[0] || null;
+    const bestSource = sources.find(source => source.available) || sources[0] || null;
     const craftText = recipe ? `可加工 ${craftable} 個；加工後缺 ${craftShort}` : null;
-    const text = `${gap.label} 缺 ${gap.missing}｜來源：${bestSource ? bestSource.text : '目前未標示直接來源'}${craftText ? `｜${craftText}` : ''}`;
+    const bestSourceText = bestSource
+      ? `${bestSource.text}${bestSource.available ? '' : '（目前尚未開放直接前往）'}`
+      : '目前未標示直接來源';
+    const text = `${gap.label} 缺 ${gap.missing}｜來源：${bestSourceText}${craftText ? `｜${craftText}` : ''}`;
     return { ...gap, zoneSources, homeSource: homeSource ? { name: homeSource.name, amount: homeSource.base, text: `家園生產：${homeSource.name}` } : null, reputationSources, decomposeSources, recipeSource, craftable, craftShort, craftText, sources, bestSource, text };
   });
   const risks = [];
-  if (items.some(item => item.protected && !item.zoneSources.some(source => source.unlocked))) risks.push('部分關鍵材料尚無已解鎖區域可直接取得，可優先衝聲望或分解多餘裝備');
+  if (items.some(item => item.protected && !item.zoneSources.some(source => source.unlocked))) risks.push('部分關鍵材料尚無已解鎖區域可直接取得，可優先推進前期區域、衝聲望或分解多餘裝備');
   if (items.some(item => item.zoneSources.length === 0 && item.decomposeSources.length === 0 && !item.homeSource && !item.recipeSource)) risks.push('有缺口材料尚未標示穩定來源');
   const recommendations = [];
-  const firstZoneItem = items.find(item => item.bestSource?.kind === 'zone');
-  if (firstZoneItem) recommendations.push(`優先前往 ${firstZoneItem.bestSource.name} 補 ${firstZoneItem.label}`);
+  const openZoneItem = items.find(item => item.bestSource?.kind === 'zone' && item.bestSource.unlocked);
+  if (openZoneItem) recommendations.push(`優先前往 ${openZoneItem.bestSource.name} 補 ${openZoneItem.label}`);
+  const lockedOnlyZoneItem = items.find(item => !item.sources.some(source => source.available) && item.zoneSources.length);
+  if (lockedOnlyZoneItem) recommendations.push(`${lockedOnlyZoneItem.label} 的直接區域來源尚未解鎖；先推進前期區域、累積聲望或分解多餘裝備，不要直接前往後期區域`);
   if (items.some(item => item.homeSource)) recommendations.push('指派工人對應生產建築，可穩定補足基礎材料');
   if (items.some(item => item.recipeSource && item.craftable > 0 && item.missing > 0)) recommendations.push('先把多餘基礎素材加工成缺口建材，再升級守城或倉庫');
   if (items.some(item => item.decomposeSources.length)) recommendations.push('多餘未綁定、未鎖定裝備可分解成碎片、礦石或結晶');
@@ -9279,6 +9297,9 @@ function heroDetailModalHtml(h) {
   const promotionRow = detailRow('轉職進度', h.isPlayer && h.job === 'traveler'
     ? (promotion.ready ? '已可開啟主角分支選擇' : `待${promotion.hint}`)
     : promotionInfo.canPromote ? `下一階：${promotionInfo.nextName}｜${promotion.hint}` : '已達原型最終階段');
+  const promoteButton = promotionInfo.canPromote
+    ? `<button data-action="promote-hero" data-id="${h.uid}" ${promotion.ready ? '' : 'disabled'}>晉升${promotionInfo.nextName}（Lv.${promotionInfo.nextLevel}｜結晶 ${promotion.material}/1｜${resourceEntriesText(promotion.cost, { sep: ' / ' })}｜${promotion.hint}）</button>`
+    : '';
   const setText = `${equippedSetSummary(h)}${activeSetBonuses(h).length ? `｜${activeSetBonuses(h).map(b => b.desc).join('；')}` : '｜目前未啟動套裝效果'}`;
   const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `${race} +${Math.round(value * 100)}%`).join('；') || '無';
   const guardianRow = finalGuardianText(h) ? detailRow('守衛定位', finalGuardianText(h)) : '';
@@ -9316,7 +9337,7 @@ function heroDetailModalHtml(h) {
     </div>
     <section class="ro-equipment-panel"><h3>裝備與卡片</h3>${equipmentSlotsHtml(h)}</section>
     ${advancementHtml(h)}
-    <div class="unit-actions"><button data-close>關閉</button></div>
+    <div class="unit-actions">${promoteButton}<button data-close>關閉</button></div>
   </div>`;
 }
 
