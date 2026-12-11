@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-456';
+const APP_VERSION = 'prototype-457';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -7499,6 +7499,22 @@ function scheduleRitualOpening(pending) {
   afterChange();
 }
 
+function recruitResultCardHtml(result, index) {
+  return `
+    <button type="button" class="recruit-result-card flip-card rarity-${result.rarityId} pending-flip" data-action="flip-result-card" data-index="${index}" style="--flip-delay:${index * 70}ms">
+      <span class="flip-card-inner">
+        <span class="flip-card-back"><span>✦</span><small>星靈卡</small></span>
+        <span class="flip-card-front">
+          ${avatarHtml(result.jobId, result.rarityId)}
+          <span class="flip-card-info">
+            <strong class="rarity-${result.rarityId}">${result.icon} ${result.jobName}</strong>
+            <p>稀有度：${RARITIES[result.rarityId].name}｜${result.typeLabel}${result.duplicate ? '｜重複轉換' : ''}</p>
+            <p>${result.duplicate ? `轉換 ${result.bonusShard} 張卡片碎片${result.bonusEssence ? ` 與 ${result.bonusEssence} 結晶` : ''}` : `生產：${result.prodText}｜數值 ×${result.hero.rarityMult}`}</p>
+          </span>
+        </span>
+      </span>
+    </button>`;
+}
 function recruit(count = 1) {
   const summonCount = count === 10 ? 10 : 1;
   const coinCost = summonCount === 10 ? SUMMON_TEN_COST : SUMMON_SINGLE_COST;
@@ -7548,31 +7564,10 @@ function recruit(count = 1) {
 
   results.sort((a, b) => rarityOrder.indexOf(b.rarityId) - rarityOrder.indexOf(a.rarityId) || Number(a.duplicate) - Number(b.duplicate));
   const highest = results.reduce((best, result) => rarityOrder.indexOf(result.rarityId) > rarityOrder.indexOf(best.rarityId) ? result : best, results[0]);
-  const cardHtml = results.map((result, index) => `
-    <button type="button" class="recruit-result-card flip-card rarity-${result.rarityId} pending-flip" data-action="flip-result-card" data-index="${index}" style="--flip-delay:${index * 70}ms">
-      <span class="flip-card-inner">
-        <span class="flip-card-back"><span>✦</span><small>星靈卡</small></span>
-        <span class="flip-card-front">
-          ${avatarHtml(result.jobId, result.rarityId)}
-          <span class="flip-card-info">
-            <strong class="rarity-${result.rarityId}">${result.icon} ${result.jobName}</strong>
-            <p>稀有度：${RARITIES[result.rarityId].name}｜${result.typeLabel}${result.duplicate ? '｜重複轉換' : ''}</p>
-            <p>${result.duplicate ? `轉換 ${result.bonusShard} 張卡片碎片${result.bonusEssence ? ` 與 ${result.bonusEssence} 結晶` : ''}` : `生產：${result.prodText}｜數值 ×${result.hero.rarityMult}`}</p>
-          </span>
-        </span>
-      </span>
-    </button>`).join('');
-  const newCount = results.filter(result => !result.duplicate).length;
-  const resultHtml = results.length === 1 && !results[0].duplicate
-    ? `<div class="modal-hero reveal-result rarity-${results[0].rarityId}">${avatarHtml(results[0].jobId, results[0].rarityId)}<div><h2 class="rarity-${results[0].rarityId}">${results[0].icon} ${results[0].jobName}</h2><p>職業：${results[0].typeLabel}</p><p>稀有度：${RARITIES[results[0].rarityId].name}｜運氣加成：生產或戰鬥數值 ×${results[0].hero.rarityMult}</p><p>生產：${results[0].prodText}</p><button data-close>繼續</button></div></div>`
-    : results.length === 1
-      ? `<h2>重複角色轉換</h2><p>重複的 ${results[0].icon} ${results[0].jobName}（${RARITIES[results[0].rarityId].name}）轉換成 ${results[0].bonusShard} 張卡片碎片${results[0].bonusEssence ? ` 與 ${results[0].bonusEssence} 結晶` : ''}。</p><div class="unit-actions"><button data-close>繼續</button></div>`
-      : `<div class="modal-hero reveal-result recruit-result-modal rarity-${highest.rarityId}"><h2>十連召喚結果｜${newCount} 名新同伴</h2><div class="recruit-result-grid">${cardHtml}</div><div class="unit-actions"><button data-action="reveal-all-result-cards">一鍵翻開</button><button data-close>繼續</button></div></div>`;
-
   pendingRecruit = {
     count: results.length,
     results,
-    html: resultHtml,
+    html: recruitResultHtml(results),
     jobId: highest.jobId,
     rarityId: highest.rarityId,
     jobName: highest.jobName,
@@ -7582,6 +7577,19 @@ function recruit(count = 1) {
     stage: '召喚陣正在匯集星靈：星塵、星光與軌跡向卡包集中…'
   };
   scheduleRitualOpening(pendingRecruit);
+}
+
+function recruitResultHtml(results) {
+  const rarityOrder = Object.keys(RARITIES);
+  const highest = results.reduce((best, result) => rarityOrder.indexOf(result.rarityId) > rarityOrder.indexOf(best.rarityId) ? result : best, results[0]);
+  const newCount = results.filter(result => !result.duplicate).length;
+  if (results.length === 1 && !results[0].duplicate) {
+    return `<div class="modal-hero reveal-result rarity-${results[0].rarityId}">${avatarHtml(results[0].jobId, results[0].rarityId)}<div><h2 class="rarity-${results[0].rarityId}">${results[0].icon} ${results[0].jobName}</h2><p>職業：${results[0].typeLabel}</p><p>稀有度：${RARITIES[results[0].rarityId].name}｜運氣加成：生產或戰鬥數值 ×${results[0].hero.rarityMult}</p><p>生產：${results[0].prodText}</p><button data-close>繼續</button></div></div>`;
+  }
+  if (results.length === 1) {
+    return `<h2>重複角色轉換</h2><p>重複的 ${results[0].icon} ${results[0].jobName}（${RARITIES[results[0].rarityId].name}）轉換成 ${results[0].bonusShard} 張卡片碎片${results[0].bonusEssence ? ` 與 ${results[0].bonusEssence} 結晶` : ''}。</p><div class="unit-actions"><button data-close>繼續</button></div>`;
+  }
+  return `<div class="modal-hero reveal-result recruit-result-modal rarity-${highest.rarityId}"><h2>十連召喚結果｜${newCount} 名新同伴</h2><div class="recruit-result-grid">${results.map(recruitResultCardHtml).join('')}</div><div class="unit-actions"><button data-action="reveal-all-result-cards">一鍵翻開</button><button data-close>繼續</button></div></div>`;
 }
 
 function revealPendingCard() {
@@ -7606,25 +7614,32 @@ function revealPendingCard() {
   }, 1250);
 }
 
-function previewRitual(rarityId) {
+function previewRitual(rarityId, count = 1) {
   if (!RARITIES[rarityId]) return;
   const rarity = RARITIES[rarityId];
   const job = JOBS.find(j => (j.tierRarity || j.rarity) === rarityId) || JOBS.find(j => (j.tierRarity || j.rarity) === 'common') || JOBS[0];
+  const previewResult = {
+    jobId: job.id,
+    jobName: job.name,
+    icon: job.icon,
+    typeLabel: '特效預覽',
+    rarityId,
+    duplicate: false,
+    hero: { rarityMult: rarity.mult },
+    prodText: '未實際加入隊伍',
+    bonusShard: 0,
+    bonusEssence: 0
+  };
+  const results = count === 10
+    ? Array.from({ length: 10 }, (_, index) => ({ ...previewResult, jobName: `${job.name} · 預覽 ${index + 1}` }))
+    : [previewResult];
+  const html = results.length === 1
+    ? `<div class="modal-hero reveal-result rarity-${rarityId}">${avatarHtml(job.id, rarityId)}<div><h2 class="rarity-${rarityId}">${job.icon} ${job.name}</h2><p>稀有度：${rarity.name}｜完整開卡特效預覽</p><p class="muted">這只是視覺測試，不會消耗金幣或體力，也不會把角色加入隊伍或寫入存檔。</p><div class="unit-actions"><button data-close>繼續</button></div></div></div>`
+    : `<div class="modal-hero reveal-result recruit-result-modal rarity-${rarityId}"><h2>十連翻牌特效預覽｜不消耗資源、不入隊伍、不寫存檔</h2><div class="recruit-result-grid">${results.map(recruitResultCardHtml).join('')}</div><div class="unit-actions"><button data-action="reveal-all-result-cards">一鍵翻開</button><button data-close>繼續</button></div></div>`;
   pendingRecruit = {
-    count: 1,
-    results: [{
-      jobId: job.id,
-      jobName: job.name,
-      icon: job.icon,
-      typeLabel: '特效預覽',
-      rarityId,
-      duplicate: false,
-      hero: { rarityMult: rarity.mult },
-      prodText: '未實際加入隊伍',
-      bonusShard: 0,
-      bonusEssence: 0
-    }],
-    html: `<div class="modal-hero reveal-result rarity-${rarityId}">${avatarHtml(job.id, rarityId)}<div><h2 class="rarity-${rarityId}">${job.icon} ${job.name}</h2><p>稀有度：${rarity.name}｜完整開卡特效預覽</p><p class="muted">這只是視覺測試，不會消耗金幣或體力，也不會把角色加入隊伍或寫入存檔。</p><div class="unit-actions"><button data-close>繼續</button></div></div></div>`,
+    count: results.length,
+    results,
+    html,
     jobId: job.id,
     rarityId,
     jobName: job.name,
@@ -8151,6 +8166,7 @@ function renderGacha() {
         <button class="secondary rarity-ultra" data-action="preview-rarity" data-id="ultra">✦ 傳說金輝預覽</button>
         <button class="secondary rarity-secret" data-action="preview-rarity" data-id="secret">✧ 史詩紫曜預覽</button>
         <button class="secondary rarity-eventEpic" data-action="preview-rarity" data-id="eventEpic">活動神話赤光預覽</button>
+        <button class="secondary rarity-ultra" data-action="preview-ten">十連翻牌預覽</button>
       </div>
     </section>
     <section class="gacha-columns">
@@ -9587,6 +9603,7 @@ document.addEventListener('click', (ev) => {
   if (action === 'gacha-skip') return skipGachaFx();
   if (action === 'close-gacha-focus') return closeGachaFocus();
   if (action === 'preview-rarity') return previewRitual(id);
+  if (action === 'preview-ten') return previewRitual('ultra', 10);
   if (action === 'confirm-name') return confirmIntroName();
   if (action === 'select-system') action = 'system-menu';
   if (action === 'select-quit') action = 'menu-quit';
