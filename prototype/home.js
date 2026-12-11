@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-438';
+const APP_VERSION = 'prototype-439';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -8234,7 +8234,12 @@ function renderWorldMap() {
   const zoneProgress = WORLD_ZONES.map(targetZone => {
     const unlockedNow = zoneUnlocked(targetZone);
     const clearedNow = Boolean(state.stats.clearedZones[targetZone.id]);
-    const status = clearedNow ? '已攻略' : unlockedNow ? '可探索' : zoneLockReasonText(targetZone);
+    const finalDefeated = Boolean(state.stats.finalBosses?.[targetZone.id]);
+    const status = clearedNow
+      ? '已攻略'
+      : finalDefeated
+        ? (state.endingDone ? '結局已達成｜首領已討伐' : '首領已討伐')
+        : unlockedNow ? '可探索' : zoneLockReasonText(targetZone);
     const eliteText = targetZone.elite ? `｜菁英 ${targetZone.elite.icon} ${targetZone.elite.name}` : '';
     const tierText = targetZone.boss.tier === 'apocalypse' ? '滅世級首領' : '區域首領';
     const current = targetZone.id === zone.id;
