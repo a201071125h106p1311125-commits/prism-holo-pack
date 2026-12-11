@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-434';
+const APP_VERSION = 'prototype-435';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -1346,6 +1346,8 @@ WORLD_ZONES.forEach((zone, index) => {
   zone.enemyRaces = encounterRaces.length ? [...new Set(encounterRaces)] : preset.races;
 });
 
+const FINAL_ZONE_IDS = ['eclipse-sanctum', 'abyss-horizon'];
+
 if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('fresh') === '1') {
   try {
     localStorage.removeItem(SAVE_KEY);
@@ -1445,7 +1447,8 @@ function defaultState() {
     advancement: { traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 },
     market: { day: 0, listings: [] },
     potions: { hp: 3, sp: 2 },
-    stats: { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {}, bossKills: 0, statusApplied: 0, decomposes: 0 },
+    stats: { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {}, finalBosses: {}, bossKills: 0, statusApplied: 0, decomposes: 0 },
+    endingDone: false,
     milestones: { claimed: {} },
     worldQuests: {},
     homeReward: null,
@@ -1490,7 +1493,7 @@ function normalizeState(s) {
     'uid', 'day', 'phase', 'timeLeft', 'pendingWorldStart', 'stamina', 'siegeStandby', 'prepareLeft',
     'postNight', 'settings', 'staminaReminderSnoozed', 'admin', 'resources', 'roster', 'equipment',
     'socketCards', 'buildings', 'defense', 'facilities', 'enemy', 'worldMode', 'world', 'zoneReputation',
-    'advancement', 'market', 'potions', 'stats', 'milestones', 'worldQuests', 'homeReward', 'offlineReport',
+    'advancement', 'market', 'potions', 'stats', 'endingDone', 'milestones', 'worldQuests', 'homeReward', 'offlineReport',
     'log', 'selectedHero', 'playerName', 'introDone', 'selectedTab', 'selectedWorldTab', 'page', 'ui', 'battle', 'lastSeen'
   ]);
   Object.keys(s).forEach(key => { if (!allowedTopLevelStateKeys.has(key)) delete s[key]; });
@@ -1596,6 +1599,7 @@ function normalizeState(s) {
   s.pendingWorldStart = false;
   s.playerName = typeof s.playerName === 'string' ? s.playerName.slice(0, 12) : '';
   s.introDone = Array.isArray(s.roster) && s.roster.length > 0 ? true : Boolean(s.introDone);
+  s.endingDone = Boolean(s.endingDone);
   s.ui = s.ui && typeof s.ui === 'object' && !Array.isArray(s.ui) ? s.ui : {};
   const allowedUiKeys = new Set(['homeCraftOpen', 'homeQuestOpen', 'bagEquipFilter', 'bagCardFilter']);
   Object.keys(s.ui).forEach(key => { if (!allowedUiKeys.has(key)) delete s.ui[key]; });
@@ -1662,16 +1666,21 @@ function normalizeState(s) {
   ]);
   Object.keys(s.world).forEach(key => { if (!allowedWorldKeys.has(key)) delete s.world[key]; });
   s.stats = s.stats && typeof s.stats === 'object' ? s.stats : {};
-  const validStatKeys = new Set(['wins', 'socketed', 'refined', 'worldWins', 'worldDefeats', 'bossKills', 'punched', 'statusApplied', 'decomposes', 'clearedZones']);
+  const validStatKeys = new Set(['wins', 'socketed', 'refined', 'worldWins', 'worldDefeats', 'bossKills', 'punched', 'statusApplied', 'decomposes', 'clearedZones', 'finalBosses']);
   Object.keys(s.stats).forEach(key => {
     if (!validStatKeys.has(key)) delete s.stats[key];
-    else if (key !== 'clearedZones') s.stats[key] = nonNegativeInt(s.stats[key]);
+    else if (key !== 'clearedZones' && key !== 'finalBosses') s.stats[key] = nonNegativeInt(s.stats[key]);
   });
   s.stats.clearedZones = s.stats.clearedZones && typeof s.stats.clearedZones === 'object' ? s.stats.clearedZones : {};
+  s.stats.finalBosses = s.stats.finalBosses && typeof s.stats.finalBosses === 'object' ? s.stats.finalBosses : {};
   const validZoneIds = new Set(WORLD_ZONES.map(zone => zone.id));
   Object.entries(s.stats.clearedZones).forEach(([zoneId, cleared]) => {
     if (!validZoneIds.has(zoneId) || !cleared) delete s.stats.clearedZones[zoneId];
     else s.stats.clearedZones[zoneId] = true;
+  });
+  Object.entries(s.stats.finalBosses).forEach(([zoneId, defeated]) => {
+    if (!FINAL_ZONE_IDS.includes(zoneId) || !defeated) delete s.stats.finalBosses[zoneId];
+    else s.stats.finalBosses[zoneId] = true;
   });
   s.advancement = Object.assign({ traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 }, s.advancement || {});
   Object.keys(s.advancement).forEach(key => {
@@ -5847,6 +5856,7 @@ function settleWorld(win) {
     }
     if (w.isBoss) {
       state.stats.bossKills += 1;
+      if (FINAL_ZONE_IDS.includes(zone.id)) state.stats.finalBosses[zone.id] = true;
       awardResource('essence', 2);
       awardResource('ore', 1);
       loot.bonuses.push('首領討伐：結晶 2、強化礦石 1');
@@ -5926,6 +5936,7 @@ function settleWorld(win) {
   w.defenders = [];
   w.enemies = [];
   state.roster.forEach(h => { h.worldSkillCooldown = 0; });
+  checkMainEnding();
 }
 
 function addLog(text) {
@@ -6087,6 +6098,32 @@ function protagonistStage() {
 
 function protagonistStageLabel(stage) {
   return ['未轉職', '一轉', '二轉', '三轉', '四轉規劃中', '限定規劃中'][stage] || `第 ${stage} 轉`;
+}
+
+function finalBossDefeatCount() {
+  return FINAL_ZONE_IDS.filter(id => state.stats.finalBosses?.[id]).length;
+}
+
+function openMainEndingModal() {
+  openModal(`<h2>✦ 結局：星界重綻</h2>
+    <p class="muted">日蝕神凰・曜燼與天淵玄鯤・無垠先後陷落，吞噬世界的失衡裂縫終於收攏。Prism 之光重新落入晨星城，家園燈火再度點亮，倖存者終於可以在安定的星空下重整隊伍。</p>
+    <p>最終討伐獎勵：✨ 結晶 5、⛏️ 強化礦石 5、🃏 卡片碎片 10、💰 金幣 50。</p>
+    <p class="muted">結局已記錄；後續仍可自由探索區域、培養同伴、挑戰精靈與首領。</p>
+    <div class="unit-actions"><button data-close>繼續冒險</button></div>`);
+}
+
+function checkMainEnding() {
+  if (state.endingDone || finalBossDefeatCount() < FINAL_ZONE_IDS.length) return;
+  state.endingDone = true;
+  state.resources.essence = (state.resources.essence || 0) + 5;
+  state.resources.ore = (state.resources.ore || 0) + 5;
+  state.resources.shard = (state.resources.shard || 0) + 10;
+  state.resources.coin = (state.resources.coin || 0) + 50;
+  clampResources();
+  addLog('主線結局達成：兩名滅世級首領已討伐，星界恢復平衡。');
+  saveState();
+  render();
+  openMainEndingModal();
 }
 
 function worldCompanionCap() {
@@ -7216,7 +7253,15 @@ function nextStepsTrackerHtml() {
   const recovery = recoveryReadinessPreview();
   const assignment = assignmentIntegrityPreview();
   const material = materialSourcePreview();
-  return `<div class="panel-note">可領里程碑 ${claimableMilestones}；可領世界任務 ${claimableQuests}；進行中世界任務 ${incompleteQuests}。${staminaText}</div><div class="panel-note">${offlineText}</div><div class="panel-note">${growth.text}${growth.recommendations.length ? `｜${growth.recommendations.join('、')}` : ''}</div><div class="panel-note">${investment.text}${investment.recommendations.length ? `｜${investment.recommendations.join('、')}` : ''}</div><div class="panel-note">${archive.text}${archive.recommendations.length ? `｜${archive.recommendations.join('、')}` : ''}</div><div class="panel-note">${pacing.text}${pacing.recommendations.length ? `｜${pacing.recommendations.join('、')}` : ''}</div><div class="panel-note">${squadLoadout.text}${squadLoadout.recommendations.length ? `｜${squadLoadout.recommendations.join('、')}` : ''}</div><div class="panel-note">${coverage.text}${coverage.recommendations.length ? `｜${coverage.recommendations.join('、')}` : ''}</div><div class="panel-note">${recovery.text}${recovery.recommendations.length ? `｜${recovery.recommendations.join('、')}` : ''}</div><div class="panel-note">${assignment.text}${assignment.recommendations.length ? `｜${assignment.recommendations.join('、')}` : ''}</div><div class="panel-note">${material.text}${material.recommendations.length ? `｜${material.recommendations.join('、')}` : ''}</div><div class="panel-note">${stock.text}${stock.recommendations.length ? `｜${stock.recommendations.join('、')}` : ''}</div><div class="panel-note">${zoneRec.text}${zoneRec.recommendations.length ? `｜${zoneRec.recommendations.join('、')}` : ''}</div>`;
+  const finalCount = finalBossDefeatCount();
+  const mainGoalText = state.endingDone
+    ? '主線結局已達成：星界重綻；可自由探索與培養同伴。'
+    : `主線目標：討伐滅世級首領 ${finalCount}/${FINAL_ZONE_IDS.length}（日蝕神凰・曜燼、天淵玄鯤・無垠）。`;
+  const protagonist = protagonistHero();
+  const promotionHint = protagonist?.isPlayer && protagonist.job === 'traveler'
+    ? (promotionState(protagonist).ready ? '主角已滿足轉職條件：打開同伴詳情或點「進階」選擇分支。' : '')
+    : '';
+  return `<div class="panel-note">${mainGoalText}${promotionHint ? `｜${promotionHint}` : ''}</div><div class="panel-note">可領里程碑 ${claimableMilestones}；可領世界任務 ${claimableQuests}；進行中世界任務 ${incompleteQuests}。${staminaText}</div><div class="panel-note">${offlineText}</div><div class="panel-note">${growth.text}${growth.recommendations.length ? `｜${growth.recommendations.join('、')}` : ''}</div><div class="panel-note">${investment.text}${investment.recommendations.length ? `｜${investment.recommendations.join('、')}` : ''}</div><div class="panel-note">${archive.text}${archive.recommendations.length ? `｜${archive.recommendations.join('、')}` : ''}</div><div class="panel-note">${pacing.text}${pacing.recommendations.length ? `｜${pacing.recommendations.join('、')}` : ''}</div><div class="panel-note">${squadLoadout.text}${squadLoadout.recommendations.length ? `｜${squadLoadout.recommendations.join('、')}` : ''}</div><div class="panel-note">${coverage.text}${coverage.recommendations.length ? `｜${coverage.recommendations.join('、')}` : ''}</div><div class="panel-note">${recovery.text}${recovery.recommendations.length ? `｜${recovery.recommendations.join('、')}` : ''}</div><div class="panel-note">${assignment.text}${assignment.recommendations.length ? `｜${assignment.recommendations.join('、')}` : ''}</div><div class="panel-note">${material.text}${material.recommendations.length ? `｜${material.recommendations.join('、')}` : ''}</div><div class="panel-note">${stock.text}${stock.recommendations.length ? `｜${stock.recommendations.join('、')}` : ''}</div><div class="panel-note">${zoneRec.text}${zoneRec.recommendations.length ? `｜${zoneRec.recommendations.join('、')}` : ''}</div>`;
 }
 
 function renderWorldQuests() {
@@ -8745,11 +8790,16 @@ function equipmentSlotsHtml(hero) {
 function heroDetailModalHtml(h) {
   const s = heroStats(h);
   const detailRow = (label, value) => `<div class="ro-stat-row"><span>${label}</span><b>${value}</b></div>`;
-  const roleText = h.type === 'protagonist'
-    ? '星界旅人；先完成初次遠征與家園指引，再加入同伴。'
+  const promotion = promotionState(h);
+  const promotionInfo = promotion.info;
+  const roleText = h.type === 'protagonist' && h.job === 'traveler'
+    ? (JOB_META.traveler?.chain || ['見習旅人', '轉職分支']).join(' → ')
     : h.jobBase.chain
       ? h.jobBase.chain.join(' → ')
       : (h.jobBase.tier ? `${h.jobBase.first || '初心居民'} → ${h.name}` : '一般同伴');
+  const promotionRow = detailRow('轉職進度', h.isPlayer && h.job === 'traveler'
+    ? (promotion.ready ? '已可開啟主角分支選擇' : `待${promotion.hint}`)
+    : promotionInfo.canPromote ? `下一階：${promotionInfo.nextName}｜${promotion.hint}` : '已達原型最終階段');
   const setText = `${equippedSetSummary(h)}${activeSetBonuses(h).length ? `｜${activeSetBonuses(h).map(b => b.desc).join('；')}` : '｜目前未啟動套裝效果'}`;
   const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `${race} +${Math.round(value * 100)}%`).join('；') || '無';
   const guardianRow = finalGuardianText(h) ? detailRow('守衛定位', finalGuardianText(h)) : '';
@@ -8763,6 +8813,7 @@ function heroDetailModalHtml(h) {
     detailRow('技能', h.jobBase.skill ? `${h.jobBase.skill.name}：${h.jobBase.skill.desc}` : '無主動技能'),
     detailRow('被動定位', jobPassive(h.job).desc || '一般作戰單位'),
     detailRow('定位', roleText),
+    promotionRow,
     guardianRow,
     variantRow
   ].join('');
