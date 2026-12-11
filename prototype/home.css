@@ -64,6 +64,8 @@ body {
 .res-ore { --chip: rgba(109, 183, 255, 0.20); }
 .res-shard { --chip: rgba(181, 148, 255, 0.14); }
 .res-scrap { --chip: rgba(157, 181, 167, 0.14); }
+.res-plank { --chip: rgba(196, 142, 86, 0.26); }
+.res-stoneblock { --chip: rgba(126, 164, 191, 0.24); }
 
 .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .top-actions button, .page-tabs button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

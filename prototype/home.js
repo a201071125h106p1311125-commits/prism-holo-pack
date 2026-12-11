@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-445';
+const APP_VERSION = 'prototype-446';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -24,7 +24,7 @@ const BOSS_PHASE_HINT = 'Boss 階段：HP ≤70% 進入 P2（減傷 9%、攻擊 
 const RESOURCE_LABELS = {
   food: '食物', wood: '木材', stone: '石頭', iron: '鐵礦', leather: '皮革',
   dust: '魔力粉塵', essence: '結晶', coin: '金幣', ore: '強化礦石',
-  shard: '卡片碎片', scrap: '裝備碎片'
+  shard: '卡片碎片', scrap: '裝備碎片', plank: '精製木材', stoneblock: '砌石'
 };
 const POTION_DEFS = {
   hp: { name: '紅色體力藥水', icon: '❤️', heal: 18 },
@@ -33,7 +33,7 @@ const POTION_DEFS = {
 const RESOURCE_ICONS = {
   food: '🌾', wood: '🌲', stone: '⛰️', iron: '⛏️', leather: '👜',
   dust: '✨', essence: '💎', coin: '💰', ore: '🔩',
-  shard: '🃏', scrap: '♻️'
+  shard: '🃏', scrap: '♻️', plank: '🪵', stoneblock: '🧱'
 };
 const ATTACK_TYPE_LABELS = {
   physical: '物理', pierce: '穿刺', fire: '火焰', holy: '神聖', poison: '毒素',
@@ -884,7 +884,9 @@ const RECIPES = [
   { id: 'ore', name: '強化礦石', icon: '🔩', cost: { iron: 5, scrap: 3 }, desc: '提煉 1 個強化礦石，用於裝備強化。' },
   { id: 'socket-pack', name: '隨機鑲嵌卡', icon: '🃏', cost: { shard: 5 }, desc: '用卡片碎片合成一張隨機鑲嵌卡。' },
   { id: 'repair-kit', name: '修理工具箱', icon: '🔧', cost: { wood: 5, stone: 3, scrap: 2 }, desc: '城牆立刻修復至滿耐久。' },
-  { id: 'potion', name: '治療藥水', icon: '🧪', cost: { food: 5, dust: 2 }, desc: '治療所有受傷角色。' }
+  { id: 'potion', name: '治療藥水', icon: '🧪', cost: { food: 5, dust: 2 }, desc: '治療所有受傷角色。' },
+  { id: 'plank', name: '精製木材', icon: '🪵', result: { plank: 1 }, cost: { wood: 6, stone: 1 }, desc: '把大量木材加工成中期後建築升級需要的精製木材。' },
+  { id: 'stoneblock', name: '砌石', icon: '🧱', result: { stoneblock: 1 }, cost: { stone: 6, iron: 1 }, desc: '把大量石頭與鐵材加工成中期後防禦設施需要的砌石。' }
 ];
 
 const MILESTONES = [
@@ -1423,7 +1425,7 @@ function defaultState() {
     settings: { staminaReminder: true, soundMuted: false, language: 'zh-TW' },
     staminaReminderSnoozed: false,
     admin: false,
-    resources: { food: 30, wood: 45, stone: 30, iron: 12, leather: 2, dust: 0, essence: 0, coin: 100, ore: 0, shard: 2, scrap: 4 },
+    resources: { food: 30, wood: 45, stone: 30, iron: 12, leather: 2, dust: 0, essence: 0, coin: 100, ore: 0, shard: 2, scrap: 4, plank: 0, stoneblock: 0 },
     roster: [],
     equipment: [],
     socketCards: [],
@@ -6078,22 +6080,37 @@ function addLog(text) {
   state.log = state.log.slice(0, 30);
 }
 
+function processedTier(level) {
+  return level >= 2 ? level - 1 : 0;
+}
+
+function processedCost(level, keys) {
+  const tier = processedTier(level);
+  if (!tier) return {};
+  return Object.fromEntries(keys.map(key => [key, tier]));
+}
+
 function buildingUpgradeCost(id, level) {
-  return { wood: 18 * level, stone: 12 * level, iron: 4 * level };
+  return {
+    wood: 18 * level,
+    stone: 12 * level,
+    iron: 4 * level,
+    ...processedCost(level, ['plank', 'stoneblock'])
+  };
 }
 
 function defenseUpgradeCost(type, level) {
   return {
-    wall: { stone: 20 * level, iron: 8 * level },
-    tower: { wood: 20 * level, stone: 10 * level, iron: 4 * level },
+    wall: { stone: 20 * level, iron: 8 * level, ...processedCost(level, ['stoneblock']) },
+    tower: { wood: 20 * level, stone: 10 * level, iron: 4 * level, ...processedCost(level, ['plank']) },
     barracks: { iron: 10 * level, coin: 20 * level }
   }[type] || {};
 }
 
 function facilityUpgradeCost(type, level) {
   return {
-    warehouse: { wood: 15 * level, stone: 10 * level, coin: 20 * level },
-    trap: { wood: 12 * level, iron: 6 * level, scrap: 2 * level }
+    warehouse: { wood: 15 * level, stone: 10 * level, coin: 20 * level, ...processedCost(level, ['plank', 'stoneblock']) },
+    trap: { wood: 12 * level, iron: 6 * level, scrap: 2 * level, ...processedCost(level, ['plank']) }
   }[type] || {};
 }
 
@@ -7395,6 +7412,12 @@ function craft(recipeId) {
     state.equipment.push(eq);
     addLog(`鍛造獲得裝備「${eq.name}」。`);
   }
+  if (recipe.result) {
+    Object.entries(recipe.result).forEach(([key, amount]) => {
+      state.resources[key] = (state.resources[key] || 0) + amount;
+    });
+    clampResources();
+  }
   if (recipeId === 'ore') state.resources.ore += 1;
   if (recipeId === 'repair-kit') state.defense.wall.hp = state.defense.wall.maxHp;
   if (recipeId === 'potion') state.roster.forEach(h => { h.injured = false; });
@@ -7892,6 +7915,9 @@ function recipePreview(recipeInput) {
     output = { equipment: template?.name || recipe.name };
     outputText = `獲得 ${template?.name || recipe.name}（${qualityName}）`;
     referenceText = `無強化分解參考：${resourceEntriesText(reference)}`;
+  } else if (recipe.result) {
+    output = { ...recipe.result };
+    outputText = `獲得 ${resourceEntriesText(recipe.result, { prefix: '×' })}；用於中期後家園與防禦設施升級`;
   } else if (recipe.id === 'ore') {
     output = { ore: 1 };
     outputText = '獲得強化礦石 ×1；用於裝備強化';
