@@ -242,15 +242,49 @@ globalThis.confirm = () => true;
 globalThis.window = globalThis;
 
 try {
-  eval(`${code}\n;globalThis.__prototype = { get state() { return state; }, startNight, enterSiegeStandby, standbyTick, finalizeMorning, staminaReminderEnabled, settleOfflineProgress, resourceText, resourceEntriesText, monsterAvatarHtml, heroStats, attackHits, criticalStrike, raceDamageMult, SKILL_COOLDOWNS, jobPassive, refineTraitBonus, makeEquipment, equipmentCard, combatPower, battleTick, settleNight, defenseRoTick, startWorldSkirmish, startEventBossBattle, openEventBossPreview, worldTick, settleWorld, beginWorldCombat, castWorldSkill, worldSkillBarHtml, updateAutoHunt, findPath, passablePathPoint, randomPatrolPoint, nearestLootDrop, promoteHero, renderMarket, buyListing, sellEquipment, sellCard, decomposeEquipment, reforgeEquipment, upgradeEquipment, upgradeFacility, resourceCap, claimMilestone, isUnlocked, encodeSave, decodeSave, normalizeState, oneClickUpdate, craft, renderWorldMap, productionTick, zoneOutpostResource, outpostState, outpostUnlocked, assignOutpost, releaseOutpost, outpostZoneOfHero, OUTPOST_RESOURCE_PRIORITY, openMapNodeModal, renderWorldLootPanel, renderWorldQuests, nextStepsTrackerHtml, worldReadinessHtml, renderHomeRewardPanel, claimWorldQuest, cardRemovalState, removeSocketCard, CARD_REMOVE_COST, CARD_REMOVE_SUCCESS_CHANCE, punchSocket, rosterCap, setHomePlot, insertSocket, upgradeSocketCard, refineEquipment, bagHtml, openBagModal, inspectEquipment, renderGacha, exploitsWeakness, renderUnits, heroCard, attackTypeLabel, renderSkillBook, advancementHtml, availableRecruitJobs, homePoolPreviewJobs, activeGuideMilestoneId, openBranchChoice, chooseBranch, makeCharacter, heroDetailModalHtml, finalGuardianText, EVENT_BOSSES, JOBS, recruitJobWeight, jobDisplayRarity, seedProtagonist, confirmIntroName, openIntroName, BOSS_PROFILES, MONSTERS, WORLD_ZONES, ZONE_ENCOUNTERS, ZONE_NORMAL_POOL, JOB_META, RESOURCE_LABELS, ATTACK_TYPE_LABELS, EQUIPMENT_POOL, EQUIP_SETS, EQUIP_SLOTS, POSITIONS, defaultPosition, ADV_STAGE_LEVELS, EQUIP_QUALITY, EQUIP_CRAFT, SOCKET_POOL, RECIPES, BUILDINGS, PLOT_BUILD_COSTS, DECOMPOSE_REWARDS, MILESTONES, WORLD_QUESTS, RARITIES, GUIDE_MILESTONE_IDS, GUIDE_STEPS, HOME_BUILDING_DEFS, JOB_PASSIVES, SKILL_COOLDOWNS, RESOURCE_ICONS, COMBAT_TRAITS, AVATAR_COLORS, AVATAR_HATS, STATUS_DEFS, normalizeStatuses, applyCombatStatus, statusList, applyAttackStatus, statusTypeForAttack, statusDamageTakenMult, statusDefMult, statusSpRegenMult, statusSkipsTurn, tickUnitStatuses, statusBubbles, BOSS_PHASE_THRESHOLDS, bossPhaseIndex, bossPhaseReduction, bossPhaseAttackMult, bossPhaseSpeedMult, incomingDamageTakenMult, bossPhaseSnapshot, defenderTaunting, defenderTargetRank, pickDefenderTarget, REPUTATION_THRESHOLDS, REPUTATION_BONUSES, reputationLevel, zoneReputationRecord, reputationBonus, bestReputationBonus, addZoneReputation, zoneReputationPreview, adjustedRecipeCost, recipeShortageText, recipeCostState, recipePreview, homeUpgradeState, homeUpgradePreview, placementState, workerTickEstimate, defenderPreview, defenseReadinessPreview, worldSquadPreview, worldExpeditionPreview, growthGapPreview, investmentOrderPreview, archiveSafetyPreview, pacingBalancePreview, squadLoadoutPreview, combatCoveragePreview, recoveryReadinessPreview, assignmentIntegrityPreview, materialSourcePreview, combatReportAnalysis, stockConversionPreview, zoneRecommendationPreview, offlinePreview, equipmentRecommendation, socketCardRecommendation, loadoutReadiness, cardUpgradeState, equipmentUpgradeState, resourceCostState, promotionState, checkMainEnding, finalBossDefeatCount, FINAL_ZONE_IDS, REPUTATION_LEVEL_REWARDS, emptyCombatReport, addReportStat, reportHtml, reportAdviceHtml, statusLegendHtml, toggleEquipmentLock, toggleCardLock, milestoneProgressText, BOSS_PHASE_HINT, decomposeReward };`);
+  eval(`${code}\n;globalThis.__prototype = { get state() { return state; }, startNight, enterSiegeStandby, standbyTick, finalizeMorning, staminaReminderEnabled, settleOfflineProgress, resourceText, resourceEntriesText, monsterAvatarHtml, heroStats, attackHits, criticalStrike, raceDamageMult, SKILL_COOLDOWNS, jobPassive, refineTraitBonus, makeEquipment, equipmentCard, combatPower, siegeThreat, defenseBuildingBonuses, applyHomeDefenseBonuses, setupDefenders, battleTick, settleNight, defenseRoTick, startWorldSkirmish, startEventBossBattle, openEventBossPreview, worldTick, settleWorld, beginWorldCombat, castWorldSkill, worldSkillBarHtml, updateAutoHunt, findPath, passablePathPoint, randomPatrolPoint, nearestLootDrop, promoteHero, renderMarket, buyListing, sellEquipment, sellCard, decomposeEquipment, reforgeEquipment, upgradeEquipment, upgradeFacility, resourceCap, claimMilestone, isUnlocked, encodeSave, decodeSave, normalizeState, oneClickUpdate, craft, renderWorldMap, productionTick, zoneOutpostResource, outpostState, outpostUnlocked, assignOutpost, releaseOutpost, outpostZoneOfHero, OUTPOST_RESOURCE_PRIORITY, openMapNodeModal, renderWorldLootPanel, renderWorldQuests, nextStepsTrackerHtml, worldReadinessHtml, renderHomeRewardPanel, claimWorldQuest, cardRemovalState, removeSocketCard, CARD_REMOVE_COST, CARD_REMOVE_SUCCESS_CHANCE, punchSocket, rosterCap, setHomePlot, insertSocket, upgradeSocketCard, refineEquipment, bagHtml, openBagModal, inspectEquipment, renderGacha, exploitsWeakness, renderUnits, heroCard, attackTypeLabel, renderSkillBook, advancementHtml, availableRecruitJobs, homePoolPreviewJobs, activeGuideMilestoneId, openBranchChoice, chooseBranch, makeCharacter, heroDetailModalHtml, finalGuardianText, EVENT_BOSSES, JOBS, recruitJobWeight, jobDisplayRarity, seedProtagonist, confirmIntroName, openIntroName, BOSS_PROFILES, MONSTERS, WORLD_ZONES, ZONE_ENCOUNTERS, ZONE_NORMAL_POOL, JOB_META, RESOURCE_LABELS, ATTACK_TYPE_LABELS, EQUIPMENT_POOL, EQUIP_SETS, EQUIP_SLOTS, POSITIONS, defaultPosition, ADV_STAGE_LEVELS, EQUIP_QUALITY, EQUIP_CRAFT, SOCKET_POOL, RECIPES, BUILDINGS, PLOT_BUILD_COSTS, DECOMPOSE_REWARDS, MILESTONES, WORLD_QUESTS, RARITIES, GUIDE_MILESTONE_IDS, GUIDE_STEPS, HOME_BUILDING_DEFS, JOB_PASSIVES, SKILL_COOLDOWNS, RESOURCE_ICONS, COMBAT_TRAITS, AVATAR_COLORS, AVATAR_HATS, STATUS_DEFS, normalizeStatuses, applyCombatStatus, statusList, applyAttackStatus, statusTypeForAttack, statusDamageTakenMult, statusDefMult, statusSpRegenMult, statusSkipsTurn, tickUnitStatuses, statusBubbles, BOSS_PHASE_THRESHOLDS, bossPhaseIndex, bossPhaseReduction, bossPhaseAttackMult, bossPhaseSpeedMult, incomingDamageTakenMult, bossPhaseSnapshot, defenderTaunting, defenderTargetRank, pickDefenderTarget, REPUTATION_THRESHOLDS, REPUTATION_BONUSES, reputationLevel, zoneReputationRecord, reputationBonus, bestReputationBonus, addZoneReputation, zoneReputationPreview, adjustedRecipeCost, recipeShortageText, recipeCostState, recipePreview, homeUpgradeState, homeUpgradePreview, placementState, workerTickEstimate, defenderPreview, defenseReadinessPreview, worldSquadPreview, worldExpeditionPreview, growthGapPreview, investmentOrderPreview, archiveSafetyPreview, pacingBalancePreview, squadLoadoutPreview, combatCoveragePreview, recoveryReadinessPreview, assignmentIntegrityPreview, materialSourcePreview, combatReportAnalysis, stockConversionPreview, zoneRecommendationPreview, offlinePreview, equipmentRecommendation, socketCardRecommendation, loadoutReadiness, cardUpgradeState, equipmentUpgradeState, resourceCostState, promotionState, checkMainEnding, finalBossDefeatCount, FINAL_ZONE_IDS, REPUTATION_LEVEL_REWARDS, emptyCombatReport, addReportStat, reportHtml, reportAdviceHtml, statusLegendHtml, toggleEquipmentLock, toggleCardLock, milestoneProgressText, BOSS_PHASE_HINT, decomposeReward };`);
   console.log('rendered buildingList chars:', getElement('buildingList').innerHTML.length, 'home map:', getElement('buildingList').innerHTML.includes('我的家園配置') && getElement('buildingList').innerHTML.includes('home-grid'), 'quest:', getElement('buildingList').innerHTML.includes('引導任務'));
-  const smokeKnight = globalThis.__prototype.makeCharacter('knight', 'rare', globalThis.__prototype.state);
-  globalThis.__prototype.state.roster.push(smokeKnight);
+  const p = globalThis.__prototype;
+  const smokeKnight = p.makeCharacter('knight', 'rare', p.state);
+  p.state.roster.push(smokeKnight);
   const knightDefensePreview = globalThis.__prototype.defenderPreview(smokeKnight);
   if (!knightDefensePreview.text.includes('守城預覽') || knightDefensePreview.power < 0 || !knightDefensePreview.stats.hp || !knightDefensePreview.stats.def || knightDefensePreview.position !== 'front' || !knightDefensePreview.taunting) throw new Error('defender preview failed');
   smokeKnight.assignment = 'defense';
   const readinessPreview = globalThis.__prototype.defenseReadinessPreview();
   if (!readinessPreview.text.includes('守城預覽：') || readinessPreview.enemyPower < 0 || readinessPreview.squad.length !== 1 || readinessPreview.tauntCount !== 1 || readinessPreview.healCount !== 0 || !Array.isArray(readinessPreview.risks) || !Array.isArray(readinessPreview.recommendations)) throw new Error('defense readiness preview failed');
+  const threatEarly = p.siegeThreat(1);
+  const threatLate = p.siegeThreat(10);
+  if (!(threatLate.tier === 'late' && threatLate.enemyCount > threatEarly.enemyCount && threatLate.hpScale > threatEarly.hpScale && threatLate.combatScale > threatEarly.combatScale)) throw new Error('mid-late siege threat ramp failed');
+  p.state.defense.wall.plot = {};
+  p.state.defense.wall.level = 3;
+  p.state.defense.tower.plot = {};
+  p.state.defense.tower.level = 2;
+  p.state.defense.barracks.plot = {};
+  p.state.defense.barracks.level = 2;
+  p.state.facilities.trap.plot = {};
+  p.state.facilities.trap.level = 1;
+  const construction = p.defenseBuildingBonuses();
+  if (construction.wallHp !== 28 || construction.wallDef !== 4 || construction.towerAtk !== 2 || construction.barracksHp !== 8 || construction.barracksAtk !== 1 || construction.trapDamage !== 8) throw new Error('defense building bonus calculation failed');
+  p.setupDefenders();
+  const fortifiedDefender = p.state.battle.defenders[0];
+  const basePowerAfterSetup = p.combatPower(smokeKnight);
+  const bonusChecks = {
+    missing: !fortifiedDefender,
+    hp: fortifiedDefender && fortifiedDefender.maxHp < fortifiedDefender.hp,
+    def: fortifiedDefender && fortifiedDefender.def < 4,
+    atk: fortifiedDefender && fortifiedDefender.atk < 3,
+    power: fortifiedDefender && fortifiedDefender.power <= basePowerAfterSetup
+  };
+  if (Object.values(bonusChecks).some(Boolean)) throw new Error('home defense building bonus did not apply to defender snapshot');
+  p.state.defense.wall.plot = null;
+  p.state.defense.wall.level = 1;
+  p.state.defense.tower.plot = null;
+  p.state.defense.tower.level = 1;
+  p.state.defense.barracks.plot = null;
+  p.state.defense.barracks.level = 1;
+  p.state.facilities.trap.plot = null;
+  p.state.facilities.trap.level = 1;
+  p.state.battle.defenders = [];
   smokeKnight.assignment = 'world';
   const worldPreview = globalThis.__prototype.worldSquadPreview();
   if (!worldPreview.text.includes('遠征隊預覽') || worldPreview.totalPower < 0 || worldPreview.squad.length !== 1 || worldPreview.tauntCount !== 1 || worldPreview.healerCount !== 0 || !worldPreview.risks.some(risk => risk.includes('治療'))) throw new Error('world squad preview failed');
@@ -435,7 +469,6 @@ try {
   console.log('reputation:', rep0.level, '->', rep1.level, '->', rep2.level, '->', rep3.level, 'discounted cost:', JSON.stringify(discountedCost));
   console.log('rendered resources chars:', getElement('resources').innerHTML.length);
 
-  const p = globalThis.__prototype;
   const recycleReward = p.decomposeReward({ quality: 'rare', refine: 3 });
   const recycleFunctionalOk = recycleReward.ore === 4 && recycleReward.scrap === 4 && recycleReward.shard === 2;
   if (!recycleFunctionalOk) throw new Error('decompose refined equipment recycle reward failed');

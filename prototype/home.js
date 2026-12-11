@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-444';
+const APP_VERSION = 'prototype-445';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -3128,9 +3128,11 @@ function defenseReadinessPreview() {
   const tauntCount = details.filter(item => item.taunting).length;
   const healCount = details.filter(item => item.healer).length;
   const wave = state.day;
-  const enemyCount = Math.min(3 + wave, 10);
-  const hpScale = 1 + wave * 0.16;
-  const combatScale = 1 + wave * 0.12;
+  const threat = siegeThreat(wave);
+  const enemyCount = threat.enemyCount;
+  const hpScale = threat.hpScale;
+  const combatScale = threat.combatScale;
+  const construction = defenseBuildingBonuses();
   const pool = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
   const avgPower = pool.length ? Math.round(pool.reduce((sum, m) => sum + (m.power || 0), 0) / pool.length) : 10;
   const avgHp = pool.length ? Math.round(pool.reduce((sum, m) => sum + (m.hp || 0), 0) / pool.length) : 40;
@@ -3157,22 +3159,27 @@ function defenseReadinessPreview() {
   if (wallMissing > 0) risks.push(`城牆耐久缺口 ${wallMissing} HP`);
   if (!tower.plot) risks.push('箭塔未放置，不提供額外防守戰力');
   if (!barracks.plot) risks.push('兵營未放置，同伴名額與戰力加成較低');
+  if (threat.tier === 'late' && construction.wallLevel < 3) risks.push('後期攻城怪物強化，城牆等級建議至少 3 級');
   if (injuredCount > 0) risks.push(`${injuredCount} 名同伴受傷，未列入守城編制`);
   const recommendations = [];
   if (!squad.length) recommendations.push('先指派主角或同伴駐守防守');
   if (squad.length && tauntCount === 0) recommendations.push('優先安排前排嘲諷或盾衛');
   if (squad.length && healCount === 0) recommendations.push('補上治療角色或保留治療藥水');
+  if (threat.tier !== 'tutorial') recommendations.push('升級城牆、箭塔與兵營，並把高戰力同伴排入守城編制');
   if (totalPower < enemyPower) recommendations.push('升級箭塔／兵營、強化裝備或更換高戰力守城角色');
   if (wallMissing > 0) recommendations.push('使用修復配方或等守城結束後補滿城牆');
-  const text = `守城預覽：${squad.length} 人｜防守戰力 ${totalPower}｜預估敵方 ${enemyPower}｜前排 ${tauntCount}｜治療 ${healCount}｜城牆 ${Math.max(0, Math.round(wall.hp))}/${wall.maxHp}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致完整'}`;
+  const threatLabel = threat.tier === 'late' ? '後期攻城' : threat.tier === 'mid' ? '中期攻城' : '新手攻城';
+  const text = `守城預覽：${squad.length} 人｜防守戰力 ${totalPower}｜預估敵方 ${enemyPower}｜${threatLabel}｜前排 ${tauntCount}｜治療 ${healCount}｜城牆 ${Math.max(0, Math.round(wall.hp))}/${wall.maxHp}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致完整'}`;
   return {
     wave,
+    threat: threat.tier,
     enemyCount,
     squad: details,
     totalPower,
     enemyPower,
     enemyHpEstimate,
     powerGap,
+    construction,
     tauntCount,
     healCount,
     wallHp: Math.max(0, Math.round(wall.hp)),
@@ -3848,9 +3855,57 @@ function statusLegendHtml() {
   return `<div class="loot-section"><span>狀態圖例</span><div class="loot-chips">${Object.entries(STATUS_DEFS).map(([id, def]) => `<span class="loot-chip">${def.icon} ${def.label}：${STATUS_HINTS[id]}</span>`).join('')}</div></div>`;
 }
 
+const SIEGE_MID_WAVE = 5;
+
+function siegeThreat(wave) {
+  const w = Math.max(1, Math.round(Number(wave) || 1));
+  const late = Math.max(0, w - SIEGE_MID_WAVE + 1);
+  const tier = w <= 4 ? 'tutorial' : w <= 8 ? 'mid' : 'late';
+  return {
+    wave: w,
+    tier,
+    enemyCount: Math.min(3 + w + Math.floor(late / 2), 12),
+    hpScale: 1 + w * 0.16 + late * 0.07,
+    combatScale: 1 + w * 0.12 + late * 0.05,
+    reinforcementCount: Math.min(2 + Math.floor(w / 3) + Math.floor(late / 3), 6),
+    reinforcementScale: 1 + w * 0.12 + late * 0.05
+  };
+}
+
+function defenseBuildingBonuses() {
+  const wall = state.defense.wall;
+  const tower = state.defense.tower;
+  const barracks = state.defense.barracks;
+  const trap = state.facilities.trap;
+  const wallLevel = wall.plot ? Number(wall.level) || 1 : 0;
+  const towerLevel = tower.plot ? Number(tower.level) || 1 : 0;
+  const barracksLevel = barracks.plot ? Number(barracks.level) || 1 : 0;
+  const trapLevel = trap.plot ? Number(trap.level) || 1 : 0;
+  const wallHp = wallLevel > 0 ? (wallLevel - 1) * 14 : 0;
+  const wallDef = wallLevel > 0 ? (wallLevel - 1) * 2 : 0;
+  const towerAtk = towerLevel > 0 ? (towerLevel - 1) * 2 : 0;
+  const barracksHp = barracksLevel > 0 ? (barracksLevel - 1) * 8 : 0;
+  const barracksAtk = barracksLevel > 0 ? barracksLevel - 1 : 0;
+  const trapDamage = trapLevel > 0 ? trapLevel * 8 : 0;
+  const bonusPower = Math.round((wallHp + barracksHp) / 20 + wallDef * 1.8 + (towerAtk + barracksAtk) * 2.2);
+  return { wallLevel, towerLevel, barracksLevel, trapLevel, wallHp, wallDef, towerAtk, barracksHp, barracksAtk, trapDamage, bonusPower };
+}
+
+function applyHomeDefenseBonuses(defender) {
+  const bonus = defenseBuildingBonuses();
+  const hpBonus = bonus.wallHp + bonus.barracksHp;
+  const atkBonus = bonus.towerAtk + bonus.barracksAtk;
+  defender.hp += hpBonus;
+  defender.maxHp += hpBonus;
+  defender.def += bonus.wallDef;
+  defender.atk += atkBonus;
+  defender.power = Math.max(0, Math.round((defender.power || 0) + bonus.bonusPower));
+  return bonus;
+}
+
 function defensePower() {
   const towerBonus = state.defense.tower.plot ? state.defense.tower.power : 0;
-  return defenders().reduce((sum, h) => sum + combatPower(h), 0) + towerBonus;
+  return defenders().reduce((sum, h) => sum + combatPower(h), 0) + towerBonus + defenseBuildingBonuses().bonusPower;
 }
 
 function worldSkillBarHtml() {
@@ -5069,9 +5124,10 @@ function startNight() {
   state.siegeStandby = false;
   state.prepareLeft = 0;
   const wave = state.day;
-  const count = Math.min(3 + wave, 10);
-  const hpScale = 1 + wave * 0.16;
-  const combatScale = 1 + wave * 0.12;
+  const threat = siegeThreat(wave);
+  const count = threat.enemyCount;
+  const hpScale = threat.hpScale;
+  const combatScale = threat.combatScale;
   const bossHpMult = 2.15;
   const bossCombatMult = 1.08;
   const available = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
@@ -5101,7 +5157,7 @@ function startNight() {
     });
   }
 
-  const trapDamage = state.facilities.trap.plot ? state.facilities.trap.level * 8 : 0;
+  const trapDamage = defenseBuildingBonuses().trapDamage;
   if (trapDamage > 0) {
     units.forEach(u => {
       u.hp = Math.max(0, u.hp - trapDamage);
@@ -5130,9 +5186,10 @@ function startNight() {
 function spawnNightReinforcement() {
   if (!state.enemy) return;
   const wave = state.day;
+  const threat = siegeThreat(wave);
   const available = MONSTERS.filter(m => !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
-  const count = Math.min(2 + Math.floor(wave / 3), available.length);
-  const scale = 1 + wave * 0.12;
+  const count = Math.min(threat.reinforcementCount, available.length);
+  const scale = threat.reinforcementScale;
   const units = state.enemy.units.filter(u => u.hp > 0);
   for (let i = 0; i < count; i += 1) {
     const template = available[Math.floor(Math.random() * available.length)];
@@ -5166,11 +5223,13 @@ function spawnNightReinforcement() {
 }
 
 function setupDefenders() {
-  state.battle.defenders = defenders().map(snapshotDefender);
-  state.battle.defenders.forEach(defender => {
+  state.battle.defenders = defenders().map(hero => {
+    const defender = snapshotDefender(hero);
     const passive = jobPassive(defender.job);
     defender.shieldTurns = passive.shieldTurns || 0;
     defender.taunting = defenderTaunting(defender);
+    applyHomeDefenseBonuses(defender);
+    return defender;
   });
 }
 
