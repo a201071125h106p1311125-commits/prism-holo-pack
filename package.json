@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.mjs",
     "e2e:playthrough": "node scripts/playthrough-e2e.mjs",
+    "e2e:combat": "node scripts/combat-bridge-e2e.mjs",
     "generate-assets": "node scripts/generate-assets.mjs",
     "copy:web": "node scripts/copy-web.mjs",
     "android:sync": "npm run copy:web && npx cap copy android",

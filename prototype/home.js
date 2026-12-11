@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-450';
+const APP_VERSION = 'prototype-451';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -4669,6 +4669,15 @@ function handleWorldRoMessage(data) {
     syncRoBattleFrame();
     return;
   }
+  if (data.type === 'ro:bossPhase') {
+    const enemy = w.enemies.find(item => item.eid === Number(data.eid));
+    if (enemy) {
+      enemy.phase = Number(data.phase) || bossPhaseIndex(enemy);
+      enemy.lastPhaseChange = Date.now();
+    }
+    afterChange();
+    return;
+  }
   if (data.type === 'ro:enemyDamage') {
     w.combatReport = w.combatReport || emptyCombatReport();
     addReportStat(w.combatReport, 'attacks', 1);
@@ -4684,6 +4693,7 @@ function handleWorldRoMessage(data) {
       enemy.hp = Math.max(0, enemy.hp - (Number(data.amount) || 0));
       enemy.lastDamage = Number(data.amount) || 0;
       enemy.lastCrit = Boolean(data.crit);
+      if (Array.isArray(data.statuses)) enemy.statuses = normalizeStatuses({ statuses: data.statuses });
     }
     afterChange();
     return;
@@ -4734,6 +4744,7 @@ function handleWorldRoMessage(data) {
       const linkedHero = heroById(defender.uid);
       if (linkedHero) linkedHero.worldSkillCooldown = defender.skillCooldown;
       defender.dead = defender.hp <= 0;
+      defender.lastDamage = Number(data.amount) || 0;
     }
     if (w.defenders.length && w.defenders.every(d => d.dead)) settleWorld(false);
     afterChange();
