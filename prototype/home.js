@@ -1,6 +1,7 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-446';
+const APP_VERSION = 'prototype-447';
+const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -1693,7 +1694,9 @@ function normalizeState(s) {
   Object.entries(s.outposts).forEach(([zoneId, record]) => {
     if (!validOutpostZoneIds.has(zoneId) || !s.stats.clearedZones[zoneId]) { delete s.outposts[zoneId]; return; }
     const worker = record && Number(record.worker);
-    s.outposts[zoneId] = { worker: Number.isFinite(worker) ? worker : null };
+    const rawLevel = record && Number(record.level);
+    const level = Math.max(1, Math.min(MAX_OUTPOST_LEVEL, Number.isFinite(rawLevel) && rawLevel >= 1 ? Math.floor(rawLevel) : 1));
+    s.outposts[zoneId] = { worker: Number.isFinite(worker) ? worker : null, level };
   });
   s.advancement = Object.assign({ traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 }, s.advancement || {});
   Object.keys(s.advancement).forEach(key => {
@@ -3115,6 +3118,31 @@ function defenderPreview(hero) {
   return { position, role, taunting, stats, power, text };
 }
 
+function upgradeMaterialGaps() {
+  return HOME_BUILDING_DEFS
+    .filter(def => ['wall', 'tower', 'barracks', 'warehouse', 'trap'].includes(def.id))
+    .map(def => {
+      const building = homeBuildingState(def.id);
+      const level = building?.level || 1;
+      const cost = def.kind === 'defense'
+        ? defenseUpgradeCost(def.id, level)
+        : def.kind === 'facility'
+          ? facilityUpgradeCost(def.id, level)
+          : buildingUpgradeCost(def.id, level);
+      const missing = Object.entries(cost)
+        .filter(([key, amount]) => (state.resources[key] || 0) < amount)
+        .map(([key, amount]) => ({
+          key,
+          label: RESOURCE_LABELS[key],
+          needed: amount,
+          have: state.resources[key] || 0,
+          short: Math.max(0, amount - (state.resources[key] || 0))
+        }));
+      return { id: def.id, name: def.name, level, cost, missing };
+    })
+    .filter(record => record.missing.length > 0);
+}
+
 function defenseReadinessPreview() {
   const squad = defenders();
   const totalPower = defensePower();
@@ -3153,6 +3181,8 @@ function defenseReadinessPreview() {
   const barracks = state.defense.barracks;
   const wallMissing = Math.max(0, Math.round(wall.maxHp - wall.hp));
   const injuredCount = state.roster.filter(h => h.injured).length;
+  const materialGaps = upgradeMaterialGaps();
+  const constructionMaterialGaps = materialGaps.filter(record => ['wall', 'tower', 'warehouse', 'trap'].includes(record.id));
   const risks = [];
   if (!squad.length) risks.push('尚未指派守城角色');
   if (squad.length && tauntCount === 0) risks.push('沒有前排嘲諷，友方可能承受集中火力');
@@ -3162,6 +3192,10 @@ function defenseReadinessPreview() {
   if (!tower.plot) risks.push('箭塔未放置，不提供額外防守戰力');
   if (!barracks.plot) risks.push('兵營未放置，同伴名額與戰力加成較低');
   if (threat.tier === 'late' && construction.wallLevel < 3) risks.push('後期攻城怪物強化，城牆等級建議至少 3 級');
+  if ((threat.tier === 'mid' || threat.tier === 'late') && constructionMaterialGaps.length) {
+    const gapText = constructionMaterialGaps.map(record => `${record.name}缺${record.missing.map(missing => `${missing.label}×${missing.short}`).join('、')}`).join('、');
+    risks.push(`守城建材缺口：${gapText}`);
+  }
   if (injuredCount > 0) risks.push(`${injuredCount} 名同伴受傷，未列入守城編制`);
   const recommendations = [];
   if (!squad.length) recommendations.push('先指派主角或同伴駐守防守');
@@ -3169,6 +3203,7 @@ function defenseReadinessPreview() {
   if (squad.length && healCount === 0) recommendations.push('補上治療角色或保留治療藥水');
   if (threat.tier !== 'tutorial') recommendations.push('升級城牆、箭塔與兵營，並把高戰力同伴排入守城編制');
   if (totalPower < enemyPower) recommendations.push('升級箭塔／兵營、強化裝備或更換高戰力守城角色');
+  if (constructionMaterialGaps.length) recommendations.push('先在工藝坊加工精製木材、砌石，並備好皮革，再升級守城與倉庫建設');
   if (wallMissing > 0) recommendations.push('使用修復配方或等守城結束後補滿城牆');
   const threatLabel = threat.tier === 'late' ? '後期攻城' : threat.tier === 'mid' ? '中期攻城' : '新手攻城';
   const text = `守城預覽：${squad.length} 人｜防守戰力 ${totalPower}｜預估敵方 ${enemyPower}｜${threatLabel}｜前排 ${tauntCount}｜治療 ${healCount}｜城牆 ${Math.max(0, Math.round(wall.hp))}/${wall.maxHp}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致完整'}`;
@@ -3190,6 +3225,7 @@ function defenseReadinessPreview() {
     towerPlaced: Boolean(tower.plot),
     barracksPlaced: Boolean(barracks.plot),
     injuredCount,
+    materialGaps: constructionMaterialGaps,
     risks,
     recommendations,
     text
@@ -5068,9 +5104,9 @@ function productionTick() {
     const zone = zoneById(zoneId);
     const resource = zoneOutpostResource(zone);
     const hero = heroById(record?.worker);
-    if (!resource || !hero || hero.assignment !== 'outpost' || hero.injured) return;
+    const amount = outpostProduction(zone, record, hero);
+    if (!resource || !hero || hero.assignment !== 'outpost' || hero.injured || amount <= 0) return;
     const before = { level: hero.level, exp: hero.exp, threshold: hero.level * 20 };
-    const amount = Math.max(1, productionOf(hero, resource) + 1);
     state.resources[resource] = (state.resources[resource] || 0) + amount;
     reward.resources[resource] = (reward.resources[resource] || 0) + amount;
     gainExp(hero, 1);
@@ -6102,7 +6138,7 @@ function buildingUpgradeCost(id, level) {
 function defenseUpgradeCost(type, level) {
   return {
     wall: { stone: 20 * level, iron: 8 * level, ...processedCost(level, ['stoneblock']) },
-    tower: { wood: 20 * level, stone: 10 * level, iron: 4 * level, ...processedCost(level, ['plank']) },
+    tower: { wood: 20 * level, stone: 10 * level, iron: 4 * level, leather: 2 * level, ...processedCost(level, ['plank']) },
     barracks: { iron: 10 * level, coin: 20 * level }
   }[type] || {};
 }
@@ -6110,7 +6146,7 @@ function defenseUpgradeCost(type, level) {
 function facilityUpgradeCost(type, level) {
   return {
     warehouse: { wood: 15 * level, stone: 10 * level, coin: 20 * level, ...processedCost(level, ['plank', 'stoneblock']) },
-    trap: { wood: 12 * level, iron: 6 * level, scrap: 2 * level, ...processedCost(level, ['plank']) }
+    trap: { wood: 12 * level, iron: 6 * level, leather: 2 * level, scrap: 2 * level, ...processedCost(level, ['plank']) }
   }[type] || {};
 }
 
@@ -6231,8 +6267,29 @@ function zoneOutpostResource(zone) {
 }
 
 function outpostRecord(zoneId) {
-  if (!state.outposts[zoneId]) state.outposts[zoneId] = { worker: null };
+  if (!state.outposts[zoneId]) state.outposts[zoneId] = { worker: null, level: 1 };
   return state.outposts[zoneId];
+}
+
+function outpostLevel(record) {
+  const raw = Number(record?.level);
+  return Math.max(1, Math.min(MAX_OUTPOST_LEVEL, Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1));
+}
+
+function outpostProduction(zone, record, hero) {
+  const resource = zoneOutpostResource(zone);
+  if (!resource || !hero || hero.assignment !== 'outpost' || hero.injured) return 0;
+  const level = outpostLevel(record);
+  return Math.max(1, productionOf(hero, resource) + 1 + (level - 1));
+}
+
+function outpostUpgradeCost(zone, level) {
+  return {
+    wood: 8 * level,
+    stone: 6 * level,
+    leather: 2 * level,
+    ...processedCost(level, ['plank'])
+  };
 }
 
 function outpostUnlocked(zone) {
@@ -6246,13 +6303,45 @@ function outpostZoneOfHero(hero) {
 
 function outpostState(zone) {
   const resource = zoneOutpostResource(zone);
-  if (!resource) return { unlocked: false, resource: null, worker: null, hero: null, amount: 0, available: [] };
+  if (!resource) return { unlocked: false, resource: null, worker: null, hero: null, level: 1, amount: 0, nextAmount: 0, available: [], maxed: true };
   const record = state.outposts[zone.id];
+  const level = outpostLevel(record);
   const hero = record?.worker == null ? null : heroById(record.worker);
   const validWorker = hero && hero.assignment === 'outpost' && !hero.injured ? hero : null;
-  const amount = validWorker ? Math.max(1, productionOf(validWorker, resource) + 1) : 0;
+  const amount = outpostProduction(zone, record, validWorker);
+  const nextRecord = { ...record, level: Math.min(MAX_OUTPOST_LEVEL, level + 1) };
+  const nextAmount = validWorker ? outpostProduction(zone, nextRecord, validWorker) : 0;
   const available = state.roster.filter(h => !h.injured && (h.assignment === 'idle' || h.uid === validWorker?.uid));
-  return { unlocked: outpostUnlocked(zone), resource, worker: record?.worker ?? null, hero: validWorker, amount, available };
+  return { unlocked: outpostUnlocked(zone), resource, worker: record?.worker ?? null, level, hero: validWorker, amount, nextAmount, available, maxed: level >= MAX_OUTPOST_LEVEL };
+}
+
+function outpostUpgradeState(zone) {
+  const preview = outpostState(zone);
+  if (!preview.resource || preview.maxed) return { ...preview, cost: {}, resource: { enough: true, missing: [], hint: '已達最高等級' }, disabled: true, hint: '已達最高等級' };
+  const record = state.outposts[zone.id];
+  const cost = outpostUpgradeCost(zone, preview.level);
+  const resource = resourceCostState(cost);
+  const disabled = !record?.worker || !resource.enough;
+  return { ...preview, cost, resource, disabled, hint: record?.worker == null ? '先指派同伴佔領採集點' : resource.hint };
+}
+
+function upgradeOutpost(zoneId) {
+  const zone = zoneById(zoneId);
+  if (!outpostUnlocked(zone) || !zoneOutpostResource(zone)) {
+    addLog('該區域尚未開放為常駐資源採集點。');
+    return afterChange();
+  }
+  const record = state.outposts[zoneId];
+  if (!record?.worker) {
+    addLog('先指派同伴佔領採集點，再升級駐點設施。');
+    return afterChange();
+  }
+  const upgrade = outpostUpgradeState(zone);
+  if (upgrade.maxed || !upgrade.resource.enough) return;
+  if (!payCost(upgrade.cost)) return;
+  record.level = Math.min(MAX_OUTPOST_LEVEL, upgrade.level + 1);
+  addLog(`${zone.name} 採集點升級至 Lv.${record.level}，駐點產量提升。`);
+  afterChange();
 }
 
 function detachHeroFromOutposts(heroUid) {
@@ -8441,10 +8530,15 @@ function outpostPanelHtml(zone) {
       return `<option value="${h.uid}" ${preview.hero?.uid === h.uid ? 'selected' : ''}>${heroLabel}｜${resourceText(preview.resource, amount, '+')}</option>`;
     })
   ].join('');
+  const upgrade = outpostUpgradeState(zone);
+  const nextProductionText = preview.hero && !preview.maxed ? `｜下一週期 ${resourceText(preview.resource, preview.nextAmount, '+')}` : '';
   const workerText = preview.hero
-    ? `${preview.hero.icon} ${preview.hero.name}｜預估每生產週期 ${resourceText(preview.resource, preview.amount, '+')}`
+    ? `${preview.hero.icon} ${preview.hero.name}｜預估每生產週期 ${resourceText(preview.resource, preview.amount, '+')}${nextProductionText}`
     : '目前尚未指派駐點者。';
-  return `<section class="world-map-panel"><h3>資源採集點</h3><p class="muted">產出：${RESOURCE_LABELS[preview.resource]}｜${workerText}</p><label class="muted">指派採集駐點者<select data-action="assign-outpost" data-zone="${zone.id}">${options}</select></label></section>`;
+  const upgradeButton = preview.maxed
+    ? `<p class="muted">採集點已達最高等級 Lv.${MAX_OUTPOST_LEVEL}。</p>`
+    : `<button data-action="upgrade-outpost" data-zone="${zone.id}" ${upgrade.disabled ? 'disabled' : ''}>升級採集點 Lv.${preview.level}→${preview.level + 1}｜${resourceEntriesText(upgrade.cost, { sep: ' / ' })}｜${upgrade.hint}</button>`;
+  return `<section class="world-map-panel"><h3>資源採集點｜Lv.${preview.level}</h3><p class="muted">產出：${RESOURCE_LABELS[preview.resource]}｜${workerText}</p><label class="muted">指派採集駐點者<select data-action="assign-outpost" data-zone="${zone.id}">${options}</select></label>${upgradeButton}</section>`;
 }
 
 function renderWorldMap() {
@@ -9347,6 +9441,7 @@ document.addEventListener('click', (ev) => {
   if (action === 'world-start') return startWorldSkirmish(false);
   if (action === 'world-boss') return startWorldSkirmish(false, true);
   if (action === 'occupy-outpost') return assignOutpost(currentZone().id, id);
+  if (action === 'upgrade-outpost') return upgradeOutpost(btn.dataset.zone);
   if (action === 'inspect-map-node') return openMapNodeModal(btn.dataset.zone, Number(btn.dataset.index));
   if (action === 'world-skill') return castWorldSkill(id);
   if (action === 'auto-hunt') {
