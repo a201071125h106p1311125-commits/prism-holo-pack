@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-440';
+const APP_VERSION = 'prototype-441';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -6129,6 +6129,10 @@ function finalBossDefeatCount() {
   return FINAL_ZONE_IDS.filter(id => state.stats.finalBosses?.[id]).length;
 }
 
+function regularZoneCount() {
+  return WORLD_ZONES.filter(zone => !FINAL_ZONE_IDS.includes(zone.id)).length;
+}
+
 function openMainEndingModal() {
   openModal(`<h2>✦ 結局：星界重綻</h2>
     <p class="muted">日蝕神凰・曜燼與天淵玄鯤・無垠先後陷落，吞噬世界的失衡裂縫終於收攏。Prism 之光重新落入晨星城，家園燈火再度點亮，倖存者終於可以在安定的星空下重整隊伍。</p>
@@ -7997,7 +8001,7 @@ function renderBattle() {
   const record = document.getElementById('worldRecord');
   if (record) {
     const clearedCount = Object.keys(state.stats.clearedZones || {}).length;
-    record.textContent = `大世界戰績：勝 ${state.stats.worldWins || 0} / 敗 ${state.stats.worldDefeats || 0}｜首領 ${state.stats.bossKills || 0}｜已探索區域 ${clearedCount}/${WORLD_ZONES.length}`;
+    record.textContent = `大世界戰績：勝 ${state.stats.worldWins || 0} / 敗 ${state.stats.worldDefeats || 0}｜首領 ${state.stats.bossKills || 0}｜一般區域 ${clearedCount}/${regularZoneCount()}｜滅世首領 ${finalBossDefeatCount()}/${FINAL_ZONE_IDS.length}`;
   }
   const readiness = document.getElementById('worldReadiness');
   if (readiness) readiness.innerHTML = worldReadinessHtml();
@@ -8220,7 +8224,7 @@ function renderWorldMap() {
   const advice = unlocked
     ? (level >= zone.minLevel ? `隊伍平均 Lv.${level}，符合 ${zone.name} 的建議等級。` : `隊伍平均 Lv.${level}，建議先提升到 Lv.${zone.minLevel} 再深入 ${zone.name}。`)
     : `${zone.name} 尚未開放：${zoneLockReasonText(zone)}。`;
-  const progressSummary = `已攻略 ${clearedCount}/${WORLD_ZONES.length}｜野外勝場 ${state.stats.worldWins || 0}｜敗場 ${state.stats.worldDefeats || 0}｜首領討伐 ${state.stats.bossKills || 0}｜隊伍平均 Lv.${level}`;
+  const progressSummary = `一般區域 ${clearedCount}/${regularZoneCount()}｜滅世首領 ${finalBossDefeatCount()}/${FINAL_ZONE_IDS.length}｜野外勝場 ${state.stats.worldWins || 0}｜敗場 ${state.stats.worldDefeats || 0}｜首領討伐 ${state.stats.bossKills || 0}｜隊伍平均 Lv.${level}`;
   const repPreview = zoneReputationPreview(zone);
   const reputationSummary = `區域${repPreview.text}`;
   const bossWeaknessText = weaknessLabelText(zone.boss.weakness);
