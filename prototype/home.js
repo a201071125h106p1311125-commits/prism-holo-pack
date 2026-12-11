@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-453';
+const APP_VERSION = 'prototype-454';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -203,6 +203,7 @@ const RARITIES = {
   eventEpic: { name: '活動神話', mult: 1.9, weight: 0, pool: 'event' },
   mythic: { name: '神話', mult: 2.5, weight: 0, pool: 'locked' }
 };
+const STARTER_COMBAT_JOB_IDS = ['ruka', 'lumi', 'eleora', 'kaelo', 'karl', 'saif', 'mikan', 'shiori', 'dongdong', 'waltzgunner', 'batranger', 'tideclockalchemist', 'lunadrakepriest'];
 
 const COMBAT_TRAITS = {
   traveler: { dodge: 2, crit: 1, critDmg: 150, hit: 100 },
@@ -1903,7 +1904,7 @@ function normalizeState(s) {
   const fallbackJob = JOBS.find(job => job.id === 'farmer') || JOBS[0];
   const allowedHeroKeys = new Set([
     'uid', 'job', 'rarity', 'name', 'icon', 'type', 'level', 'exp', 'advanceStage', 'injured', 'position',
-    'attackType', 'draft', 'branch', 'isPlayer', 'rarityMult', 'assignment', 'jobBase', 'worldSkillCooldown'
+    'attackType', 'draft', 'branch', 'isPlayer', 'rarityMult', 'assignment', 'jobBase', 'worldSkillCooldown', 'starter'
   ]);
   const usedRosterUids = globalUidUsed;
   s.roster.forEach(h => {
@@ -1929,6 +1930,7 @@ function normalizeState(s) {
     h.draft = Boolean(job.draft);
     h.branch = JOBS.some(candidate => candidate.id === h.branch) ? h.branch : null;
     h.isPlayer = Boolean(h.isPlayer);
+    h.starter = Boolean(h.starter);
     h.rarityMult = RARITIES[h.rarity].mult;
     const rawUid = Number(h.uid);
     if (!Number.isFinite(rawUid) || usedRosterUids.has(rawUid)) {
@@ -1953,7 +1955,8 @@ function normalizeState(s) {
     else if (h.isPlayer) playerMarked = true;
   });
   if (!heroByIdLocal(s, s.selectedHero)) s.selectedHero = s.roster[0]?.uid || null;
-  const worldCap = Math.max(0, s.roster.find(h => h.isPlayer)?.advanceStage || 0);
+  const starterWorldCompanion = s.roster.some(h => h.starter && !h.isPlayer);
+  const worldCap = Math.max(s.roster.find(h => h.isPlayer)?.advanceStage || 0, starterWorldCompanion ? 1 : 0);
   let worldJoined = 0;
   s.roster.forEach(h => {
     if (h.assignment === 'world' && !h.isPlayer) {
@@ -2056,6 +2059,7 @@ function seedProtagonist(owner = state) {
 
 function seedState(s) {
   seedProtagonist(s);
+  grantStarterCompanion(s);
   s.equipment.push(makeEquipment('iron-sword', s.uid++, s));
   s.equipment.push(makeEquipment('leather-armor', s.uid++, s));
   s.socketCards.push({ ...SOCKET_POOL[0], uid: s.uid++, level: 1, boundEquip: null });
@@ -2167,7 +2171,7 @@ function openImportSave() {
 
 function openIntroName(fromSelect = false) {
   pendingSelectCreate = Boolean(fromSelect);
-  openModal(`<h2>✦ 歡迎來到星界傳說</h2><p class="muted">先為你的旅人取名；開場只有你自己，完成初次遠征與家園指引後，再透過召喚台認識同伴。</p><label class="intro-name-row">旅人名字<input id="playerNameInput" maxlength="12" autocomplete="off" placeholder="星界旅人" /></label><div class="unit-actions"><button data-action="confirm-name">踏上旅程</button></div>`);
+  openModal(`<h2>✦ 歡迎來到星界傳說</h2><p class="muted">先為你的旅人取名；一名稀有戰鬥同伴會做為新手保底加入隊伍，可指派守城或隨隊大世界遠征。</p><label class="intro-name-row">旅人名字<input id="playerNameInput" maxlength="12" autocomplete="off" placeholder="星界旅人" /></label><div class="unit-actions"><button data-action="confirm-name">踏上旅程</button></div>`);
   window.setTimeout(() => document.getElementById('playerNameInput')?.focus?.(), 0);
 }
 
@@ -2176,7 +2180,7 @@ function openHelpModal() {
     <section class="ro-panel"><h3>家園日夜</h3><p class="muted">白天安排生產與同伴指派；入夜前配置守城戰力，結算後再迎接早晨。</p></section>
     <section class="ro-panel"><h3>大世界探索</h3><p class="muted">選擇區域後點選怪物交戰；普攻自動攻擊，主技能由玩家手動施放，並有冷卻。一般區域攻略後可指派同伴佔領採集點，駐點者隨生產週期取得少量區域素材；採集點可消耗木材、石頭、皮革與後期精製木材升級，提高駐點產量。地圖節點可點擊檢視據點類型與原型範圍說明。</p></section>
     <section class="ro-panel"><h3>中級建材</h3><p class="muted">工藝坊可把大量木材與石頭加工成精製木材、砌石；中期後城牆、箭塔、陷阱與倉庫升級會使用這些建材，升級面板與守城預覽會顯示材料缺口。</p></section>
-    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">開場主角是見習旅人，正常流程不能直接選最終職業；等主角達到指定等級、取得主角轉職結晶（第一次守城）後，可在同伴詳情或卡片上的「晉升」開啟九條分支選擇。同伴詳情會顯示轉職進度與材料提示；選擇分支後目前原型不可隨意轉換。召喚台取得家園支援同伴，主角轉職階段越高，大世界可隨行同伴數量越多。</p></section>
+    <section class="ro-panel"><h3>同伴與轉職</h3><p class="muted">開場主角是見習旅人，並有一名新手保底稀有戰鬥同伴；正常流程不能直接選最終職業。等主角達到指定等級、取得主角轉職結晶（第一次守城）後，可在同伴詳情或卡片上的「晉升」開啟九條分支選擇。同伴詳情會顯示轉職進度與材料提示；選擇分支後目前原型不可隨意轉換。召喚台取得家園支援同伴，主角轉職階段越高，大世界可隨行同伴數量越多；保底同伴開場例外佔一個隨隊名額。</p></section>
     <section class="ro-panel"><h3>裝備與卡片</h3><p class="muted">在背包檢視未穿裝備與卡片，從同伴詳情或裝備槽查看強化、打孔與鑲嵌。已鑲卡片可在卡片詳情拔卡：90% 安全退回，10% 卡片損毀、孔位清空；鎖定卡片不可拔。</p></section>
     <section class="ro-panel"><h3>主線結局</h3><p class="muted">討伐日蝕神凰・曜燼與天淵玄鯤・無垠兩名滅世級首領後觸發結局；結局後仍可自由探索、培養同伴與再次挑戰首領。</p></section>
     <section class="ro-panel"><h3>活動首領</h3><p class="muted">暴食暴君目前提供原型試戰，沿用既有體力、守衛編制與首領獎勵規則；正式活動獎勵與開放時間待定。</p></section>
@@ -2220,6 +2224,8 @@ function confirmIntroName() {
   seedProtagonist(state);
   const hero = state.roster.find(h => h.isPlayer);
   if (hero) { hero.name = name; state.selectedHero = hero.uid; }
+  const starter = state.roster.find(h => h.starter);
+  if (starter) addLog(`新手保底同伴 ${starter.icon} ${starter.name} 已加入隊伍，可指派守城或大世界遠征。`);
   addLog(`${name} 墜入星界：先依引導任務依序完成第一筆生產、第一次守城與符文鑲嵌；前三項完成後即可自由探索。`);
   closeModal();
   saveState();
@@ -2899,6 +2905,25 @@ function stageInfo(hero) {
 }
 
 const PROTAGONIST_BRANCHES = ['knight', 'archer', 'mage', 'priest', 'rogue', 'summoner', 'shadowblade', 'berserker', 'beastrider'];
+
+function starterCombatJobs() {
+  return STARTER_COMBAT_JOB_IDS
+    .map(id => JOBS.find(job => job.id === id))
+    .filter(job => job && job.tierRarity === 'rare' && job.skill);
+}
+
+function grantStarterCompanion(owner = state) {
+  if (owner.roster.some(hero => hero.starter)) return null;
+  const pool = starterCombatJobs();
+  if (!pool.length) return null;
+  const job = pool[Math.floor(Math.random() * pool.length)];
+  const companion = makeCharacter(job.id, 'rare', owner);
+  companion.starter = true;
+  companion.assignment = 'idle';
+  companion.position = defaultPosition(job.id);
+  owner.roster.push(companion);
+  return companion;
+}
 
 function branchPromotionCost() {
   return { coin: 35, essence: 1 };
@@ -6529,7 +6554,8 @@ function checkMainEnding() {
 }
 
 function worldCompanionCap() {
-  return Math.max(0, protagonistStage());
+  const hasStarterWorldCompanion = state.roster.some(hero => hero.starter && !hero.isPlayer);
+  return Math.max(protagonistStage(), hasStarterWorldCompanion ? 1 : 0);
 }
 
 function worldCompanions() {

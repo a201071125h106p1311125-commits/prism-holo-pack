@@ -90,6 +90,7 @@ const expose = `
   promoteHero,
   checkMainEnding,
   finalBossDefeatCount,
+  STARTER_COMBAT_JOB_IDS,
   WORLD_ZONES,
   FINAL_ZONE_IDS,
   BOSS_PROFILES,
@@ -122,6 +123,14 @@ getElement('playerNameInput').value = 'E2E旅人';
 g.confirmIntroName();
 const player = g.state.roster.find(hero => hero.isPlayer);
 if (!player) throw new Error('公開開場流程沒有建立主角');
+const starter = g.state.roster.find(hero => hero.starter);
+if (!starter) throw new Error('新手保底稀有戰鬥同伴沒有加入隊伍');
+if (starter.rarity !== 'rare') throw new Error(`新手保底同伴稀有度應為 rare，實際為 ${starter.rarity}`);
+if (!g.STARTER_COMBAT_JOB_IDS.includes(starter.job)) throw new Error(`新手保底同伴 ${starter.job} 不在戰鬥保底池`);
+if (!starter.jobBase?.skill) throw new Error('新手保底同伴缺少戰鬥技能');
+if (g.worldCompanionCap() < 1) throw new Error('新手保底同伴開場應可佔用一個大世界隨隊名額');
+g.assignHero(starter.uid, 'world');
+if (starter.assignment !== 'world') throw new Error('公開指派新手保底同伴加入大世界失敗');
 const playerPromotion = g.promotionState(player);
 
 const plotPlaced = g.setHomePlot('farm', 'plot-1');
@@ -204,11 +213,12 @@ const projectedOutcome = defenders.length === 0
 const campaignSummary = {
   rosterCount: g.state.roster.length,
   worldCompanionCap: g.worldCompanionCap(),
+  starter: { uid: starter.uid, job: starter.job, rarity: starter.rarity, assignment: starter.assignment, skill: starter.jobBase?.skill?.name || null },
   protagonistJob: player.job,
   protagonistLevel: player.level,
   promotionReady: playerPromotion.ready,
   blockers: [
-    g.worldCompanionCap() === 0 ? '主角尚未晉升前，非玩家同伴無法加入大世界遠征，首趟遠征只能由主角擔任。' : '同伴已可加入大世界遠征。',
+    g.worldCompanionCap() >= 1 ? '新手保底戰鬥同伴已可加入大世界遠征；額外同伴數量仍隨主角晉升階段增加。' : '主角尚未晉升前，非玩家同伴無法加入大世界遠征，首趟遠征只能由主角擔任。',
     'Node 投影把敵方總攻擊力視為同輪壓力，未模擬 iframe 的逐目標鎖定、仇恨上限、走位與技能時機；projected-loss 是保守風險提示，不是真實戰敗結論。'
   ]
 };
@@ -269,6 +279,7 @@ const report = {
   campaignSummary,
   freshIntro: {
     player: { uid: player.uid, name: player.name, job: player.job, level: player.level, assignment: player.assignment },
+    starter: { uid: starter.uid, name: starter.name, job: starter.job, rarity: starter.rarity, assignment: starter.assignment, skill: starter.jobBase?.skill?.name || null },
     milestoneClaimed: Boolean(g.state.milestones.claimed['first-produce']),
     resources: g.state.resources,
     promotion: {
