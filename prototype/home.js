@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-435';
+const APP_VERSION = 'prototype-436';
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
 const LEGACY_COMBAT_METHOD = false;
@@ -3843,6 +3843,29 @@ function zoneById(id) {
 
 function currentZone() {
   return zoneById(state.world && state.world.zoneId);
+}
+
+function mapNodeKind(node) {
+  if (node.includes('首領')) return '首領入口';
+  if (node.includes('迷宮')) return '迷宮入口';
+  if (node.includes('採集') || node.includes('礦') || node.includes('釣魚') || node.includes('海水')) return '採集據點';
+  if (node.includes('傳送')) return '傳送據點';
+  if (node.includes('寶箱')) return '寶箱據點';
+  if (node.includes('商店') || node.includes('旅店') || node.includes('鍛造') || node.includes('工匠') || node.includes('市集') || node.includes('鎮') || node.includes('小屋') || node.includes('營地')) return '城鎮設施';
+  return '探索據點';
+}
+
+function openMapNodeModal(zoneId, nodeIndex) {
+  const zone = zoneById(zoneId);
+  const node = zone.nodes[Number(nodeIndex)];
+  if (!zone || !node) return;
+  const kind = mapNodeKind(node);
+  openModal(`<h2>📍 ${node}</h2>
+    <p class="muted">所屬區域：${zone.name}｜${zone.level}｜${zone.biome}</p>
+    <p class="muted">節點類型：${kind}</p>
+    <p class="muted">${zone.desc}</p>
+    <p class="muted">原型說明：此節點目前做為地圖脈絡與探索目標標記；尚未接入自由走位、資源刷新、寶箱獎勵或迷宮流程。後續可依節點類型擴充互動。</p>
+    <div class="unit-actions"><button data-close>返回地圖</button></div>`);
 }
 
 function zoneUnlocked(zone) {
@@ -8233,7 +8256,7 @@ function renderWorldMap() {
     <div class="stat-line muted">${zone.boss.tier === 'apocalypse' ? '滅世級首領' : '區域首領'}：${zone.boss.icon} ${zone.boss.name} Lv.${zone.bossLevel}｜弱點：${bossWeaknessText}${counterText}${zone.boss.trait ? `｜特性：${zone.boss.trait}` : ''}｜建議同時編制家園防守角色。${zone.boss.reference && zone.boss.profile ? ` <button type="button" class="boss-ref-button" data-action="preview-zone-boss" data-id="${zone.boss.profile}">完整美術圖</button>` : ''}</div>
     <div class="stat-line muted">${BOSS_PHASE_HINT}</div>
     ${zone.elite ? `<div class="stat-line muted">菁英小王：${zone.elite.icon} ${zone.elite.name} Lv.${zone.bossLevel - 1}｜弱點：${eliteWeaknessText}${zone.elite.trait ? `｜特性：${zone.elite.trait}` : ''}</div>` : ''}
-    <div class="chips">${zone.nodes.map(node => `<span class="chip">${node}</span>`).join('')}</div>
+    <div class="chips">${zone.nodes.map((node, index) => `<button type="button" class="chip map-node" data-action="inspect-map-node" data-zone="${zone.id}" data-index="${index}">${node}</button>`).join('')}</div>
     <div class="zone-progress">
       <div class="zone-progress-title">區域探索進度</div>
       ${zoneProgress}
@@ -9018,6 +9041,7 @@ document.addEventListener('click', (ev) => {
   if (action === 'claim-world-quest') return claimWorldQuest(id);
   if (action === 'world-start') return startWorldSkirmish(false);
   if (action === 'world-boss') return startWorldSkirmish(false, true);
+  if (action === 'inspect-map-node') return openMapNodeModal(btn.dataset.zone, Number(btn.dataset.index));
   if (action === 'world-skill') return castWorldSkill(id);
   if (action === 'auto-hunt') {
     autoHuntEnabled = !autoHuntEnabled;
