@@ -209,6 +209,14 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
   && Number.isFinite(finalCampaignReport.preparationSupport?.potionHp)
   && Number.isFinite(finalCampaignReport.cumulativeFinalBossLoot?.essence)
+  && finalCampaignReport.progressionMetrics?.totalFights > 0
+  && finalCampaignReport.progressionMetrics?.regularFights > 0
+  && finalCampaignReport.progressionMetrics?.finalBossFights === 2
+  && Number.isInteger(finalCampaignReport.progressionMetrics?.avgExpPerFight)
+  && finalCampaignReport.powerGapAssessment?.length === 2
+  && finalCampaignReport.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio))
+  && finalCampaignReport.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights)))
+  && finalCampaignReport.finalBosses.every(boss => boss.reputation && Number.isFinite(boss.reputation.favor) && Number.isFinite(boss.reputation.lootMult))
   && finalCampaignReport.finalBossProgression?.length === 2
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)

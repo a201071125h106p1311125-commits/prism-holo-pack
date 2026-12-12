@@ -231,6 +231,8 @@ const heroSnapshot = (hero) => {
     rarity: hero.rarity,
     level: hero.level,
     exp: hero.exp,
+    expThreshold: hero.level * 20,
+    expNeeded: Math.max(0, hero.level * 20 - hero.exp),
     assignment: hero.assignment,
     injured: Boolean(hero.injured),
     advanceStage: hero.advanceStage,
@@ -447,6 +449,8 @@ for (const zone of plannedZones) {
       collapseRound: roundsToFall,
       projectedOutcome,
       powerRatio,
+      powerGap: Math.max(0, enemyPower - squadPower),
+      requiredSquadPower: enemyPower,
       conservative: true,
       note: '投影未模擬 iframe 逐目標鎖定、走位、技能時機、暴擊、閃避、狀態與即時傷害；projected-loss 是保守風險，不是真實戰敗結論。'
     },
@@ -486,6 +490,9 @@ for (const zone of plannedZones) {
       expGain: dayReport.expGain,
       enemyCount: dayReport.enemyCount,
       homeSupport: dayReport.homeSupport,
+      squadPower: dayReport.squadPower,
+      enemyPower: dayReport.enemyPower,
+      reputation: loot?.reputation ? clone(loot.reputation) : null,
       defeated: dayReport.finalBoss
     });
     if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
@@ -605,10 +612,37 @@ report.promotionBlockers = g.state.roster
       canPromote: Boolean(promo.info?.canPromote),
       nextLevel: promo.info?.nextLevel || null,
       material: promo.material || 0,
+      exp: hero.exp,
+      expThreshold: hero.level * 20,
+      expNeeded: Math.max(0, hero.level * 20 - hero.exp),
       hint: promo.hint || ''
     };
   })
   .filter(hero => hero.canPromote && !hero.ready);
+
+const completedFights = report.days.filter(day => day.started);
+const totalFights = completedFights.reduce((sum, day) => sum + day.farmingRounds, 0);
+const totalExp = completedFights.reduce((sum, day) => sum + (day.expGain || 0) * day.farmingRounds, 0);
+const avgExpPerFight = totalFights > 0 ? totalExp / totalFights : 0;
+report.progressionMetrics = {
+  totalFights,
+  avgExpPerFight: Math.round(avgExpPerFight),
+  regularFights: completedFights.filter(day => !g.FINAL_ZONE_IDS.includes(day.zone.id)).reduce((sum, day) => sum + day.farmingRounds, 0),
+  finalBossFights: completedFights.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).reduce((sum, day) => sum + day.farmingRounds, 0)
+};
+report.promotionBlockers = report.promotionBlockers.map(hero => ({
+  ...hero,
+  estimatedFights: hero.expNeeded > 0 && avgExpPerFight > 0 ? Math.ceil(hero.expNeeded / avgExpPerFight) : null
+}));
+report.powerGapAssessment = report.finalBosses.map(boss => ({
+  zoneId: boss.zoneId,
+  squadPower: boss.squadPower,
+  enemyPower: boss.enemyPower,
+  powerRatio: boss.projection.powerRatio,
+  powerGap: boss.projection.powerGap,
+  requiredSquadPower: boss.projection.requiredSquadPower,
+  estimatedPowerShortfallRatio: boss.projection.powerRatio !== null ? Number(Math.max(0, 1 - boss.projection.powerRatio).toFixed(3)) : null
+}));
 
 report.potions = clone(g.state.potions || { hp: 0, sp: 0 });
 report.cumulativeFinalBossLoot = report.finalBosses.reduce((sum, boss) => ({
@@ -662,6 +696,9 @@ const checks = {
   homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
   finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted'].every(key => Number.isFinite(boss.combatReport?.[key]))),
   preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
+  progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,
+  powerGapAssessmentRecorded: report.powerGapAssessment.length === 2 && report.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio)),
+  levelingEstimateRecorded: report.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights))),
   finalBossProgressionRecorded: report.finalBossProgression.length === 2 && report.finalBossProgression.every((boss, index) => boss.sequence === index + 1 && boss.lootSupport?.recorded && Boolean(boss.previousBossDefeated === (index > 0)))
 };
 
