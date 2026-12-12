@@ -6,6 +6,7 @@
 node_modules/
 .wrangler/
 tmp/
+.test-out/
 _raw-*
 *.log
 

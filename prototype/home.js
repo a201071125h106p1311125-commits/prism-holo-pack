@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-472';
+const APP_VERSION = 'prototype-473';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -2939,10 +2939,13 @@ function promotionState(hero) {
   const levelEnough = hero.level >= info.nextLevel;
   const materialEnough = material >= 1;
   const reasons = [];
-  if (!info.canPromote) reasons.push('已達原型最終階段');
-  if (!levelEnough) reasons.push(`需要 Lv.${info.nextLevel}`);
-  if (!materialEnough) reasons.push('缺少轉職結晶');
-  if (!resource.enough) reasons.push(resource.hint);
+  if (!info.canPromote) {
+    reasons.push('已達原型最終階段');
+  } else {
+    if (!levelEnough) reasons.push(`需要 Lv.${info.nextLevel}`);
+    if (!materialEnough) reasons.push('缺少轉職結晶');
+    if (!resource.enough) reasons.push(resource.hint);
+  }
   return {
     info,
     materialKey,

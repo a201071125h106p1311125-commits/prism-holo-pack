@@ -159,11 +159,17 @@ try {
     if (!player || !starter) throw new Error('公開開場流程缺少主角或保底同伴');
     document.querySelector('[data-action="switch-page"][data-page="world"]')?.click();
 
+    const grindLog = [];
     g.setHomePlot('farm', 'plot-1');
     g.assignHero(starter.uid, 'defense');
+    const productionWorker = g.state.roster.find(hero => !hero.isPlayer && g.state.buildings[hero.assignment]);
+    if (!productionWorker) g.assignHero(player.uid, 'farm', 'farm');
+    g.productionTick();
 
     const regularZones = g.WORLD_ZONES.filter(zone => !g.FINAL_ZONE_IDS.includes(zone.id));
     for (const zone of regularZones) {
+      const loopProductionWorker = g.state.roster.find(hero => !hero.isPlayer && g.state.buildings[hero.assignment]);
+      if (!loopProductionWorker) g.assignHero(player.uid, 'farm', 'farm');
       g.productionTick();
       g.MILESTONES.forEach(milestone => g.claimMilestone(milestone.id));
       if (g.state.roster.length < g.rosterCap() && g.state.resources.coin >= 80 && g.state.stamina >= 10) g.recruit(1);
@@ -173,15 +179,26 @@ try {
       g.assignHero(player.uid, 'world');
       const support = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
       support.forEach(hero => g.assignHero(hero.uid, 'world'));
-      for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
       g.selectWorldZone(zone.id);
-      g.startWorldSkirmish(false, false);
-      if (g.state.world.mode !== 'idle') g.settleWorld(true);
+      let grindRounds = 0;
+      while (g.state.stamina >= 15 && grindRounds < 2) {
+        for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
+        g.selectWorldZone(zone.id);
+        g.startWorldSkirmish(false, false);
+        if (g.state.world.mode === 'idle') break;
+        g.settleWorld(true);
+        applyProgression();
+        grindRounds += 1;
+      }
+      grindLog.push({ zone: zone.id, rounds: grindRounds, stamina: g.state.stamina });
       g.settleNight(true);
       g.finalizeMorning();
       await sleep(0);
     }
 
+    g.MILESTONES.forEach(milestone => g.claimMilestone(milestone.id));
+    applyLoadout();
+    applyProgression();
     g.settleNight(true);
     g.finalizeMorning();
 
@@ -219,11 +236,28 @@ try {
         taunting: defender.taunting
       })),
       enemyCount: g.state.world.enemies.length,
-      bossEnemy: g.state.world.enemies.find(enemy => enemy.boss) || null
+      bossEnemy: g.state.world.enemies.find(enemy => enemy.boss) || null,
+      playerBranch: player.job,
+      advancement: JSON.parse(JSON.stringify(g.state.advancement || {})),
+      claimedMilestones: JSON.parse(JSON.stringify(g.state.milestones?.claimed || {})),
+      promotion: g.state.roster.map(hero => {
+        const promo = g.promotionState(hero);
+        return { uid: hero.uid, name: hero.name, job: hero.job, assignment: hero.assignment, level: hero.level, ready: Boolean(promo.ready), levelEnough: Boolean(promo.levelEnough), materialEnough: Boolean(promo.materialEnough), hint: promo.hint };
+      }),
+      squadSupport: (() => {
+        const worldHeroes = g.state.roster.filter(hero => hero.assignment === 'world' && !hero.injured);
+        const taunters = worldHeroes.filter(hero => g.defenderTaunting(hero)).length;
+        const healers = worldHeroes.filter(hero => healAmount(hero) > 0).length;
+        return { taunters, healers, missingTaunt: worldHeroes.length > 0 && taunters === 0, missingHealer: worldHeroes.length > 0 && healers === 0 };
+      })(),
+      grindLog
     };
   });
 
   report.bossSnapshot = prepared;
+  report.grindLog = prepared.grindLog;
+  report.promotion = prepared.promotion;
+  report.squadSupport = prepared.squadSupport;
 
   const candidateFrames = page.frames().filter(frame => frame.url().includes('ro-auto-hunt.html'));
   let worldFrame = null;
@@ -327,8 +361,7 @@ try {
 } catch (error) {
   report.fatal = String(error && error.stack || error);
   console.log(JSON.stringify(report, null, 2));
-  await browser.close();
-  server.close();
+  try { server.close(); } catch { /* server already closed */ }
   process.exit(1);
 }
 
