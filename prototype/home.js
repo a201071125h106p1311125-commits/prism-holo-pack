@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-468';
+const APP_VERSION = 'prototype-469';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -4766,6 +4766,10 @@ function handleWorldRoMessage(data) {
     afterChange();
     return;
   }
+  if (data.type === 'ro:playerSkill') {
+    afterChange();
+    return;
+  }
   if (data.type === 'ro:playerDamage' || data.type === 'ro:playerStatus') {
     w.combatReport = w.combatReport || emptyCombatReport();
     if (data.type === 'ro:playerStatus') {
@@ -4815,6 +4819,7 @@ function handleDefenseRoMessage(data) {
     syncDefenseBattleFrame();
     return;
   }
+  if (data.type === 'ro:playerSkill') return;
   if (!state.enemy) return;
 
   if (data.type === 'ro:bossPhase') {

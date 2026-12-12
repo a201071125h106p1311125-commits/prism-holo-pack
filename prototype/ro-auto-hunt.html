@@ -1140,6 +1140,14 @@
 
     spawnSkillVfx(unit, target, profile);
     postDefenderStatus(unit, heal);
+    postParent({
+      type: 'ro:playerSkill',
+      uid: unit.uid,
+      skill: typeof unit.skill === 'string' ? unit.skill : unit.skill?.name || '',
+      targetEid: target?.eid ?? null,
+      sp: unit.sp,
+      skillCooldown: unit.skillCooldown
+    });
     refreshSkillBar();
     return true;
   }

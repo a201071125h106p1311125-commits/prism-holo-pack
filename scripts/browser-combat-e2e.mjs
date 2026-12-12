@@ -63,7 +63,11 @@ const report = {
   errorBanner: '',
   version: '',
   reportText: '',
-  caveat: '瀏覽器 E2E 只透過公開 UI 操作；它驗證 iframe 載入、requestAnimationFrame 畫面、橋接訊息與戰鬥回報，不直接讀寫 clearedZones、finalBosses、endingDone，也不呼叫管理員入口。'
+  outcome: 'pending',
+  movementStates: [],
+  frameBridgeLog: [],
+  combatStats: null,
+  caveat: '瀏覽器 E2E 只透過公開 UI 操作；它驗證 iframe 載入、requestAnimationFrame 畫面、完整結算、傷害/擊殺/藥水/技能與狀態切換橋接，不直接讀寫 clearedZones、finalBosses、endingDone，也不呼叫管理員入口。'
 };
 
 if (!chromium) {
@@ -190,15 +194,70 @@ try {
   report.errorBanner = await worldFrame.evaluate(() => document.getElementById('errorBanner')?.textContent || '').catch(() => '');
   report.version = await page.locator('#appVersion').innerText().then(text => text.trim()).catch(() => '');
 
-  await page.waitForFunction(() => {
-    const reportText = document.getElementById('worldReport')?.textContent || '';
-    return reportText.includes('擊退') || reportText.includes('撤退');
-  }, { timeout: 25000 }).catch(() => {
-    report.settled = false;
-  });
+  const settlementDeadline = Date.now() + 120000;
+  while (Date.now() < settlementDeadline) {
+    await page.evaluate(() => {
+      document.querySelectorAll('[data-action="world-skill"]:not([disabled])').forEach(button => button.click());
+    });
+    const movementState = await worldFrame.evaluate(() => document.getElementById('stateBadge')?.textContent || '')
+      .then(text => String(text).replace(/^狀態：/, '').trim())
+      .catch(() => '');
+    if (movementState && report.movementStates.at(-1)?.state !== movementState) {
+      report.movementStates.push({ at: Date.now(), state: movementState });
+    }
+    await page.waitForTimeout(2000);
+    report.reportText = await page.locator('#worldReport').innerText().then(text => text.trim()).catch(() => '');
+    report.outcome = report.reportText.includes('擊退') ? 'victory'
+      : report.reportText.includes('撤退') ? 'defeat' : 'pending';
+    report.settled = report.outcome !== 'pending';
+    if (report.settled) break;
+  }
 
-  report.reportText = await page.locator('#worldReport').innerText().then(text => text.trim()).catch(() => '');
-  report.settled = report.reportText.includes('擊退') || report.reportText.includes('撤退');
+  report.bridgeLog = await page.evaluate(() => (window.__roMessages || []).map(item => ({
+    at: item.at,
+    type: item.message?.type,
+    eid: item.message?.eid ?? null,
+    uid: item.message?.uid ?? null,
+    amount: Number(item.message?.amount || 0),
+    hp: Number(item.message?.hp || 0),
+    miss: Boolean(item.message?.miss),
+    crit: Boolean(item.message?.crit),
+    statuses: Array.isArray(item.message?.statuses) ? item.message.statuses.length : 0
+  })));
+  report.frameBridgeLog = await worldFrame.evaluate(() => (window.__roMessages || []).map(item => ({
+    at: item.at,
+    type: item.message?.type,
+    uid: item.message?.uid ?? null,
+    targetEid: item.message?.eid ?? item.message?.targetEid ?? null
+  }))).catch(() => []);
+
+  const combatEvents = report.bridgeLog.filter(item => [
+    'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion',
+    'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
+  ].includes(item.type));
+  const enemyDamageEvents = combatEvents.filter(item => item.type === 'ro:enemyDamage');
+  const playerDamageEvents = combatEvents.filter(item => item.type === 'ro:playerDamage');
+  const requestSkillEvents = report.frameBridgeLog.filter(item => item.type === 'ro:requestSkill');
+  const firstCombatAt = combatEvents[0]?.at || null;
+  const lastCombatAt = combatEvents[combatEvents.length - 1]?.at || null;
+  report.combatStats = {
+    durationMs: firstCombatAt && lastCombatAt ? Math.max(0, lastCombatAt - firstCombatAt) : 0,
+    enemyKills: new Set(combatEvents.filter(item => item.type === 'ro:enemyDead').map(item => String(item.eid))).size,
+    enemyDamageEvents: enemyDamageEvents.length,
+    enemyDamageTotal: enemyDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0),
+    enemyCrits: enemyDamageEvents.filter(item => item.crit).length,
+    enemyMisses: enemyDamageEvents.filter(item => item.miss).length,
+    playerDamageEvents: playerDamageEvents.length,
+    playerDamageTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
+    playerFinalHp: playerDamageEvents.length ? playerDamageEvents[playerDamageEvents.length - 1].hp : null,
+    potionEvents: combatEvents.filter(item => item.type === 'ro:potion').length,
+    lootPickups: combatEvents.filter(item => item.type === 'ro:lootPickup').length,
+    lootDone: combatEvents.filter(item => item.type === 'ro:lootDone').length,
+    skillEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').length,
+    requestSkillEvents: requestSkillEvents.length,
+    movementStateChanges: report.movementStates.length,
+    defeated: report.outcome === 'defeat'
+  };
 
   const messageSummary = await page.evaluate(() => {
     const incoming = (window.__roMessages || []).map(item => item.message && item.message.type).filter(Boolean);
@@ -230,7 +289,13 @@ try {
     noIframeErrorBanner: report.errorBanner === '',
     noPageErrors: report.pageErrors.length === 0,
     noUnexpectedConsoleErrors: unexpectedConsoleErrors.length === 0,
-    combatActive: messageSummary.incomingCount > 0
+    combatActive: messageSummary.incomingCount > 0,
+    settled: report.settled,
+    victory: report.outcome === 'victory',
+    enemyKillsRecorded: report.combatStats.enemyKills > 0,
+    enemyDamageRecorded: report.combatStats.enemyDamageEvents > 0,
+    lootSettled: report.combatStats.lootDone > 0,
+    movementStatesRecorded: report.combatStats.movementStateChanges > 0
   };
 
   report.checks = checks;
