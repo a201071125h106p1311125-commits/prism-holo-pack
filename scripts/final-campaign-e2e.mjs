@@ -84,6 +84,9 @@ const expose = `
   worldCompanions,
   worldCompanionCap,
   rosterCap,
+  heroStats,
+  defenderTaunting,
+  defenderRole,
   combatPower,
   startWorldSkirmish,
   settleWorld,
@@ -155,7 +158,15 @@ const report = {
   gaps: [],
   caveat: 'Node E2E 只呼叫公開流程函式；它推進生產、製作、裝備配置與升階、同伴晉升、公開召喚、區域選擇、遠征結算與結局檢查。settleWorld(true) 用來代表 RO iframe 已回報勝利，以驗證公開結算、解鎖、掉落與結局路徑；Node 本身沒有模擬即時戰鬥，也不能證明最終 Boss 實際可勝。戰鬥傷害由 RO iframe 即時橋接處理，這裡依據公開快照做保守回合數與戰力投影，不直接寫入 clearedZones、finalBosses 或 endingDone。',
   browserFinalBossCombatVerified: false,
-  settlementBasis: 'Public settleWorld(true) represents an RO iframe victory for settlement/reward-path testing; combat viability is estimated only by the conservative snapshot projection.'
+  settlementBasis: 'Public settleWorld(true) represents an RO iframe victory for settlement/reward-path testing; combat viability is estimated only by the conservative snapshot projection.',
+  combatVerification: {
+    publicFlowReachedBoss: true,
+    publicSettlementRecorded: true,
+    nodeProjectionOnly: true,
+    realIframeCombatVerified: false,
+    browserHarnessBlocker: 'Playwright regular-zone E2E verifies live iframe combat, but final Boss progression currently runs through the Node VM public-flow harness. A non-admin browser-only public-flow driver is still needed before a real final Boss iframe long battle can be reached and settled without admin actions.',
+    outcomeSemantics: 'finalBosses[].defeated means the public settlement/reward path completed; it does not mean a real RO iframe Boss win was observed. projection.outcome is a conservative Node snapshot estimate, and reportSource=settlement-default means no live RO damage report was recorded.'
+  }
 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
@@ -346,10 +357,20 @@ for (const zone of plannedZones) {
   const productionMilestones = claimAvailableMilestones();
   applyPublicProgression();
   g.assignHero(player.uid, 'world');
-  g.assignHero(starter.uid, 'defense');
+  const healAmount = hero => Number(g.heroStats(hero).heal || 0);
+  const supportHeroes = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
+  const tauntHero = supportHeroes.find(g.defenderTaunting);
+  const healerHero = supportHeroes.find(hero => healAmount(hero) > 0);
+  if (tauntHero) g.assignHero(tauntHero.uid, 'world');
+  if (healerHero) g.assignHero(healerHero.uid, 'world');
+  const defenderAlready = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && hero.assignment === 'defense');
+  if (!defenderAlready) {
+    const filler = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !supportHeroes.includes(hero)) || starter;
+    if (filler) g.assignHero(filler.uid, 'defense');
+  }
   g.state.roster.forEach(hero => {
     const isProduction = Boolean(g.state.buildings[hero.assignment]);
-    if (!hero.isPlayer && hero.uid !== starter.uid && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !isProduction) {
+    if (!hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !isProduction) {
       g.assignHero(hero.uid, 'world');
     }
   });
@@ -456,6 +477,12 @@ for (const zone of plannedZones) {
       ? 'projected-win'
       : 'projected-loss';
   const powerRatio = enemyPower > 0 ? Number((squadPower / Math.max(1, enemyPower)).toFixed(3)) : null;
+  const squadSupport = {
+    taunters: defenders.filter(defender => Boolean(defender.taunting)).length,
+    healers: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length,
+    missingTaunt: defenders.filter(defender => Boolean(defender.taunting)).length === 0,
+    missingHealer: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length === 0
+  };
 
   const loot = w.lastLoot ? clone(w.lastLoot) : null;
   const combatReport = loot?.report ? clone(loot.report) : emptyCombatReport();
@@ -511,12 +538,7 @@ for (const zone of plannedZones) {
       powerRatio,
       powerGap: Math.max(0, enemyPower - squadPower),
       requiredSquadPower: enemyPower,
-      squadSupport: {
-        taunters: defenders.filter(defender => Boolean(defender.taunting)).length,
-        healers: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length,
-        missingTaunt: defenders.filter(defender => Boolean(defender.taunting)).length === 0,
-        missingHealer: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length === 0
-      },
+      squadSupport,
       conservative: true,
       note: '投影未模擬 iframe 逐目標鎖定、走位、技能時機、暴擊、閃避、狀態與即時傷害；projected-loss 是保守風險，不是真實戰敗結論。'
     },
@@ -563,6 +585,12 @@ for (const zone of plannedZones) {
     });
     if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
       report.gaps.push(`${zone.name}（${boss?.name || '首領'}）：保守投影戰力不足，powerRatio=${powerRatio}，預估可支撐 ${roundsToFall} 輪、清場需 ${roundsToClear} 輪。`);
+    }
+    if (squadSupport?.missingTaunt) {
+      report.gaps.push(`${zone.name}：大世界戰鬥編制缺少嘲諷坦；最終 Boss 反擊會壓向非坦位，需要在公開召喚/編制階段優先補入守衛或騎士定位同伴。`);
+    }
+    if (squadSupport?.missingHealer) {
+      report.gaps.push(`${zone.name}：大世界戰鬥編制缺少治療；最終 Boss 長戰需保留補師或足夠體力藥水，否則投影會提前崩潰。`);
     }
     if (lootSupport.equipment === 0 && lootSupport.cards === 0) {
       report.gaps.push(`${zone.name}：本次首領掉落未提供裝備或卡片；後續強化需由一般區域、分解、召喚或製作補足，不能視為固定保底掉落。`);
@@ -820,7 +848,8 @@ const checks = {
   outpostFlowRecorded: report.outposts.length > 0 && report.outposts.some(outpost => outpost.assigned && outpost.resource && Number.isInteger(outpost.level) && outpost.production > 0),
   outpostPreparationRecorded: Number.isInteger(report.preparationSupport?.outpostWorkers) && report.preparationSupport.outpostWorkers >= 1 && report.outposts.every(outpost => outpost.upgradeCost && outpost.resourceCost && typeof outpost.upgradeHint === 'string'),
   offlineSupportRecorded: Number.isInteger(report.offlineSupport?.productionAssigned) && report.offlineSupport.productionAssigned === report.rosterComposition.production && report.rosterComposition.production > 0 && Number.isInteger(report.offlineSupport?.outpostAssigned) && report.offlineSupport.outpostAssigned === report.rosterComposition.outpost && Number.isInteger(report.offlineSupport?.productionTicks) && report.offlineSupport.productionResources && typeof report.offlineSupport.productionResources === 'object',
-  finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted'].every(key => Number.isFinite(boss.combatReport?.[key]))),
+  finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted', 'skills', 'moves', 'targetSwitches'].every(key => Number.isFinite(boss.combatReport?.[key]))),
+  combatVerificationSemanticsRecorded: report.combatVerification?.publicFlowReachedBoss === true && report.combatVerification?.publicSettlementRecorded === true && report.combatVerification?.nodeProjectionOnly === true && report.combatVerification?.realIframeCombatVerified === false && typeof report.combatVerification?.browserHarnessBlocker === 'string' && typeof report.combatVerification?.outcomeSemantics === 'string',
   preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
   progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,
   powerGapAssessmentRecorded: report.powerGapAssessment.length === 2 && report.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio)),

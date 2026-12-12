@@ -126,6 +126,7 @@
   let defenders = [];
   // 各防守者上次回報主程式的 HP/SP，避免每幀重複 postMessage。
   const lastDefenderReport = new Map();
+  let lastCombatStateReportAt = 0;
   let drops = [];
   let particles = [];
   let damageNumbers = [];
@@ -391,13 +392,10 @@
   }
 
   function rebuildDefenders() {
-    const defense = battleSource === 'defense';
     player.isPlayer = true;
     player.def = num(player.def, 0);
     player.role = player.role === 'worker' ? 'worker' : 'combat';
-    defenders = defense
-      ? [player, ...party.filter(member => member.alive !== false && member.hp > 0)]
-      : [player];
+    defenders = [player, ...party.filter(member => member.alive !== false && member.hp > 0)];
     assignDefenderSlots();
     // 清理怪物失效的鎖定目標
     monsters.forEach(monster => {
@@ -476,7 +474,6 @@
   }
 
   function updateDefenderSquad(dt) {
-    if (battleSource !== 'defense') return;
     const combatAlive = combatDefenders(true);
     const workersAlive = workerDefenders(true);
     const combatDown = combatAlive.length === 0;
@@ -500,8 +497,8 @@
       if (member.skill && member.skillCooldown <= 0 && member.sp >= 25) executeSkill(member, target);
       attackMonsterAsDefender(member, target, dt);
     });
-    // 戰鬥單位全倒後，工人離鎮上前最後防守；仍無防守者時由主程式結算失守。
-    if (combatDown && workersAlive.length) {
+    // 守城戰鬥單位全倒後，工人離鎮上前最後防守；大世界編制不應含工人。
+    if (battleSource === 'defense' && combatDown && workersAlive.length) {
       workersAlive.forEach(worker => {
         if (worker === player) return;
         const target = nearestMonsterTo(worker);
@@ -1403,8 +1400,24 @@
     }
   }
 
+  function syncCombatState(dt) {
+    lastCombatStateReportAt -= dt;
+    if (lastCombatStateReportAt > 0) return;
+    lastCombatStateReportAt = 0.5;
+    postParent({
+      type: 'ro:combatState',
+      uid: player.uid,
+      state: player.state,
+      targetEid: player.target?.eid ?? null,
+      defenders: defenders.map(defender => ({
+        uid: defender.uid,
+        state: defender.state,
+        targetEid: defender.targetMonster?.eid ?? null
+      }))
+    });
+  }
+
   function syncDefenderHp() {
-    if (battleSource !== 'defense') return;
     // 把各防守者目前 HP / SP 回傳主程式；僅在數值變動時送出，避免每幀洗 postMessage。
     defenders.forEach(defender => {
       const alive = defender.hp > 0;
@@ -1440,6 +1453,7 @@
       player.state = 'idle';
     }
     updateDefenderSquad(dt);
+    syncCombatState(dt);
     statusClock += dt;
     if (statusClock >= 1) { statusClock = 0; tickCombatStatuses(); }
     updateEnemy(dt);

@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-470';
+const APP_VERSION = 'prototype-471';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -3917,7 +3917,7 @@ function adjustedRecipeCost(cost) {
 }
 
 function emptyCombatReport() {
-  return { attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0 };
+  return { attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0, skills: 0, moves: 0, targetSwitches: 0 };
 }
 
 function addReportStat(report, key, amount = 1) {
@@ -3935,6 +3935,9 @@ function combatReportAnalysis(report) {
   const misses = Number(r.misses) || 0;
   const statuses = Number(r.statuses) || 0;
   const taunted = Number(r.taunted) || 0;
+  const skills = Number(r.skills) || 0;
+  const moves = Number(r.moves) || 0;
+  const targetSwitches = Number(r.targetSwitches) || 0;
   const missRate = attacks > 0 ? misses / attacks : 0;
   const healRatio = taken > 0 ? heal / taken : 1;
   const sustainGap = Math.max(0, taken - heal);
@@ -3961,8 +3964,8 @@ function combatReportAnalysis(report) {
     recommendations.push('攜帶中毒、燃燒、減益或控制角色測試');
   }
   if (attacks === 0 && damage === 0 && taken === 0) causes.push('尚無戰鬥資料');
-  const text = `戰報分析：傷害 ${damage}｜承傷 ${taken}｜治療 ${heal}｜未命中 ${Math.round(missRate * 100)}%｜嘲諷 ${taunted}｜狀態 ${statuses}${causes.length ? `｜${causes.join('、')}` : '｜節奏平穩'}`;
-  return { report: r, metrics: { attacks, damage, taken, heal, crits, misses, statuses, taunted, missRate, healRatio, sustainGap }, causes, recommendations, text };
+  const text = `戰報分析：傷害 ${damage}｜承傷 ${taken}｜治療 ${heal}｜未命中 ${Math.round(missRate * 100)}%｜嘲諷 ${taunted}｜狀態 ${statuses}｜技能 ${skills}｜走位 ${moves}｜目標切換 ${targetSwitches}${causes.length ? `｜${causes.join('、')}` : '｜節奏平穩'}`;
+  return { report: r, metrics: { attacks, damage, taken, heal, crits, misses, statuses, taunted, skills, moves, targetSwitches, missRate, healRatio, sustainGap }, causes, recommendations, text };
 }
 
 function reportAdviceHtml(report) {
@@ -3984,7 +3987,10 @@ function reportHtml(report) {
     ['暴擊', r.crits],
     ['未命中', r.misses],
     ['狀態觸發', r.statuses],
-    ['嘲諷吸引', r.taunted]
+    ['嘲諷吸引', r.taunted],
+    ['技能施放', r.skills],
+    ['走位/狀態切換', r.moves],
+    ['目標切換', r.targetSwitches]
   ];
   return `<div class="loot-section"><span>戰鬥回報</span><div class="loot-chips">${rows.map(([label, value]) => `<span class="loot-chip">${label} ${Number(value) || 0}</span>`).join('')}</div><div class="stat-line muted">${analysis.text}</div></div>${reportAdviceHtml(r)}`;
 }
@@ -4521,6 +4527,35 @@ function roWorldSnapshotMessage() {
   player.leveledUpAt = hero && hero.level > oldLevel ? Date.now() : null;
   w.roPlayerLevel = hero?.level || oldLevel;
 
+  const party = w.defenders.slice(1).map((defender, index) => {
+    const partyHero = heroById(defender.uid);
+    return {
+      uid: defender.uid,
+      slot: index,
+      name: defender.name,
+      icon: defender.icon,
+      job: defender.job,
+      role: defenderRole(partyHero || defender),
+      taunting: defenderTaunting(defender),
+      healer: Boolean(defender.healer) || Number(defender.heal || 0) > 0,
+      level: partyHero?.level || 1,
+      hp: defender.hp,
+      maxHp: defender.maxHp,
+      sp: defender.sp,
+      maxSp: defender.maxSp,
+      atk: defender.atk,
+      def: defender.def || 0,
+      heal: defender.heal || 0,
+      position: defender.position,
+      shieldTurns: defender.shieldTurns || 0,
+      skill: defender.skill || null,
+      skillCooldown: defender.skillCooldown || 0,
+      spriteUrl: partyHero ? heroSpriteSheet(partyHero) : '',
+      statuses: statusList(defender).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })),
+      alive: !defender.dead
+    };
+  });
+
   const zoneIndex = WORLD_ZONES.findIndex(item => item.id === zone.id) + 1;
   return {
     type: 'ro:snapshot',
@@ -4528,6 +4563,7 @@ function roWorldSnapshotMessage() {
     active: roActiveBattle(),
     zone: { id: zone.id, name: zone.name, level: zone.level, index: zoneIndex, biome: zone.biome },
     player,
+    party,
     enemies: w.enemies.filter(enemy => enemy.hp > 0).map((enemy, index) => ({
       eid: enemy.eid,
       slot: index,
@@ -4767,6 +4803,17 @@ function handleWorldRoMessage(data) {
     return;
   }
   if (data.type === 'ro:playerSkill') {
+    w.combatReport = w.combatReport || emptyCombatReport();
+    addReportStat(w.combatReport, 'skills', 1);
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:combatState') {
+    w.combatReport = w.combatReport || emptyCombatReport();
+    if (data.state && data.state !== w.lastCombatState) addReportStat(w.combatReport, 'moves', 1);
+    if (data.targetEid != null && data.targetEid !== w.lastCombatTarget) addReportStat(w.combatReport, 'targetSwitches', 1);
+    w.lastCombatState = data.state || null;
+    w.lastCombatTarget = data.targetEid ?? null;
     afterChange();
     return;
   }
@@ -4780,7 +4827,9 @@ function handleWorldRoMessage(data) {
       if (Number(data.heal) > 0) addReportStat(w.combatReport, 'heal', Number(data.heal));
       if (Boolean(data.taunted)) addReportStat(w.combatReport, 'taunted', 1);
     }
-    const defender = w.defenders.find(d => !d.dead) || w.defenders[0];
+    const defender = w.defenders.find(d => String(d.uid) === String(data.uid))
+      || w.defenders.find(d => !d.dead)
+      || w.defenders[0];
     if (defender) {
       defender.hp = Math.max(0, Number(data.hp ?? defender.hp) || 0);
       defender.sp = Math.max(0, Number(data.sp ?? defender.sp) || 0);
@@ -4819,7 +4868,14 @@ function handleDefenseRoMessage(data) {
     syncDefenseBattleFrame();
     return;
   }
-  if (data.type === 'ro:playerSkill') return;
+  if (data.type === 'ro:playerSkill') {
+    state.battle = state.battle || {};
+    state.battle.combatReport = state.battle.combatReport || emptyCombatReport();
+    addReportStat(state.battle.combatReport, 'skills', 1);
+    afterChange();
+    return;
+  }
+  if (data.type === 'ro:combatState') return;
   if (!state.enemy) return;
 
   if (data.type === 'ro:bossPhase') {
@@ -6581,7 +6637,7 @@ function checkMainEnding() {
 
 function worldCompanionCap() {
   const hasStarterWorldCompanion = state.roster.some(hero => hero.starter && !hero.isPlayer);
-  return Math.max(protagonistStage(), hasStarterWorldCompanion ? 1 : 0);
+  return Math.max(1, protagonistStage() + (hasStarterWorldCompanion ? 1 : 0));
 }
 
 function worldCompanions() {

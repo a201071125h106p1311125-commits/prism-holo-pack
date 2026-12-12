@@ -69,7 +69,8 @@ const report = {
   movementStates: [],
   frameBridgeLog: [],
   combatStats: null,
-  caveat: '瀏覽器 E2E 只透過公開 UI 操作；它驗證 iframe 載入、requestAnimationFrame 畫面、完整結算、傷害/擊殺/藥水/技能與狀態切換橋接，不直接讀寫 clearedZones、finalBosses、endingDone，也不呼叫管理員入口。'
+  novicePressure: null,
+  caveat: '瀏覽器 E2E 只透過公開 UI 操作；它驗證 iframe 載入、requestAnimationFrame 畫面、完整結算、傷害/擊殺/藥水/技能與走位/目標切換橋接，不直接讀寫 clearedZones、finalBosses、endingDone，也不呼叫管理員入口。一般區戰敗會記錄為新手 RNG 撤退壓力，不視為流程 E2E 失敗。'
 };
 
 if (!chromium) {
@@ -220,6 +221,8 @@ try {
     type: item.message?.type,
     eid: item.message?.eid ?? null,
     uid: item.message?.uid ?? null,
+    targetEid: item.message?.eid ?? item.message?.targetEid ?? null,
+    state: item.message?.state ?? null,
     amount: Number(item.message?.amount || 0),
     hp: Number(item.message?.hp || 0),
     miss: Boolean(item.message?.miss),
@@ -258,7 +261,20 @@ try {
     skillEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').length,
     requestSkillEvents: requestSkillEvents.length,
     movementStateChanges: report.movementStates.length,
+    combatStateEvents: report.bridgeLog.filter(item => item.type === 'ro:combatState').length,
+    targetSwitches: report.bridgeLog.filter(item => item.type === 'ro:combatState').reduce((switches, item, index, arr) => {
+      if (!index || item.targetEid == null || arr[index - 1].targetEid == null) return switches;
+      return switches + (String(item.targetEid) !== String(arr[index - 1].targetEid) ? 1 : 0);
+    }, 0),
     defeated: report.outcome === 'defeat'
+  };
+  report.novicePressure = {
+    realCombatObserved: report.settled,
+    outcome: report.outcome,
+    settled: report.settled,
+    retreatRecorded: report.outcome === 'defeat',
+    flowOnly: false,
+    note: '一般區首場是真實 iframe 戰鬥；撤退只代表該次 RNG 承傷壓力過高，不代表公開流程 E2E 失敗。'
   };
 
   const messageSummary = await page.evaluate(() => {
