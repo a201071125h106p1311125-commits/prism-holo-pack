@@ -1,4 +1,4 @@
-const CACHE = 'prism-home-pwa-v471';
+const CACHE = 'prism-home-pwa-v472';
 const CORE = [
   './',
   './index.html',

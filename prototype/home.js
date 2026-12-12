@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-471';
+const APP_VERSION = 'prototype-472';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -10134,4 +10134,75 @@ if (
     navigator.serviceWorker.register('./sw.js')
       .catch(err => console.warn('Service worker registration failed:', err));
   });
+}
+
+if (
+  typeof location !== 'undefined' &&
+  ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
+  new URLSearchParams(location.search).get('e2ePublic') === '1' &&
+  typeof globalThis !== 'undefined'
+) {
+  globalThis.__e2ePublicFlow = {
+    get state() { return state; },
+    APP_VERSION,
+    confirmIntroName,
+    setHomePlot,
+    assignHero,
+    productionTick,
+    claimMilestone,
+    equipItem,
+    insertSocket,
+    materialSourcePreview,
+    zoneRecommendationPreview,
+    defenseReadinessPreview,
+    currentZone,
+    zoneUnlocked,
+    zoneLockReasonText,
+    promotionState,
+    worldDefenders,
+    defenders,
+    worldCompanions,
+    worldCompanionCap,
+    rosterCap,
+    heroStats,
+    defenderTaunting,
+    defenderRole,
+    combatPower,
+    startWorldSkirmish,
+    settleWorld,
+    settleNight,
+    finalizeMorning,
+    tickWorldCooldown,
+    promoteHero,
+    chooseBranch,
+    refineEquipment,
+    upgradeSocketCard,
+    healHero,
+    worldExpeditionPreview,
+    growthGapPreview,
+    squadLoadoutPreview,
+    checkMainEnding,
+    finalBossDefeatCount,
+    selectWorldZone,
+    recruit,
+    craft,
+    upgradeEquipment,
+    upgradeDefense,
+    upgradeFacility,
+    assignOutpost,
+    upgradeOutpost,
+    outpostState,
+    outpostUpgradeState,
+    availableRecruitJobs,
+    recruitJobWeight,
+    offlinePreview,
+    MILESTONES,
+    RECIPES,
+    WORLD_ZONES,
+    FINAL_ZONE_IDS,
+    BOSS_PROFILES,
+    EQUIP_QUALITY,
+    PROTAGONIST_BRANCHES,
+    RESOURCE_LABELS
+  };
 }

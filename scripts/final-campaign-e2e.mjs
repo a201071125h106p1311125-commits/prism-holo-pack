@@ -164,7 +164,7 @@ const report = {
     publicSettlementRecorded: true,
     nodeProjectionOnly: true,
     realIframeCombatVerified: false,
-    browserHarnessBlocker: 'Playwright regular-zone E2E verifies live iframe combat, but final Boss progression currently runs through the Node VM public-flow harness. A non-admin browser-only public-flow driver is still needed before a real final Boss iframe long battle can be reached and settled without admin actions.',
+    browserHarnessBlocker: 'A non-admin Playwright driver exists in scripts/final-boss-browser-e2e.mjs: it advances regular zones through public flow, reaches a final Boss, and waits for the RO iframe to settle without calling settleWorld for the Boss fight. This Node report still records only the settlement/projection path and does not observe that live Boss battle.',
     outcomeSemantics: 'finalBosses[].defeated means the public settlement/reward path completed; it does not mean a real RO iframe Boss win was observed. projection.outcome is a conservative Node snapshot estimate, and reportSource=settlement-default means no live RO damage report was recorded.'
   }
 };
