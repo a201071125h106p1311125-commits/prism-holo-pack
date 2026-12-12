@@ -212,6 +212,12 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.outposts.some(outpost => outpost.assigned && outpost.resource && outpost.production > 0)
   && Number.isInteger(finalCampaignReport.preparationSupport?.outpostWorkers)
   && finalCampaignReport.preparationSupport.outpostWorkers >= 1
+  && finalCampaignE2ECode.includes('offlinePreview')
+  && Number.isInteger(finalCampaignReport.offlineSupport?.productionAssigned)
+  && Number.isInteger(finalCampaignReport.offlineSupport?.outpostAssigned)
+  && finalCampaignReport.offlineSupport.outpostAssigned === finalCampaignReport.rosterComposition?.outpost
+  && Number.isInteger(finalCampaignReport.offlineSupport?.productionTicks)
+  && finalCampaignReport.offlineSupport.productionResources && typeof finalCampaignReport.offlineSupport.productionResources === 'object'
   && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
   && Number.isFinite(finalCampaignReport.preparationSupport?.potionHp)
   && Number.isFinite(finalCampaignReport.cumulativeFinalBossLoot?.essence)

@@ -113,6 +113,7 @@ const expose = `
   outpostUpgradeState,
   availableRecruitJobs,
   recruitJobWeight,
+  offlinePreview,
   MILESTONES,
   RECIPES,
   WORLD_ZONES,
@@ -142,7 +143,7 @@ const report = {
     'confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone',
     'equipItem', 'insertSocket', 'craft', 'upgradeEquipment', 'promoteHero', 'chooseBranch',
     'refineEquipment', 'upgradeSocketCard', 'healHero', 'recruit', 'upgradeDefense', 'upgradeFacility',
-    'assignOutpost', 'upgradeOutpost',
+    'assignOutpost', 'upgradeOutpost', 'offlinePreview',
     'selectWorldZone', 'startWorldSkirmish', 'settleWorld', 'settleNight', 'finalizeMorning',
     'checkMainEnding'
   ],
@@ -617,6 +618,15 @@ report.readinessPreviews = {
     text: squadPreview.text
   }
 };
+const offline = g.offlinePreview(30);
+report.offlineSupport = {
+  productionAssigned: offline.production.filter(item => item.assigned).length,
+  outpostAssigned: offline.outposts.filter(item => item.assigned).length,
+  productionTicks: offline.productionTicks,
+  productionResources: clone(offline.productionResources),
+  idleWorkerCount: offline.idleWorkerCount,
+  risks: [...(offline.risks || [])]
+};
 report.finalBossProgression = report.finalBosses.map((boss, index) => ({
   sequence: index + 1,
   zoneId: boss.zoneId,
@@ -790,6 +800,7 @@ const checks = {
   homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
   outpostFlowRecorded: report.outposts.length > 0 && report.outposts.some(outpost => outpost.assigned && outpost.resource && Number.isInteger(outpost.level) && outpost.production > 0),
   outpostPreparationRecorded: Number.isInteger(report.preparationSupport?.outpostWorkers) && report.preparationSupport.outpostWorkers >= 1 && report.outposts.every(outpost => outpost.upgradeCost && outpost.resourceCost && typeof outpost.upgradeHint === 'string'),
+  offlineSupportRecorded: Number.isInteger(report.offlineSupport?.productionAssigned) && Number.isInteger(report.offlineSupport?.outpostAssigned) && report.offlineSupport.outpostAssigned === report.rosterComposition.outpost && Number.isInteger(report.offlineSupport?.productionTicks) && report.offlineSupport.productionResources && typeof report.offlineSupport.productionResources === 'object',
   finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted'].every(key => Number.isFinite(boss.combatReport?.[key]))),
   preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
   progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,
