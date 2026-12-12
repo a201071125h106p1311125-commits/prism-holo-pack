@@ -216,6 +216,10 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.powerGapAssessment?.length === 2
   && finalCampaignReport.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio))
   && finalCampaignReport.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights)))
+  && finalCampaignReport.resourceYieldMetrics?.regular?.fights > 0
+  && finalCampaignReport.resourceYieldMetrics?.finalBoss?.fights === 2
+  && Number.isFinite(finalCampaignReport.resourceYieldMetrics?.regular?.averagePerFight?.coin)
+  && finalCampaignReport.promotionBlockers.every(hero => hero.resourceMissing && Array.isArray(hero.estimatedResourceFights) && hero.estimatedResourceFights.every(item => Number.isFinite(item.missing) && Number.isFinite(item.regularAveragePerFight) && (item.estimatedFights === null || Number.isInteger(item.estimatedFights))))
   && finalCampaignReport.finalBosses.every(boss => boss.reputation && Number.isFinite(boss.reputation.favor) && Number.isFinite(boss.reputation.lootMult))
   && finalCampaignReport.finalBossProgression?.length === 2
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);

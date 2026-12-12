@@ -242,6 +242,8 @@ const heroSnapshot = (hero) => {
       canPromote: Boolean(promo.info?.canPromote),
       nextLevel: promo.info?.nextLevel || null,
       material: promo.material || 0,
+      cost: promo.cost ? clone(promo.cost) : {},
+      missingTexts: Array.isArray(promo.resource?.missing) ? clone(promo.resource.missing) : [],
       hint: promo.hint || ''
     }
   };
@@ -612,6 +614,8 @@ report.promotionBlockers = g.state.roster
       canPromote: Boolean(promo.info?.canPromote),
       nextLevel: promo.info?.nextLevel || null,
       material: promo.material || 0,
+      promotionCost: promo.cost ? clone(promo.cost) : {},
+      promotionMissing: Array.isArray(promo.resource?.missing) ? clone(promo.resource.missing) : [],
       exp: hero.exp,
       expThreshold: hero.level * 20,
       expNeeded: Math.max(0, hero.level * 20 - hero.exp),
@@ -621,19 +625,62 @@ report.promotionBlockers = g.state.roster
   .filter(hero => hero.canPromote && !hero.ready);
 
 const completedFights = report.days.filter(day => day.started);
+const regularDays = completedFights.filter(day => !g.FINAL_ZONE_IDS.includes(day.zone.id));
+const finalDays = completedFights.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id));
 const totalFights = completedFights.reduce((sum, day) => sum + day.farmingRounds, 0);
+const regularFights = regularDays.reduce((sum, day) => sum + day.farmingRounds, 0);
+const finalBossFights = finalDays.reduce((sum, day) => sum + day.farmingRounds, 0);
 const totalExp = completedFights.reduce((sum, day) => sum + (day.expGain || 0) * day.farmingRounds, 0);
 const avgExpPerFight = totalFights > 0 ? totalExp / totalFights : 0;
+const resourceAverage = (days) => {
+  const fights = days.reduce((sum, day) => sum + day.farmingRounds, 0);
+  const keys = [...new Set(days.flatMap(day => Object.keys(day.resourceDelta || {})))];
+  const average = Object.fromEntries(keys.map(key => {
+    const gain = days.reduce((sum, day) => sum + Math.max(0, day.resourceDelta?.[key] || 0), 0);
+    return [key, fights > 0 ? Number((gain / fights).toFixed(2)) : 0];
+  }));
+  return { fights, averagePerFight: average };
+};
+const averageResourcePerFight = resourceAverage(completedFights);
+const averageResourcePerRegularFight = resourceAverage(regularDays);
+const averageResourcePerFinalBoss = resourceAverage(finalDays);
 report.progressionMetrics = {
   totalFights,
   avgExpPerFight: Math.round(avgExpPerFight),
-  regularFights: completedFights.filter(day => !g.FINAL_ZONE_IDS.includes(day.zone.id)).reduce((sum, day) => sum + day.farmingRounds, 0),
-  finalBossFights: completedFights.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).reduce((sum, day) => sum + day.farmingRounds, 0)
+  regularFights,
+  finalBossFights
 };
-report.promotionBlockers = report.promotionBlockers.map(hero => ({
-  ...hero,
-  estimatedFights: hero.expNeeded > 0 && avgExpPerFight > 0 ? Math.ceil(hero.expNeeded / avgExpPerFight) : null
-}));
+report.resourceYieldMetrics = {
+  total: averageResourcePerFight,
+  regular: averageResourcePerRegularFight,
+  finalBoss: averageResourcePerFinalBoss,
+  note: 'averagePerFight 只取正向資源增量；最終 Boss 限定材料沒有一般區域農場估算時，estimatedFights 會是 null。'
+};
+report.promotionBlockers = report.promotionBlockers.map(hero => {
+  const resourceMissing = Object.fromEntries(Object.entries(hero.promotionCost || {}).map(([key, need]) => [
+    key,
+    Math.max(0, Number(need || 0) - Number(report.finalResources?.[key] || 0))
+  ]));
+  const estimatedResourceFights = Object.entries(resourceMissing)
+    .filter(([, missing]) => missing > 0)
+    .map(([key, missing]) => {
+      const regularAverage = averageResourcePerRegularFight.averagePerFight[key] || 0;
+      const totalAverage = averageResourcePerFight.averagePerFight[key] || 0;
+      return {
+        key,
+        missing,
+        regularAveragePerFight: regularAverage,
+        totalAveragePerFight: totalAverage,
+        estimatedFights: regularAverage > 0 ? Math.ceil(missing / regularAverage) : null
+      };
+    });
+  return {
+    ...hero,
+    estimatedFights: hero.expNeeded > 0 && avgExpPerFight > 0 ? Math.ceil(hero.expNeeded / avgExpPerFight) : null,
+    resourceMissing,
+    estimatedResourceFights
+  };
+});
 report.powerGapAssessment = report.finalBosses.map(boss => ({
   zoneId: boss.zoneId,
   squadPower: boss.squadPower,
@@ -699,6 +746,8 @@ const checks = {
   progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,
   powerGapAssessmentRecorded: report.powerGapAssessment.length === 2 && report.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio)),
   levelingEstimateRecorded: report.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights))),
+  resourceYieldRecorded: report.resourceYieldMetrics?.total?.fights === report.progressionMetrics.totalFights && report.resourceYieldMetrics?.regular?.fights === report.progressionMetrics.regularFights && report.resourceYieldMetrics?.finalBoss?.fights === report.progressionMetrics.finalBossFights && Number.isFinite(report.resourceYieldMetrics?.regular?.averagePerFight?.coin) && report.resourceYieldMetrics.regular.averagePerFight.coin > 0,
+  resourceGapEstimateRecorded: report.promotionBlockers.every(hero => hero.resourceMissing && typeof hero.resourceMissing === 'object' && Array.isArray(hero.estimatedResourceFights) && hero.estimatedResourceFights.every(item => Number.isFinite(item.missing) && Number.isFinite(item.regularAveragePerFight) && (item.estimatedFights === null || Number.isInteger(item.estimatedFights)))),
   finalBossProgressionRecorded: report.finalBossProgression.length === 2 && report.finalBossProgression.every((boss, index) => boss.sequence === index + 1 && boss.lootSupport?.recorded && Boolean(boss.previousBossDefeated === (index > 0)))
 };
 
