@@ -193,6 +193,12 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && code.includes('function refineEquipment')
   && code.includes('function upgradeSocketCard')
   && code.includes('function healHero')
+  && finalCampaignReport.rosterComposition?.world >= 1
+  && finalCampaignReport.rosterComposition?.defense >= 1
+  && Number.isInteger(finalCampaignReport.rosterComposition?.companionCap)
+  && typeof finalCampaignReport.finalResources?.essence === 'number'
+  && finalCampaignReport.finalAdvancement && typeof finalCampaignReport.finalAdvancement === 'object'
+  && finalCampaignReport.finalBosses.every(boss => boss.lootSupport?.recorded && typeof boss.lootSupport.ore === 'number')
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)
   && browserGachaE2ECode.includes('data-action="preview-ten"')

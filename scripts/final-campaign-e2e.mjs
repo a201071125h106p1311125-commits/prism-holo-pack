@@ -81,6 +81,7 @@ const expose = `
   promotionState,
   worldDefenders,
   defenders,
+  worldCompanions,
   worldCompanionCap,
   rosterCap,
   combatPower,
@@ -417,16 +418,28 @@ for (const zone of plannedZones) {
   report.days.push(dayReport);
 
   if (isFinal) {
+    const lootSupport = loot ? {
+      recorded: true,
+      essence: loot.resources?.essence || 0,
+      ore: loot.resources?.ore || 0,
+      equipment: loot.equipment?.length || 0,
+      cards: loot.cards?.length || 0,
+      crystals: loot.crystals?.length || 0
+    } : { recorded: false, essence: 0, ore: 0, equipment: 0, cards: 0, crystals: 0 };
     report.finalBosses.push({
       zoneId: zone.id,
       zoneName: zone.name,
       boss: boss ? clone(boss) : null,
       projection: clone(dayReport.projection),
       loot: dayReport.finalBoss && loot ? { resources: loot.resources, equipment: loot.equipment, cards: loot.cards, crystals: loot.crystals, bonuses: loot.bonuses } : null,
+      lootSupport,
       defeated: dayReport.finalBoss
     });
     if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
       report.gaps.push(`${zone.name}（${boss?.name || '首領'}）：保守投影戰力不足，powerRatio=${powerRatio}，預估可支撐 ${roundsToFall} 輪、清場需 ${roundsToClear} 輪。`);
+    }
+    if (lootSupport.equipment === 0 && lootSupport.cards === 0) {
+      report.gaps.push(`${zone.name}：本次首領掉落未提供裝備或卡片；後續強化需由一般區域、分解、召喚或製作補足，不能視為固定保底掉落。`);
     }
   }
 
@@ -444,6 +457,16 @@ report.ending = {
   finalBosses: clone(g.state.stats.finalBosses || {})
 };
 report.finalLoadout = loadoutSnapshot();
+report.finalResources = clone(resources());
+report.finalAdvancement = clone(g.state.advancement || {});
+report.rosterComposition = {
+  world: g.worldDefenders().length,
+  defense: g.defenders().length,
+  production: Object.values(g.state.buildings || {}).filter(building => building.worker).length,
+  idle: g.state.roster.filter(hero => hero.assignment === 'idle').length,
+  worldCompanions: g.worldCompanions().length,
+  companionCap: g.worldCompanionCap()
+};
 report.claimedMilestones = Object.keys(g.state.milestones?.claimed || {}).filter(id => g.state.milestones.claimed[id]);
 report.homeBuildings = Object.fromEntries(Object.entries(g.state.buildings || {}).map(([id, building]) => [id, {
   level: building.level,
@@ -468,6 +491,10 @@ report.promotionBlockers = g.state.roster
   })
   .filter(hero => hero.canPromote && !hero.ready);
 
+if (player.job === 'traveler' && report.rosterComposition.companionCap <= 1) {
+  report.gaps.push('主角尚未完成分支晉升，大世界隨隊同伴上限與最終戰編制仍受限；最終 Boss 戰前需要額外等級、同伴數量或編制空間驗證。');
+}
+
 const archiveAssignmentPattern = new RegExp(`state\\.(?:stats\\.${'clearedZones'}|stats\\.${'finalBosses'}|${'endingDone'})\\s*=[^=]`);
 const directArchiveWrite = archiveAssignmentPattern.test(scriptCode);
 const adminActionMarker = ['data-action="ad', 'min-'].join('');
@@ -482,11 +509,14 @@ const checks = {
   endingDone: report.ending.done,
   finalBossSnapshotsRecorded: report.finalBosses.length === 2 && report.finalBosses.every(boss => boss.boss && boss.projection.roundsToClear > 0),
   finalBossLootRecorded: report.finalBosses.every(boss => boss.loot && Array.isArray(boss.loot.crystals) && boss.loot.resources?.essence >= 2),
+  finalBossLootSupportRecorded: report.finalBosses.every(boss => boss.lootSupport?.recorded && boss.lootSupport.essence >= 2 && boss.lootSupport.ore >= 1 && boss.lootSupport.equipment >= 0 && boss.lootSupport.cards >= 0),
+  finalResourcesRecorded: typeof report.finalResources?.essence === 'number' && typeof report.finalResources?.ore === 'number' && typeof report.finalResources?.coin === 'number' && report.finalAdvancement && typeof report.finalAdvancement === 'object',
   campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).every(day => day.selected && day.started),
   milestoneChainRecorded: ['first-produce', 'first-defense', 'socket-1', 'refine-1'].every(id => report.claimedMilestones.includes(id)),
   publicLoadoutApplied: report.finalLoadout.equipped >= 3 && report.finalLoadout.boundCards >= 1 && report.finalLoadout.refineTotal > 0,
   staminaFarmingRecorded: report.days.every(day => g.FINAL_ZONE_IDS.includes(day.zone.id) ? day.farmingRounds === 1 : day.farmingRounds >= 5),
-  promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null)
+  promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null),
+  squadCompositionRecorded: report.rosterComposition.world >= 1 && report.rosterComposition.defense >= 1 && Number.isInteger(report.rosterComposition.companionCap)
 };
 
 report.checks = checks;
