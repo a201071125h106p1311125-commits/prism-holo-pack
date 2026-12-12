@@ -107,6 +107,10 @@ const expose = `
   upgradeEquipment,
   upgradeDefense,
   upgradeFacility,
+  assignOutpost,
+  upgradeOutpost,
+  outpostState,
+  outpostUpgradeState,
   availableRecruitJobs,
   recruitJobWeight,
   MILESTONES,
@@ -138,6 +142,7 @@ const report = {
     'confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone',
     'equipItem', 'insertSocket', 'craft', 'upgradeEquipment', 'promoteHero', 'chooseBranch',
     'refineEquipment', 'upgradeSocketCard', 'healHero', 'recruit', 'upgradeDefense', 'upgradeFacility',
+    'assignOutpost', 'upgradeOutpost',
     'selectWorldZone', 'startWorldSkirmish', 'settleWorld', 'settleNight', 'finalizeMorning',
     'checkMainEnding'
   ],
@@ -212,6 +217,44 @@ const setupPublicHomeDefense = () => {
   });
   g.upgradeFacility('warehouse');
 };
+const setupPublicOutposts = () => {
+  const unlockedZones = g.WORLD_ZONES.filter(zone => !g.FINAL_ZONE_IDS.includes(zone.id) && g.state.stats.clearedZones[zone.id]);
+  for (const zone of unlockedZones) {
+    const preview = g.outpostState(zone);
+    if (!preview.unlocked || !preview.resource) continue;
+    const hero = g.state.roster.find(candidate => !candidate.isPlayer && !candidate.starter && !candidate.injured && candidate.assignment === 'idle')
+      || g.state.roster.find(candidate => !candidate.isPlayer && !candidate.starter && !candidate.injured && !['world', 'defense', 'outpost'].includes(candidate.assignment));
+    if (!hero) continue;
+    g.assignOutpost(zone.id, hero.uid);
+    g.upgradeOutpost(zone.id);
+  }
+};
+const outpostSnapshot = () => g.WORLD_ZONES
+  .filter(zone => !g.FINAL_ZONE_IDS.includes(zone.id))
+  .map(zone => {
+    const base = g.outpostState(zone);
+    const upgrade = g.outpostUpgradeState(zone);
+    const record = g.state.outposts[zone.id];
+    const hero = base.hero;
+    return {
+      zoneId: zone.id,
+      zoneName: zone.name,
+      unlocked: Boolean(base.unlocked),
+      resource: base.resource,
+      assigned: Boolean(base.worker),
+      worker: record?.worker ?? null,
+      hero: hero ? { uid: hero.uid, name: hero.name, job: hero.job } : null,
+      level: record?.level || 1,
+      production: Number(base.amount || 0),
+      nextProduction: Number(base.nextAmount || 0),
+      maxed: Boolean(base.maxed),
+      upgradeCost: clone(upgrade.cost || {}),
+      resourceCost: clone(upgrade.resource || {}),
+      upgradeDisabled: Boolean(upgrade.disabled),
+      upgradeHint: upgrade.hint || ''
+    };
+  })
+  .filter(item => item.unlocked || item.assigned);
 const loadoutSnapshot = () => {
   const equipped = g.state.equipment.filter(eq => eq.boundHero);
   return {
@@ -303,8 +346,9 @@ for (const zone of plannedZones) {
   g.assignHero(player.uid, 'world');
   g.assignHero(starter.uid, 'defense');
   g.state.roster.forEach(hero => {
-    if (!hero.isPlayer && hero.uid !== starter.uid && !hero.injured && hero.assignment !== 'defense') g.assignHero(hero.uid, 'world');
+    if (!hero.isPlayer && hero.uid !== starter.uid && !hero.injured && hero.assignment !== 'defense' && hero.assignment !== 'outpost') g.assignHero(hero.uid, 'world');
   });
+  setupPublicOutposts();
 
   const craftAttempts = [];
   for (const recipe of g.RECIPES) {
@@ -525,6 +569,7 @@ report.rosterComposition = {
   world: g.worldDefenders().length,
   defense: g.defenders().length,
   production: Object.values(g.state.buildings || {}).filter(building => building.worker).length,
+  outpost: Object.values(g.state.outposts || {}).filter(record => record.worker != null).length,
   idle: g.state.roster.filter(hero => hero.assignment === 'idle').length,
   worldCompanions: g.worldCompanions().length,
   companionCap: g.worldCompanionCap()
@@ -601,6 +646,7 @@ const facilityBuildingSnapshot = (building) => ({
 report.homeBuildings = Object.fromEntries(Object.entries(g.state.buildings || {}).map(([id, building]) => [id, productionBuildingSnapshot(building)]));
 report.homeDefense = Object.fromEntries(Object.entries(g.state.defense || {}).map(([id, building]) => [id, defenseBuildingSnapshot(building)]));
 report.homeFacilities = Object.fromEntries(Object.entries(g.state.facilities || {}).map(([id, building]) => [id, facilityBuildingSnapshot(building)]));
+report.outposts = outpostSnapshot();
 report.promotionBlockers = g.state.roster
   .map(hero => {
     const promo = g.promotionState(hero);
@@ -703,6 +749,7 @@ report.preparationSupport = {
   blockers: report.promotionBlockers.length,
   worldSquad: report.rosterComposition.world,
   defenseSquad: report.rosterComposition.defense,
+  outpostWorkers: report.rosterComposition.outpost,
   companionCap: report.rosterComposition.companionCap,
   potionHp: report.potions.hp,
   potionSp: report.potions.sp,
@@ -741,6 +788,8 @@ const checks = {
   combatProjectionMetricsRecorded: report.finalBosses.every(boss => Number.isFinite(boss.projection.defenderDef) && Number.isFinite(boss.projection.enemyDef) && Number.isFinite(boss.projection.estimatedRoundsToClear) && Number.isFinite(boss.projection.estimatedRoundsToFall) && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap)),
   readinessPreviewsRecorded: Boolean(report.readinessPreviews?.world?.squadCount >= 1 && report.readinessPreviews?.defense?.squadCount >= 1 && typeof report.readinessPreviews?.growth?.issueCount === 'number' && typeof report.readinessPreviews?.squad?.unitCount === 'number' && report.readinessPreviews.world.text && report.readinessPreviews.defense.text),
   homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
+  outpostFlowRecorded: report.outposts.length > 0 && report.outposts.some(outpost => outpost.assigned && outpost.resource && Number.isInteger(outpost.level) && outpost.production > 0),
+  outpostPreparationRecorded: Number.isInteger(report.preparationSupport?.outpostWorkers) && report.preparationSupport.outpostWorkers >= 1 && report.outposts.every(outpost => outpost.upgradeCost && outpost.resourceCost && typeof outpost.upgradeHint === 'string'),
   finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted'].every(key => Number.isFinite(boss.combatReport?.[key]))),
   preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
   progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,

@@ -206,6 +206,12 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.homeFacilities?.warehouse?.level >= 1
   && code.includes('function upgradeDefense')
   && code.includes('function upgradeFacility')
+  && finalCampaignE2ECode.includes('assignOutpost')
+  && finalCampaignE2ECode.includes('upgradeOutpost')
+  && finalCampaignReport.outposts?.length > 0
+  && finalCampaignReport.outposts.some(outpost => outpost.assigned && outpost.resource && outpost.production > 0)
+  && Number.isInteger(finalCampaignReport.preparationSupport?.outpostWorkers)
+  && finalCampaignReport.preparationSupport.outpostWorkers >= 1
   && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
   && Number.isFinite(finalCampaignReport.preparationSupport?.potionHp)
   && Number.isFinite(finalCampaignReport.cumulativeFinalBossLoot?.essence)
