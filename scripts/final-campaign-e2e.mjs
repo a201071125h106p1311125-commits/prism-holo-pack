@@ -95,12 +95,18 @@ const expose = `
   refineEquipment,
   upgradeSocketCard,
   healHero,
+  worldExpeditionPreview,
+  defenseReadinessPreview,
+  growthGapPreview,
+  squadLoadoutPreview,
   checkMainEnding,
   finalBossDefeatCount,
   selectWorldZone,
   recruit,
   craft,
   upgradeEquipment,
+  upgradeDefense,
+  upgradeFacility,
   availableRecruitJobs,
   recruitJobWeight,
   MILESTONES,
@@ -131,7 +137,7 @@ const report = {
   publicActionsUsed: [
     'confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone',
     'equipItem', 'insertSocket', 'craft', 'upgradeEquipment', 'promoteHero', 'chooseBranch',
-    'refineEquipment', 'upgradeSocketCard', 'healHero', 'recruit',
+    'refineEquipment', 'upgradeSocketCard', 'healHero', 'recruit', 'upgradeDefense', 'upgradeFacility',
     'selectWorldZone', 'startWorldSkirmish', 'settleWorld', 'settleNight', 'finalizeMorning',
     'checkMainEnding'
   ],
@@ -196,6 +202,15 @@ const applyPublicProgression = () => {
     for (let level = 0; level < 10; level += 1) g.upgradeSocketCard(card.uid);
   });
 };
+const setupPublicHomeDefense = () => {
+  [['wall', 'plot-2'], ['tower', 'plot-3'], ['barracks', 'plot-4']].forEach(([id, plot]) => {
+    g.setHomePlot(id, plot);
+  });
+  ['wall', 'tower', 'barracks'].forEach(type => {
+    for (let level = 0; level < 3; level += 1) g.upgradeDefense(type);
+  });
+  g.upgradeFacility('warehouse');
+};
 const loadoutSnapshot = () => {
   const equipped = g.state.equipment.filter(eq => eq.boundHero);
   return {
@@ -236,7 +251,7 @@ const lightUnit = (unit) => ({
   hp: unit.hp,
   maxHp: unit.maxHp,
   atk: unit.atk,
-  def: unit.def,
+  def: unit.def || 0,
   heal: unit.heal || 0,
   power: unit.power,
   dodge: unit.dodge,
@@ -307,6 +322,7 @@ for (const zone of plannedZones) {
 
   applyPublicLoadout();
   applyPublicProgression();
+  setupPublicHomeDefense();
 
   const selected = g.selectWorldZone(zone.id);
   for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
@@ -356,11 +372,21 @@ for (const zone of plannedZones) {
 
   const defenderHp = defenders.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
   const defenderAtk = defenders.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
+  const defenderDef = defenders.reduce((sum, unit) => sum + Math.max(0, unit.def), 0);
   const defenderHeal = defenders.reduce((sum, unit) => sum + Math.max(0, unit.heal), 0);
   const enemyHp = enemies.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
   const enemyAtk = enemies.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
+  const enemyDef = enemies.reduce((sum, unit) => sum + Math.max(0, unit.def), 0);
+  const defenderCount = Math.max(1, defenders.length);
+  const enemyCount = Math.max(1, enemies.length);
+  const estimatedDefenderAtk = Math.max(1, defenderAtk - Math.floor(enemyDef / enemyCount));
+  const estimatedEnemyAtk = Math.max(1, enemyAtk - Math.floor(defenderDef / defenderCount) - defenderHeal);
   const roundsToClear = Math.ceil(enemyHp / Math.max(1, defenderAtk));
   const roundsToFall = Math.ceil(defenderHp / Math.max(1, enemyAtk - defenderHeal));
+  const estimatedRoundsToClear = Math.ceil(enemyHp / estimatedDefenderAtk);
+  const estimatedRoundsToFall = Math.ceil(defenderHp / estimatedEnemyAtk);
+  const survivalMargin = roundsToFall - roundsToClear;
+  const damageRoundGap = defenderAtk - enemyAtk;
   const projectedOutcome = defenders.length === 0
     ? 'no-squad'
     : roundsToClear <= roundsToFall
@@ -394,11 +420,18 @@ for (const zone of plannedZones) {
     projection: {
       defenderHp,
       defenderAtk,
+      defenderDef,
       defenderHeal,
       enemyHp,
       enemyAtk,
+      enemyDef,
       roundsToClear,
       roundsToFall,
+      estimatedRoundsToClear,
+      estimatedRoundsToFall,
+      survivalMargin,
+      damageRoundGap,
+      collapseRound: roundsToFall,
       projectedOutcome,
       powerRatio,
       conservative: true,
@@ -467,12 +500,78 @@ report.rosterComposition = {
   worldCompanions: g.worldCompanions().length,
   companionCap: g.worldCompanionCap()
 };
+const worldPreview = g.worldExpeditionPreview(g.currentZone(), true);
+const defensePreview = g.defenseReadinessPreview();
+const growthPreview = g.growthGapPreview();
+const squadPreview = g.squadLoadoutPreview();
+report.readinessPreviews = {
+  world: {
+    zone: worldPreview.zone,
+    squadCount: worldPreview.squadCount,
+    companionCount: worldPreview.companionCount,
+    companionCap: worldPreview.companionCap,
+    staminaCost: worldPreview.staminaCost,
+    staminaEnough: Boolean(worldPreview.staminaEnough),
+    risks: [...(worldPreview.risks || [])],
+    recommendations: [...(worldPreview.recommendations || [])],
+    text: worldPreview.text
+  },
+  defense: {
+    squadCount: defensePreview.squad.length,
+    totalPower: defensePreview.totalPower,
+    enemyPower: defensePreview.enemyPower,
+    powerGap: defensePreview.powerGap,
+    tauntCount: defensePreview.tauntCount,
+    healCount: defensePreview.healCount,
+    risks: [...(defensePreview.risks || [])],
+    recommendations: [...(defensePreview.recommendations || [])],
+    text: defensePreview.text
+  },
+  growth: {
+    issueCount: growthPreview.issueCount,
+    priorityCount: growthPreview.priorities.length,
+    risks: [...(growthPreview.risks || [])],
+    recommendations: [...(growthPreview.recommendations || [])],
+    text: growthPreview.text
+  },
+  squad: {
+    unitCount: squadPreview.units.length,
+    missingWeapon: squadPreview.missingWeapon,
+    missingArmor: squadPreview.missingArmor,
+    missingShield: squadPreview.missingShield,
+    recommendations: [...(squadPreview.recommendations || [])],
+    text: squadPreview.text
+  }
+};
+report.finalBossProgression = report.finalBosses.map((boss, index) => ({
+  sequence: index + 1,
+  zoneId: boss.zoneId,
+  defeated: boss.defeated,
+  previousBossDefeated: index === 0 ? false : Boolean(report.finalBosses[index - 1]?.defeated),
+  lootSupport: boss.lootSupport
+}));
+if (worldPreview.risks.length) report.gaps.push(`首領遠征預覽：${worldPreview.risks.join('、')}`);
+if (defensePreview.risks.length) report.gaps.push(`守城預覽：${defensePreview.risks.join('、')}`);
 report.claimedMilestones = Object.keys(g.state.milestones?.claimed || {}).filter(id => g.state.milestones.claimed[id]);
-report.homeBuildings = Object.fromEntries(Object.entries(g.state.buildings || {}).map(([id, building]) => [id, {
+const productionBuildingSnapshot = (building) => ({
   level: building.level,
   plot: building.plot || null,
   worker: building.worker || null
-}]));
+});
+const defenseBuildingSnapshot = (building) => ({
+  level: building.level,
+  plot: building.plot || null,
+  hp: Math.round(Number(building.hp || 0)),
+  maxHp: Number(building.maxHp || 0),
+  power: Number(building.power || 0)
+});
+const facilityBuildingSnapshot = (building) => ({
+  level: building.level,
+  plot: building.plot || null
+});
+report.homeBuildings = Object.fromEntries(Object.entries(g.state.buildings || {}).map(([id, building]) => [id, productionBuildingSnapshot(building)]));
+report.homeDefense = Object.fromEntries(Object.entries(g.state.defense || {}).map(([id, building]) => [id, defenseBuildingSnapshot(building)]));
+report.homeFacilities = Object.fromEntries(Object.entries(g.state.facilities || {}).map(([id, building]) => [id, facilityBuildingSnapshot(building)]));
 report.promotionBlockers = g.state.roster
   .map(hero => {
     const promo = g.promotionState(hero);
@@ -516,7 +615,11 @@ const checks = {
   publicLoadoutApplied: report.finalLoadout.equipped >= 3 && report.finalLoadout.boundCards >= 1 && report.finalLoadout.refineTotal > 0,
   staminaFarmingRecorded: report.days.every(day => g.FINAL_ZONE_IDS.includes(day.zone.id) ? day.farmingRounds === 1 : day.farmingRounds >= 5),
   promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null),
-  squadCompositionRecorded: report.rosterComposition.world >= 1 && report.rosterComposition.defense >= 1 && Number.isInteger(report.rosterComposition.companionCap)
+  squadCompositionRecorded: report.rosterComposition.world >= 1 && report.rosterComposition.defense >= 1 && Number.isInteger(report.rosterComposition.companionCap),
+  combatProjectionMetricsRecorded: report.finalBosses.every(boss => Number.isFinite(boss.projection.defenderDef) && Number.isFinite(boss.projection.enemyDef) && Number.isFinite(boss.projection.estimatedRoundsToClear) && Number.isFinite(boss.projection.estimatedRoundsToFall) && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap)),
+  readinessPreviewsRecorded: Boolean(report.readinessPreviews?.world?.squadCount >= 1 && report.readinessPreviews?.defense?.squadCount >= 1 && typeof report.readinessPreviews?.growth?.issueCount === 'number' && typeof report.readinessPreviews?.squad?.unitCount === 'number' && report.readinessPreviews.world.text && report.readinessPreviews.defense.text),
+  homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
+  finalBossProgressionRecorded: report.finalBossProgression.length === 2 && report.finalBossProgression.every((boss, index) => boss.sequence === index + 1 && boss.lootSupport?.recorded && Boolean(boss.previousBossDefeated === (index > 0)))
 };
 
 report.checks = checks;

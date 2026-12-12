@@ -198,7 +198,15 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && Number.isInteger(finalCampaignReport.rosterComposition?.companionCap)
   && typeof finalCampaignReport.finalResources?.essence === 'number'
   && finalCampaignReport.finalAdvancement && typeof finalCampaignReport.finalAdvancement === 'object'
-  && finalCampaignReport.finalBosses.every(boss => boss.lootSupport?.recorded && typeof boss.lootSupport.ore === 'number')
+  && finalCampaignReport.finalBosses.every(boss => boss.lootSupport?.recorded && typeof boss.lootSupport.ore === 'number' && Number.isFinite(boss.projection?.survivalMargin) && Number.isFinite(boss.projection?.damageRoundGap))
+  && finalCampaignReport.readinessPreviews?.world?.squadCount >= 1
+  && typeof finalCampaignReport.readinessPreviews?.growth?.issueCount === 'number'
+  && finalCampaignReport.homeDefense?.tower?.plot
+  && finalCampaignReport.homeDefense?.barracks?.plot
+  && finalCampaignReport.homeFacilities?.warehouse?.level >= 1
+  && code.includes('function upgradeDefense')
+  && code.includes('function upgradeFacility')
+  && finalCampaignReport.finalBossProgression?.length === 2
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)
   && browserGachaE2ECode.includes('data-action="preview-ten"')
