@@ -50,8 +50,10 @@ function serveStatic(req, res) {
   });
 }
 
+const bossIndex = Math.max(0, Number(process.env.BOSS_INDEX || 0));
 const report = {
   mode: 'final-boss-browser-e2e',
+  bossIndex,
   version: '',
   skipped: false,
   settled: false,
@@ -103,7 +105,7 @@ await context.addInitScript(() => {
 const page = await context.newPage();
 
 try {
-  await page.goto(`http://127.0.0.1:${port}/prototype/index.html?fresh=1&e2ePublic=1`, { waitUntil: 'load', timeout: 10000 });
+  await page.goto(`http://127.0.0.1:${port}/prototype/index.html?fresh=1&e2ePublic=1&bossIndex=${bossIndex}`, { waitUntil: 'load', timeout: 10000 });
   await page.waitForFunction(() => Boolean(window.__e2ePublicFlow), { timeout: 5000 });
 
   const adminKeys = await page.evaluate(() => Object.keys(window.__e2ePublicFlow).some(key => /admin|debug/i.test(key)));
@@ -180,7 +182,12 @@ try {
       await sleep(0);
     }
 
-    const bossZone = g.WORLD_ZONES.find(zone => g.FINAL_ZONE_IDS.includes(zone.id));
+    g.settleNight(true);
+    g.finalizeMorning();
+
+    const bossZones = g.WORLD_ZONES.filter(zone => g.FINAL_ZONE_IDS.includes(zone.id));
+    const bossZone = bossZones[Number(new URLSearchParams(location.search).get('bossIndex') || 0)] || bossZones[0];
+    if (!bossZone) throw new Error('找不到最終 Boss 區域');
     if (!g.zoneUnlocked(bossZone)) {
       throw new Error(`最終 Boss 區未解鎖：${g.zoneLockReasonText(bossZone)}`);
     }
@@ -188,6 +195,8 @@ try {
     g.assignHero(player.uid, 'world');
     const bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
     bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
+    const fallbackCombat = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !g.state.buildings[hero.assignment]);
+    if (fallbackCombat) g.assignHero(fallbackCombat.uid, 'world');
     const defenseHero = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && hero.assignment === 'defense') || starter;
     if (defenseHero) g.assignHero(defenseHero.uid, 'defense');
 

@@ -368,6 +368,8 @@ for (const zone of plannedZones) {
     const filler = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !supportHeroes.includes(hero)) || starter;
     if (filler) g.assignHero(filler.uid, 'defense');
   }
+  const fallbackCombat = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !g.state.buildings[hero.assignment]);
+  if (fallbackCombat) g.assignHero(fallbackCombat.uid, 'world');
   g.state.roster.forEach(hero => {
     const isProduction = Boolean(g.state.buildings[hero.assignment]);
     if (!hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !isProduction) {
@@ -601,7 +603,7 @@ for (const zone of plannedZones) {
   g.finalizeMorning();
 }
 
-report.gaps.push('最終 Boss 真實 RO iframe 長流程尚未由瀏覽器 E2E 驗證；目前 Node E2E 只驗證公開結算、快照、掉落與結局路徑。');
+report.gaps.push('最終 Boss 真實 iframe 戰鬥已由獨立 Playwright 驅動進入並結算；本 Node 報告仍未直接觀察即時 Boss 戰，投影勝敗、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。');
 g.checkMainEnding();
 report.ending = {
   done: Boolean(g.state.endingDone),
