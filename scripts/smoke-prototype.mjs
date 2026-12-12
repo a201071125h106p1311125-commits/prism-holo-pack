@@ -217,6 +217,8 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && Number.isInteger(finalCampaignReport.offlineSupport?.outpostAssigned)
   && finalCampaignReport.offlineSupport.outpostAssigned === finalCampaignReport.rosterComposition?.outpost
   && Number.isInteger(finalCampaignReport.offlineSupport?.productionTicks)
+  && finalCampaignReport.offlineSupport.productionAssigned === finalCampaignReport.rosterComposition?.production
+  && finalCampaignReport.rosterComposition.production > 0
   && finalCampaignReport.offlineSupport.productionResources && typeof finalCampaignReport.offlineSupport.productionResources === 'object'
   && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
   && Number.isFinite(finalCampaignReport.preparationSupport?.potionHp)

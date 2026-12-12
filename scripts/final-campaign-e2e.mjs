@@ -340,16 +340,29 @@ for (const zone of plannedZones) {
   const day = g.state.day;
   const isFinal = g.FINAL_ZONE_IDS.includes(zone.id);
 
-  g.assignHero(player.uid, 'farm', 'farm');
+  const existingProductionWorker = g.state.roster.find(hero => !hero.isPlayer && g.state.buildings[hero.assignment]);
+  if (!existingProductionWorker) g.assignHero(player.uid, 'farm', 'farm');
   g.productionTick();
   const productionMilestones = claimAvailableMilestones();
   applyPublicProgression();
   g.assignHero(player.uid, 'world');
   g.assignHero(starter.uid, 'defense');
   g.state.roster.forEach(hero => {
-    if (!hero.isPlayer && hero.uid !== starter.uid && !hero.injured && hero.assignment !== 'defense' && hero.assignment !== 'outpost') g.assignHero(hero.uid, 'world');
+    const isProduction = Boolean(g.state.buildings[hero.assignment]);
+    if (!hero.isPlayer && hero.uid !== starter.uid && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !isProduction) {
+      g.assignHero(hero.uid, 'world');
+    }
   });
   setupPublicOutposts();
+  const emptyProductionBuilding = Object.entries(g.state.buildings || {}).find(([, building]) => building.plot && !building.worker)
+    || Object.entries(g.state.buildings || {}).find(([, building]) => !building.worker);
+  const productionReserve = g.state.roster.find(hero => !hero.isPlayer && !hero.starter && !hero.injured && hero.assignment === 'idle')
+    || g.state.roster.find(hero => !hero.isPlayer && !hero.starter && !hero.injured && hero.assignment === 'world')
+    || g.state.roster.find(hero => !hero.isPlayer && !hero.starter && !hero.injured && hero.assignment === 'outpost');
+  if (emptyProductionBuilding && productionReserve) {
+    const [buildingId] = emptyProductionBuilding;
+    g.assignHero(productionReserve.uid, buildingId, buildingId);
+  }
 
   const craftAttempts = [];
   for (const recipe of g.RECIPES) {
@@ -800,7 +813,7 @@ const checks = {
   homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
   outpostFlowRecorded: report.outposts.length > 0 && report.outposts.some(outpost => outpost.assigned && outpost.resource && Number.isInteger(outpost.level) && outpost.production > 0),
   outpostPreparationRecorded: Number.isInteger(report.preparationSupport?.outpostWorkers) && report.preparationSupport.outpostWorkers >= 1 && report.outposts.every(outpost => outpost.upgradeCost && outpost.resourceCost && typeof outpost.upgradeHint === 'string'),
-  offlineSupportRecorded: Number.isInteger(report.offlineSupport?.productionAssigned) && Number.isInteger(report.offlineSupport?.outpostAssigned) && report.offlineSupport.outpostAssigned === report.rosterComposition.outpost && Number.isInteger(report.offlineSupport?.productionTicks) && report.offlineSupport.productionResources && typeof report.offlineSupport.productionResources === 'object',
+  offlineSupportRecorded: Number.isInteger(report.offlineSupport?.productionAssigned) && report.offlineSupport.productionAssigned === report.rosterComposition.production && report.rosterComposition.production > 0 && Number.isInteger(report.offlineSupport?.outpostAssigned) && report.offlineSupport.outpostAssigned === report.rosterComposition.outpost && Number.isInteger(report.offlineSupport?.productionTicks) && report.offlineSupport.productionResources && typeof report.offlineSupport.productionResources === 'object',
   finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted'].every(key => Number.isFinite(boss.combatReport?.[key]))),
   preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
   progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,
