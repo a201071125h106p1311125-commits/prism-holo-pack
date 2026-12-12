@@ -206,6 +206,9 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.homeFacilities?.warehouse?.level >= 1
   && code.includes('function upgradeDefense')
   && code.includes('function upgradeFacility')
+  && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
+  && Number.isFinite(finalCampaignReport.preparationSupport?.potionHp)
+  && Number.isFinite(finalCampaignReport.cumulativeFinalBossLoot?.essence)
   && finalCampaignReport.finalBossProgression?.length === 2
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)

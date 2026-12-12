@@ -154,6 +154,7 @@ const report = {
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const resources = () => clone(g.state.resources);
+const emptyCombatReport = () => ({ attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0 });
 const equipmentScore = (eq) => {
   const rank = Object.keys(g.EQUIP_QUALITY).indexOf(eq.quality);
   const base = Object.entries(eq.baseStats || {}).reduce((sum, [, value]) => sum + (typeof value === 'number' ? value : 0), 0);
@@ -395,6 +396,11 @@ for (const zone of plannedZones) {
   const powerRatio = enemyPower > 0 ? Number((squadPower / Math.max(1, enemyPower)).toFixed(3)) : null;
 
   const loot = w.lastLoot ? clone(w.lastLoot) : null;
+  const combatReport = loot?.report ? clone(loot.report) : emptyCombatReport();
+  const combatReportActive = Boolean(w.combatReport && (w.combatReport.attacks > 0 || w.combatReport.damage > 0 || w.combatReport.taken > 0));
+  const reportSource = combatReportActive ? 'ro-bridge' : 'settlement-default';
+  const casualties = defenders.filter(unit => Boolean(unit.dead)).length;
+  const combatMembers = loot?.members ? clone(loot.members) : [];
   const afterResources = resources();
   const resourceDelta = Object.fromEntries(Object.keys(afterResources).map(key => [key, afterResources[key] - (beforeResources[key] || 0)]));
 
@@ -417,6 +423,13 @@ for (const zone of plannedZones) {
     defenders,
     enemies,
     boss,
+    combatReport,
+    reportSource,
+    casualties,
+    combatMembers,
+    expGain: loot?.expGain || 0,
+    enemyCount: enemies.length,
+    homeSupport,
     projection: {
       defenderHp,
       defenderAtk,
@@ -466,6 +479,13 @@ for (const zone of plannedZones) {
       projection: clone(dayReport.projection),
       loot: dayReport.finalBoss && loot ? { resources: loot.resources, equipment: loot.equipment, cards: loot.cards, crystals: loot.crystals, bonuses: loot.bonuses } : null,
       lootSupport,
+      combatReport: dayReport.combatReport,
+      reportSource: dayReport.reportSource,
+      casualties: dayReport.casualties,
+      combatMembers: dayReport.combatMembers,
+      expGain: dayReport.expGain,
+      enemyCount: dayReport.enemyCount,
+      homeSupport: dayReport.homeSupport,
       defeated: dayReport.finalBoss
     });
     if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
@@ -590,6 +610,27 @@ report.promotionBlockers = g.state.roster
   })
   .filter(hero => hero.canPromote && !hero.ready);
 
+report.potions = clone(g.state.potions || { hp: 0, sp: 0 });
+report.cumulativeFinalBossLoot = report.finalBosses.reduce((sum, boss) => ({
+  essence: sum.essence + (boss.lootSupport?.essence || 0),
+  ore: sum.ore + (boss.lootSupport?.ore || 0),
+  equipment: sum.equipment + (boss.lootSupport?.equipment || 0),
+  cards: sum.cards + (boss.lootSupport?.cards || 0),
+  crystals: sum.crystals + (boss.lootSupport?.crystals || 0)
+}), { essence: 0, ore: 0, equipment: 0, cards: 0, crystals: 0 });
+report.preparationSupport = {
+  blockers: report.promotionBlockers.length,
+  worldSquad: report.rosterComposition.world,
+  defenseSquad: report.rosterComposition.defense,
+  companionCap: report.rosterComposition.companionCap,
+  potionHp: report.potions.hp,
+  potionSp: report.potions.sp,
+  essence: report.finalResources.essence || 0,
+  ore: report.finalResources.ore || 0,
+  shard: report.finalResources.shard || 0,
+  coin: report.finalResources.coin || 0
+};
+
 if (player.job === 'traveler' && report.rosterComposition.companionCap <= 1) {
   report.gaps.push('主角尚未完成分支晉升，大世界隨隊同伴上限與最終戰編制仍受限；最終 Boss 戰前需要額外等級、同伴數量或編制空間驗證。');
 }
@@ -619,6 +660,8 @@ const checks = {
   combatProjectionMetricsRecorded: report.finalBosses.every(boss => Number.isFinite(boss.projection.defenderDef) && Number.isFinite(boss.projection.enemyDef) && Number.isFinite(boss.projection.estimatedRoundsToClear) && Number.isFinite(boss.projection.estimatedRoundsToFall) && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap)),
   readinessPreviewsRecorded: Boolean(report.readinessPreviews?.world?.squadCount >= 1 && report.readinessPreviews?.defense?.squadCount >= 1 && typeof report.readinessPreviews?.growth?.issueCount === 'number' && typeof report.readinessPreviews?.squad?.unitCount === 'number' && report.readinessPreviews.world.text && report.readinessPreviews.defense.text),
   homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
+  finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted'].every(key => Number.isFinite(boss.combatReport?.[key]))),
+  preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
   finalBossProgressionRecorded: report.finalBossProgression.length === 2 && report.finalBossProgression.every((boss, index) => boss.sequence === index + 1 && boss.lootSupport?.recorded && Boolean(boss.previousBossDefeated === (index > 0)))
 };
 
