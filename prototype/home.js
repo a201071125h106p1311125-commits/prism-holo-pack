@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-467';
+const APP_VERSION = 'prototype-468';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -4450,7 +4450,8 @@ function snapshotDefender(hero) {
     rarity: hero.rarity,
     position: hero.position || defaultPosition(hero.job),
     role: defenderRole(hero),
-    taunting: false,
+    taunting: defenderTaunting(hero),
+    healer: Number(stats.heal || 0) > 0,
     attackType: hero.jobBase.attackType || 'physical',
     skill: hero.jobBase.skill || null,
     hp: stats.hp,

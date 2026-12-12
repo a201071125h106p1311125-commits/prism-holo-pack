@@ -221,6 +221,11 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.rosterComposition.production > 0
   && finalCampaignReport.offlineSupport.productionResources && typeof finalCampaignReport.offlineSupport.productionResources === 'object'
   && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
+  && finalCampaignReport.finalBosses.every(boss => {
+    const support = boss.projection?.squadSupport;
+    return support && Number.isInteger(support.taunters) && Number.isInteger(support.healers)
+      && typeof support.missingTaunt === 'boolean' && typeof support.missingHealer === 'boolean';
+  })
   && Number.isFinite(finalCampaignReport.preparationSupport?.potionHp)
   && Number.isFinite(finalCampaignReport.cumulativeFinalBossLoot?.essence)
   && finalCampaignReport.progressionMetrics?.totalFights > 0

@@ -511,6 +511,12 @@ for (const zone of plannedZones) {
       powerRatio,
       powerGap: Math.max(0, enemyPower - squadPower),
       requiredSquadPower: enemyPower,
+      squadSupport: {
+        taunters: defenders.filter(defender => Boolean(defender.taunting)).length,
+        healers: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length,
+        missingTaunt: defenders.filter(defender => Boolean(defender.taunting)).length === 0,
+        missingHealer: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length === 0
+      },
       conservative: true,
       note: '投影未模擬 iframe 逐目標鎖定、走位、技能時機、暴擊、閃避、狀態與即時傷害；projected-loss 是保守風險，不是真實戰敗結論。'
     },
