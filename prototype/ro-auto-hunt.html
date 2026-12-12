@@ -145,7 +145,7 @@
 
   function postParent(message) {
     message.battle = battleSource;
-    message.uid = player.uid;
+    if (message.uid == null) message.uid = player.uid;
     if (window.parent && window.parent !== window) window.parent.postMessage(message, '*');
   }
   function num(value, fallback) { return Number.isFinite(Number(value)) ? Number(value) : fallback; }
