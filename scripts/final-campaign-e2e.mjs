@@ -90,6 +90,10 @@ const expose = `
   finalizeMorning,
   tickWorldCooldown,
   promoteHero,
+  chooseBranch,
+  refineEquipment,
+  upgradeSocketCard,
+  healHero,
   checkMainEnding,
   finalBossDefeatCount,
   selectWorldZone,
@@ -104,6 +108,7 @@ const expose = `
   FINAL_ZONE_IDS,
   BOSS_PROFILES,
   EQUIP_QUALITY,
+  PROTAGONIST_BRANCHES,
   RESOURCE_LABELS
 };
 `;
@@ -124,7 +129,8 @@ const report = {
   skipped: false,
   publicActionsUsed: [
     'confirmIntroName', 'setHomePlot', 'assignHero', 'productionTick', 'claimMilestone',
-    'equipItem', 'insertSocket', 'craft', 'upgradeEquipment', 'promoteHero', 'recruit',
+    'equipItem', 'insertSocket', 'craft', 'upgradeEquipment', 'promoteHero', 'chooseBranch',
+    'refineEquipment', 'upgradeSocketCard', 'healHero', 'recruit',
     'selectWorldZone', 'startWorldSkirmish', 'settleWorld', 'settleNight', 'finalizeMorning',
     'checkMainEnding'
   ],
@@ -143,8 +149,17 @@ const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const resources = () => clone(g.state.resources);
 const equipmentScore = (eq) => {
   const rank = Object.keys(g.EQUIP_QUALITY).indexOf(eq.quality);
-  const base = Object.values(eq.baseStats || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+  const base = Object.entries(eq.baseStats || {}).reduce((sum, [, value]) => sum + (typeof value === 'number' ? value : 0), 0);
   return rank * 1000 + Number(eq.refine || 0) * 50 + base;
+};
+const claimAvailableMilestones = () => {
+  const claimed = [];
+  g.MILESTONES.forEach(milestone => {
+    const before = Boolean(g.state.milestones.claimed[milestone.id]);
+    g.claimMilestone(milestone.id);
+    if (!before && g.state.milestones.claimed[milestone.id]) claimed.push(milestone.id);
+  });
+  return claimed;
 };
 const applyPublicLoadout = () => {
   const combatHeroes = g.state.roster
@@ -165,18 +180,53 @@ const applyPublicLoadout = () => {
     if (eq) g.insertSocket(card.uid, eq.uid);
   });
 };
-const heroSnapshot = (hero) => ({
-  uid: hero.uid,
-  name: hero.name,
-  job: hero.job,
-  rarity: hero.rarity,
-  level: hero.level,
-  exp: hero.exp,
-  assignment: hero.assignment,
-  injured: Boolean(hero.injured),
-  advanceStage: hero.advanceStage,
-  power: g.combatPower(hero)
-});
+const applyPublicProgression = () => {
+  g.state.roster.forEach(hero => {
+    if (hero.injured && g.state.resources.food >= 10) g.healHero(hero.uid);
+    const promo = g.promotionState(hero);
+    if (!promo.ready) return;
+    g.promoteHero(hero.uid);
+    if (hero.isPlayer && hero.job === 'traveler') g.chooseBranch(hero.uid, g.PROTAGONIST_BRANCHES[0]);
+  });
+  g.state.equipment.filter(eq => eq.boundHero).forEach(eq => {
+    for (let refine = 0; refine < 10; refine += 1) g.refineEquipment(eq.uid);
+  });
+  g.state.socketCards.slice().forEach(card => {
+    for (let level = 0; level < 10; level += 1) g.upgradeSocketCard(card.uid);
+  });
+};
+const loadoutSnapshot = () => {
+  const equipped = g.state.equipment.filter(eq => eq.boundHero);
+  return {
+    equipped: equipped.length,
+    boundCards: g.state.socketCards.filter(card => card.boundEquip).length,
+    refineTotal: equipped.reduce((sum, eq) => sum + Number(eq.refine || 0), 0),
+    averageEquipmentScore: Math.round(equipped.reduce((sum, eq) => sum + equipmentScore(eq), 0) / Math.max(1, equipped.length)),
+    cardLevelTotal: g.state.socketCards.reduce((sum, card) => sum + Number(card.level || 1), 0)
+  };
+};
+const heroSnapshot = (hero) => {
+  const promo = g.promotionState(hero);
+  return {
+    uid: hero.uid,
+    name: hero.name,
+    job: hero.job,
+    rarity: hero.rarity,
+    level: hero.level,
+    exp: hero.exp,
+    assignment: hero.assignment,
+    injured: Boolean(hero.injured),
+    advanceStage: hero.advanceStage,
+    power: g.combatPower(hero),
+    promotion: {
+      ready: Boolean(promo.ready),
+      canPromote: Boolean(promo.info?.canPromote),
+      nextLevel: promo.info?.nextLevel || null,
+      material: promo.material || 0,
+      hint: promo.hint || ''
+    }
+  };
+};
 const lightUnit = (unit) => ({
   id: unit.id,
   name: unit.name,
@@ -217,7 +267,7 @@ if (!player) throw new Error('公開開場流程沒有建立主角');
 if (!starter) throw new Error('新手保底稀有戰鬥同伴沒有加入隊伍');
 
 g.setHomePlot('farm', 'plot-1');
-g.assignHero(starter.uid, 'world');
+g.assignHero(starter.uid, 'defense');
 
 const plannedZones = [...g.WORLD_ZONES.filter(zone => !g.FINAL_ZONE_IDS.includes(zone.id)), ...g.WORLD_ZONES.filter(zone => g.FINAL_ZONE_IDS.includes(zone.id))];
 
@@ -227,9 +277,12 @@ for (const zone of plannedZones) {
 
   g.assignHero(player.uid, 'farm', 'farm');
   g.productionTick();
-  g.assignHero(player.uid, 'defense');
+  const productionMilestones = claimAvailableMilestones();
+  applyPublicProgression();
+  g.assignHero(player.uid, 'world');
+  g.assignHero(starter.uid, 'defense');
   g.state.roster.forEach(hero => {
-    if (!hero.isPlayer && !hero.injured && hero.assignment !== 'defense') g.assignHero(hero.uid, 'world');
+    if (!hero.isPlayer && hero.uid !== starter.uid && !hero.injured && hero.assignment !== 'defense') g.assignHero(hero.uid, 'world');
   });
 
   const craftAttempts = [];
@@ -251,9 +304,8 @@ for (const zone of plannedZones) {
     g.recruit(1);
   }
 
-  const starterPromo = g.promotionState(starter);
-  if (starterPromo.info?.canPromote || starterPromo.ready) g.promoteHero(starter.uid);
   applyPublicLoadout();
+  applyPublicProgression();
 
   const selected = g.selectWorldZone(zone.id);
   for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
@@ -261,14 +313,45 @@ for (const zone of plannedZones) {
   const beforeEquipment = g.state.equipment.length;
   const beforeCards = g.state.socketCards.length;
   const squadBefore = g.state.roster.filter(hero => hero.assignment === 'world' && !hero.injured).map(heroSnapshot);
+  const loadout = loadoutSnapshot();
 
-  const started = g.startWorldSkirmish(false, isFinal);
-  const w = g.state.world;
-  const modeAfterStart = w.mode;
-  const cooldownAfterStart = w.cooldown;
-  const defenders = (w.defenders || []).map(lightUnit);
-  const enemies = (w.enemies || []).map(lightUnit);
-  const boss = enemies.find(unit => unit.boss) || null;
+  const grindRounds = isFinal ? 0 : Number.POSITIVE_INFINITY;
+  let started = false;
+  let modeAfterStart = 'idle';
+  let cooldownAfterStart = 0;
+  let defenders = [];
+  let enemies = [];
+  let boss = null;
+  let squadPower = 0;
+  let enemyPower = 0;
+  let homeSupport = 0;
+  let farmingRounds = 0;
+  let w = g.state.world;
+
+  for (let round = 0; round <= grindRounds; round += 1) {
+    if (round > 0) {
+      g.selectWorldZone(zone.id);
+      for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
+    }
+    const staminaNeeded = isFinal ? 25 : 15;
+    if (g.state.stamina < staminaNeeded) break;
+    const attempt = g.startWorldSkirmish(false, isFinal);
+    w = g.state.world;
+    if (w.mode === 'idle') break;
+    farmingRounds = round + 1;
+    if (round === 0) {
+      started = attempt !== false;
+      modeAfterStart = w.mode;
+      cooldownAfterStart = w.cooldown;
+      defenders = (w.defenders || []).map(lightUnit);
+      enemies = (w.enemies || []).map(lightUnit);
+      boss = enemies.find(unit => unit.boss) || null;
+      squadPower = w.power;
+      enemyPower = w.enemyPower;
+      homeSupport = w.homeSupport;
+    }
+    g.settleWorld(true);
+  }
 
   const defenderHp = defenders.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
   const defenderAtk = defenders.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
@@ -282,32 +365,28 @@ for (const zone of plannedZones) {
     : roundsToClear <= roundsToFall
       ? 'projected-win'
       : 'projected-loss';
-  const powerRatio = w.enemyPower > 0 ? Number((w.power / Math.max(1, w.enemyPower)).toFixed(3)) : null;
+  const powerRatio = enemyPower > 0 ? Number((squadPower / Math.max(1, enemyPower)).toFixed(3)) : null;
 
-  g.settleWorld(true);
   const loot = w.lastLoot ? clone(w.lastLoot) : null;
   const afterResources = resources();
   const resourceDelta = Object.fromEntries(Object.keys(afterResources).map(key => [key, afterResources[key] - (beforeResources[key] || 0)]));
 
-  const milestonesClaimed = [];
-  g.MILESTONES.forEach(milestone => {
-    const before = Boolean(g.state.milestones.claimed[milestone.id]);
-    g.claimMilestone(milestone.id);
-    if (!before && g.state.milestones.claimed[milestone.id]) milestonesClaimed.push(milestone.id);
-  });
+  const postCombatMilestones = claimAvailableMilestones();
 
   const dayReport = {
     day,
     zone: zoneSnapshot(zone),
     selected,
-    started: Boolean(started !== false && modeAfterStart !== 'idle'),
+    farmingRounds,
+    started: Boolean(started && modeAfterStart !== 'idle'),
     modeAfterStart,
     cooldownAfterStart,
     squadCount: defenders.length,
-    squadPower: w.power,
-    enemyPower: w.enemyPower,
-    homeSupport: w.homeSupport,
+    squadPower,
+    enemyPower,
+    homeSupport,
     squadBefore,
+    loadout,
     defenders,
     enemies,
     boss,
@@ -329,7 +408,7 @@ for (const zone of plannedZones) {
     resourceDelta,
     equipmentGained: g.state.equipment.length - beforeEquipment,
     cardsGained: g.state.socketCards.length - beforeCards,
-    milestonesClaimed,
+    milestonesClaimed: [...productionMilestones, ...postCombatMilestones],
     cleared: Boolean(g.state.stats.clearedZones[zone.id]),
     finalBoss: Boolean(g.state.stats.finalBosses[zone.id]),
     staminaAfter: g.state.stamina,
@@ -364,6 +443,30 @@ report.ending = {
   clearedRegular: Object.keys(g.state.stats.clearedZones || {}).length,
   finalBosses: clone(g.state.stats.finalBosses || {})
 };
+report.finalLoadout = loadoutSnapshot();
+report.claimedMilestones = Object.keys(g.state.milestones?.claimed || {}).filter(id => g.state.milestones.claimed[id]);
+report.homeBuildings = Object.fromEntries(Object.entries(g.state.buildings || {}).map(([id, building]) => [id, {
+  level: building.level,
+  plot: building.plot || null,
+  worker: building.worker || null
+}]));
+report.promotionBlockers = g.state.roster
+  .map(hero => {
+    const promo = g.promotionState(hero);
+    return {
+      uid: hero.uid,
+      name: hero.name,
+      job: hero.job,
+      level: hero.level,
+      power: g.combatPower(hero),
+      ready: Boolean(promo.ready),
+      canPromote: Boolean(promo.info?.canPromote),
+      nextLevel: promo.info?.nextLevel || null,
+      material: promo.material || 0,
+      hint: promo.hint || ''
+    };
+  })
+  .filter(hero => hero.canPromote && !hero.ready);
 
 const archiveAssignmentPattern = new RegExp(`state\\.(?:stats\\.${'clearedZones'}|stats\\.${'finalBosses'}|${'endingDone'})\\s*=[^=]`);
 const directArchiveWrite = archiveAssignmentPattern.test(scriptCode);
@@ -379,7 +482,11 @@ const checks = {
   endingDone: report.ending.done,
   finalBossSnapshotsRecorded: report.finalBosses.length === 2 && report.finalBosses.every(boss => boss.boss && boss.projection.roundsToClear > 0),
   finalBossLootRecorded: report.finalBosses.every(boss => boss.loot && Array.isArray(boss.loot.crystals) && boss.loot.resources?.essence >= 2),
-  campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).every(day => day.selected && day.started)
+  campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).every(day => day.selected && day.started),
+  milestoneChainRecorded: ['first-produce', 'first-defense', 'socket-1', 'refine-1'].every(id => report.claimedMilestones.includes(id)),
+  publicLoadoutApplied: report.finalLoadout.equipped >= 3 && report.finalLoadout.boundCards >= 1 && report.finalLoadout.refineTotal > 0,
+  staminaFarmingRecorded: report.days.every(day => g.FINAL_ZONE_IDS.includes(day.zone.id) ? day.farmingRounds === 1 : day.farmingRounds >= 5),
+  promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null)
 };
 
 report.checks = checks;
