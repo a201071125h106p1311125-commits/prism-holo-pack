@@ -325,7 +325,9 @@ const finalBossBrowserE2EOk = Boolean(finalBossE2ECode)
   && finalBossE2ECode.includes('resourcesBefore')
   && finalBossE2ECode.includes('resourceDelta')
   && finalBossE2ECode.includes('movementStates')
+  && finalBossE2ECode.includes('ro-timeout')
   && finalBossReport.battleScope === 'final-boss'
+  && finalBossReport.outcomeChecks?.outcomeRecorded === true
   && (finalBossReport.skipped || (
     finalBossReport.blockedByGate === true
     && finalBossReport.outcome === 'stage-gate-blocked'

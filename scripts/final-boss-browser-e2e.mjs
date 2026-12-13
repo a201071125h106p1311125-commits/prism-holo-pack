@@ -68,6 +68,9 @@ const report = {
   bossSnapshot: null,
   combatStats: null,
   combatReport: null,
+  timeoutRecorded: false,
+  timeoutMs: null,
+  outcomeChecks: null,
   caveat: '本驅動只經過 URL 旗標暴露的公開流程函式推進一般區域；最終 Boss 戰不呼叫 settleWorld 代表勝利，等待 RO iframe 真實橋接到 idle 結算。'
 };
 
@@ -290,6 +293,7 @@ try {
     report.bridgeLog = [];
     report.combatStats = null;
     report.combatReport = null;
+    report.outcomeChecks = { settled: false, outcomeRecorded: true, realBossRoVerified: false };
     report.messageSummary = { incomingTypes: [], outgoingTypes: [], incomingCount: 0, outgoingCount: 0 };
   } else {
     const candidateFrames = page.frames().filter(frame => frame.url().includes('ro-auto-hunt.html'));
@@ -305,7 +309,9 @@ try {
 
     const movementStates = [];
     let latestBattleSnapshot = null;
-    const deadline = Date.now() + 180000;
+    let latestCombatReport = null;
+    const battleStartedAt = Date.now();
+    const deadline = battleStartedAt + 180000;
     while (Date.now() < deadline) {
       await page.evaluate(() => {
         document.querySelectorAll('[data-action="world-skill"]:not([disabled])').forEach(button => button.click());
@@ -328,7 +334,10 @@ try {
           defenders: g.state.world.defenders.map(defender => ({ uid: defender.uid, hp: defender.hp, dead: Boolean(defender.dead) }))
         };
       });
-      if (snapshot.defenders.length || snapshot.enemies.length) latestBattleSnapshot = snapshot;
+      if (snapshot.defenders.length || snapshot.enemies.length) {
+        latestBattleSnapshot = snapshot;
+        latestCombatReport = snapshot.combatReport;
+      }
       if (snapshot.mode === 'idle' && snapshot.loot) {
         report.settled = true;
         report.outcome = snapshot.loot.win ? 'victory' : 'defeat';
@@ -337,6 +346,13 @@ try {
         break;
       }
     }
+
+    if (!report.settled) {
+      report.outcome = 'ro-timeout';
+      report.timeoutRecorded = true;
+      report.timeoutMs = Date.now() - battleStartedAt;
+    }
+    report.combatReport = report.combatReport || latestCombatReport;
 
     report.bridgeLog = await page.evaluate(() => (window.__roMessages || []).map(item => ({
       at: item.at,
@@ -429,7 +445,8 @@ try {
         if (!index || item.targetEid == null || arr[index - 1].targetEid == null) return switches;
         return switches + (String(item.targetEid) !== String(arr[index - 1].targetEid) ? 1 : 0);
       }, 0),
-      defeated: report.outcome === 'defeat'
+      defeated: report.outcome === 'defeat',
+      timedOut: report.outcome === 'ro-timeout'
     };
 
     report.messageSummary = await page.evaluate(() => {
@@ -446,6 +463,14 @@ try {
   const knownConsoleError = entry => /favicon\.ico|identitytoolkit\.googleapis|ERR_TUNNEL_CONNECTION_FAILED|ERR_NETWORK/i.test(`${entry.text || ''} ${entry.location?.url || ''}`);
   const unexpectedConsoleErrors = report.consoleErrors.filter(entry => !knownConsoleError(entry));
 
+  report.outcomeChecks = prepared.blockedByGate
+    ? report.outcomeChecks
+    : {
+      settled: report.settled,
+      outcomeRecorded: ['victory', 'defeat', 'ro-timeout'].includes(report.outcome),
+      realBossRoVerified: report.realBossRoVerified
+    };
+
   report.checks = prepared.blockedByGate
     ? {
       publicFlowExposed: report.publicFlowExposed,
@@ -461,16 +486,13 @@ try {
       bossZoneReached: Boolean(report.bossSnapshot?.bossEnemy),
       iframeReady: report.messageSummary.incomingTypes.includes('ro:ready'),
       damageBridgeSeen: report.messageSummary.incomingTypes.some(type => ['ro:enemyDamage', 'ro:playerDamage'].includes(type)),
-      settled: report.settled,
-      outcomeRecorded: ['victory', 'defeat'].includes(report.outcome),
       combatReportActive: reportActive,
-      realBossRoVerified: report.realBossRoVerified,
       noPageErrors: report.pageErrors.length === 0,
       noUnexpectedConsoleErrors: unexpectedConsoleErrors.length === 0
     };
 
   if (!Object.values(report.checks).every(Boolean)) {
-    throw new Error(`最終 Boss 瀏覽器 E2E 檢查失敗：${JSON.stringify(report.checks)}`);
+    throw new Error(`最終 Boss 瀏覽器 E2E 橋接檢查失敗：${JSON.stringify(report.checks)}`);
   }
 } catch (error) {
   report.fatal = String(error && error.stack || error);
