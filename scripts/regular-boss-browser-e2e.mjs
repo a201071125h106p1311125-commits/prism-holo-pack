@@ -260,6 +260,7 @@ try {
         const healers = worldHeroes.filter(hero => healAmount(hero) > 0).length;
         return { taunters, healers, missingTaunt: worldHeroes.length > 0 && taunters === 0, missingHealer: worldHeroes.length > 0 && healers === 0 };
       })(),
+      lineupPolicy: bossSupport.length ? 'player-home-support-world' : 'starter-home-player-world',
       grindLog
     };
   });

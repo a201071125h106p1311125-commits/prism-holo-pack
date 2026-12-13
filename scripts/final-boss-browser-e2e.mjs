@@ -207,9 +207,10 @@ try {
     if (!bossZone) throw new Error('找不到最終 Boss 區域');
     const gate = g.finalBossGateState();
     const blockedByGate = !gate.passed;
+    let bossSupport = [];
 
     if (!blockedByGate) {
-      const bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
+      bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
       if (bossSupport.length) {
         g.assignHero(player.uid, 'defense');
         bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
@@ -264,6 +265,7 @@ try {
         const healers = worldHeroes.filter(hero => healAmount(hero) > 0).length;
         return { taunters, healers, missingTaunt: worldHeroes.length > 0 && taunters === 0, missingHealer: worldHeroes.length > 0 && healers === 0 };
       })(),
+      lineupPolicy: bossSupport.length ? 'player-home-support-world' : 'starter-home-player-world',
       grindLog
     };
   });
