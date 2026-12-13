@@ -270,6 +270,8 @@ const regularBossBrowserE2EOk = Boolean(regularBossE2ECode)
   && regularBossE2ECode.includes('regular-boss')
   && regularBossE2ECode.includes('skillTimingMs')
   && regularBossE2ECode.includes('partyDeathTimingMs')
+  && regularBossE2ECode.includes('healTotal')
+  && regularBossE2ECode.includes('tauntCount')
   && regularBossE2ECode.includes('movementStates')
   && regularBossReport.battleScope === 'regular-boss'
   && (regularBossReport.skipped || Object.values(regularBossReport.checks || {}).every(Boolean))
