@@ -236,6 +236,8 @@ try {
       selectedIndex,
       day: g.state.day,
       clearedZones: Object.keys(g.state.stats.clearedZones).length,
+      resourcesBefore: JSON.parse(JSON.stringify(g.state.resources)),
+      staminaBefore: g.state.stamina,
       started: Boolean(started),
       mode: g.state.world.mode,
       defenders: combatDefenders,
@@ -263,6 +265,13 @@ try {
   report.grindLog = prepared.grindLog;
   report.promotion = prepared.promotion;
   report.squadSupport = prepared.squadSupport;
+  report.resourcesBefore = prepared.resourcesBefore;
+  report.staminaBefore = prepared.staminaBefore;
+  report.resourcesAfter = null;
+  report.staminaAfter = null;
+  report.clearedZonesAfter = null;
+  report.resourceDelta = null;
+  report.lastLoot = null;
 
   if (!prepared.started) {
     report.outcome = 'start-failed';
@@ -315,6 +324,7 @@ try {
         report.settled = true;
         report.outcome = snapshot.loot.win ? 'victory' : 'defeat';
         report.combatReport = snapshot.combatReport;
+        report.lastLoot = snapshot.loot;
         break;
       }
       await page.waitForTimeout(2000);
@@ -339,6 +349,30 @@ try {
       uid: item.message?.uid ?? null,
       targetEid: item.message?.eid ?? item.message?.targetEid ?? null
     }))).catch(() => []);
+
+    const afterState = await page.evaluate(() => {
+      const g = window.__e2ePublicFlow;
+      return {
+        resourcesAfter: JSON.parse(JSON.stringify(g.state.resources)),
+        staminaAfter: g.state.stamina,
+        clearedZonesAfter: Object.keys(g.state.stats.clearedZones).length,
+        lastLoot: g.state.world.lastLoot ? {
+          win: Boolean(g.state.world.lastLoot.win),
+          zoneId: g.state.world.lastLoot.zoneId,
+          target: g.state.world.lastLoot.target
+        } : null
+      };
+    });
+    report.resourcesAfter = afterState.resourcesAfter;
+    report.staminaAfter = afterState.staminaAfter;
+    report.clearedZonesAfter = afterState.clearedZonesAfter;
+    report.lastLoot = report.lastLoot || afterState.lastLoot;
+    report.resourceDelta = Object.fromEntries(
+      Object.keys(afterState.resourcesAfter).map(key => [
+        key,
+        Number(afterState.resourcesAfter[key] || 0) - Number(prepared.resourcesBefore[key] || 0)
+      ])
+    );
 
     const combatEvents = report.bridgeLog.filter(item => [
       'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion', 'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
