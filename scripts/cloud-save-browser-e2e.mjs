@@ -57,6 +57,11 @@ const report = {
   publicFlowExposed: false,
   adminExposed: false,
   introCompleted: false,
+  systemMenuOpened: false,
+  cloudButtonsVisible: false,
+  uiUploadClicked: false,
+  uiRestoreClicked: false,
+  cloudStatusText: '',
   cloudAdapterAvailable: false,
   cloudConfigured: false,
   anonymousSignInVerified: false,
@@ -108,7 +113,40 @@ try {
   if (!report.introCompleted) throw new Error('公開開場流程無法完成 intro');
   await page.waitForFunction(() => window.__e2ePublicFlow.state.introDone, { timeout: 5000 });
 
+  const snapshotLocal = () => page.evaluate(() => {
+    const g = window.__e2ePublicFlow;
+    return {
+      rosterCount: g.state.roster.length,
+      assignedWorld: g.state.roster.filter(hero => hero.assignment === 'world').length,
+      assignedDefense: g.state.roster.filter(hero => hero.assignment === 'defense').length,
+      food: g.state.resources.food,
+      coin: g.state.resources.coin
+    };
+  });
+  const localBefore = await snapshotLocal();
+
+  await page.locator('[data-action="system-menu"]').click();
+  await page.locator('[data-action="cloud-upload"]').waitFor({ state: 'visible', timeout: 3000 });
+  report.systemMenuOpened = true;
+  report.cloudButtonsVisible = true;
+  report.cloudStatusText = (await page.locator('#cloud-status').textContent() || '').trim();
+
+  await page.locator('[data-action="cloud-upload"]').click();
+  report.uiUploadClicked = true;
   await page.waitForTimeout(1500);
+  const localAfterUiUpload = await snapshotLocal();
+
+  const restoreButton = page.locator('[data-action="cloud-restore"]');
+  await restoreButton.waitFor({ state: 'visible', timeout: 3000 });
+  await restoreButton.click();
+  report.uiRestoreClicked = true;
+  await page.waitForFunction(() => {
+    const status = window.cloudSave?.status?.();
+    return status && status.status !== 'pending';
+  }, { timeout: 5000 });
+  await page.waitForTimeout(200);
+  report.cloudStatusText = (await page.locator('#cloud-status').textContent() || '').trim();
+
   const cloud = await page.evaluate(async () => {
     const g = window.__e2ePublicFlow;
     const snapshotLocal = () => ({
@@ -118,11 +156,10 @@ try {
       food: g.state.resources.food,
       coin: g.state.resources.coin
     });
-    const before = snapshotLocal();
     const backup = { ok: false, graceful: false, error: null, status: null };
     const restore = { ok: false, graceful: false, error: null, status: null };
 
-    if (!window.cloudSave) return { adapterAvailable: false, before, after: before, backup, restore, status: null, configured: false };
+    if (!window.cloudSave) return { adapterAvailable: false, after: snapshotLocal(), backup, restore, status: null, configured: false };
 
     try {
       await window.cloudSave.backup();
@@ -150,7 +187,6 @@ try {
       status: backup.status,
       backup,
       restore,
-      before,
       after: snapshotLocal()
     };
   });
@@ -161,9 +197,19 @@ try {
   report.status = cloud.status;
   report.backup = cloud.backup;
   report.restore = cloud.restore;
-  report.localState = { before: cloud.before, after: cloud.after, intact: JSON.stringify(cloud.before) === JSON.stringify(cloud.after) };
+  report.localState = {
+    before: localBefore,
+    afterUiUpload: localAfterUiUpload,
+    after: cloud.after,
+    uiIntact: JSON.stringify(localBefore) === JSON.stringify(localAfterUiUpload),
+    intact: JSON.stringify(localBefore) === JSON.stringify(cloud.after)
+  };
   report.checks = {
     introCompleted: report.introCompleted,
+    systemMenuOpened: report.systemMenuOpened,
+    cloudButtonsVisible: report.cloudButtonsVisible,
+    uiUploadClicked: report.uiUploadClicked,
+    uiRestoreClicked: report.uiRestoreClicked,
     publicFlowExposed: report.publicFlowExposed,
     cloudAdapterAvailable: report.cloudAdapterAvailable,
     localStateIntact: report.localState.intact,

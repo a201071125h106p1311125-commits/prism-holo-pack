@@ -317,6 +317,9 @@ const finalBossBrowserE2EOk = Boolean(finalBossE2ECode)
   && !/state\.endingDone\s*=/.test(finalBossE2ECode);
 const cloudSaveBrowserE2EOk = Boolean(cloudSaveE2ECode)
   && cloudSaveE2ECode.includes('cloud-save-browser-e2e')
+  && cloudSaveE2ECode.includes('data-action="system-menu"')
+  && cloudSaveE2ECode.includes('data-action="cloud-upload"')
+  && cloudSaveE2ECode.includes('data-action="cloud-restore"')
   && cloudSaveE2ECode.includes('cloudSave.backup()')
   && cloudSaveE2ECode.includes('cloudSave.restore()')
   && cloudSaveReport.mode === 'cloud-save-browser-e2e'
@@ -324,6 +327,10 @@ const cloudSaveBrowserE2EOk = Boolean(cloudSaveE2ECode)
     cloudSaveReport.publicFlowExposed === true
     && cloudSaveReport.adminExposed === false
     && cloudSaveReport.checks.introCompleted === true
+    && cloudSaveReport.checks.systemMenuOpened === true
+    && cloudSaveReport.checks.cloudButtonsVisible === true
+    && cloudSaveReport.checks.uiUploadClicked === true
+    && cloudSaveReport.checks.uiRestoreClicked === true
     && cloudSaveReport.checks.cloudAdapterAvailable === true
     && cloudSaveReport.checks.localStateIntact === true
     && cloudSaveReport.checks.backupGraceful === true
