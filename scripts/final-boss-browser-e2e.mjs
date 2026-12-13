@@ -242,7 +242,8 @@ try {
       claimedMilestones: JSON.parse(JSON.stringify(g.state.milestones?.claimed || {})),
       promotion: g.state.roster.map(hero => {
         const promo = g.promotionState(hero);
-        return { uid: hero.uid, name: hero.name, job: hero.job, assignment: hero.assignment, level: hero.level, ready: Boolean(promo.ready), levelEnough: Boolean(promo.levelEnough), materialEnough: Boolean(promo.materialEnough), hint: promo.hint };
+        const expToPromote = typeof promo.expToPromote === 'number' ? promo.expToPromote : 0;
+        return { uid: hero.uid, name: hero.name, job: hero.job, assignment: hero.assignment, level: hero.level, exp: hero.exp || 0, expThreshold: promo.expThreshold ?? hero.level * 20, expToPromote, ready: Boolean(promo.ready), levelEnough: Boolean(promo.levelEnough), materialEnough: Boolean(promo.materialEnough), hint: promo.hint };
       }),
       squadSupport: (() => {
         const worldHeroes = g.state.roster.filter(hero => hero.assignment === 'world' && !hero.injured);

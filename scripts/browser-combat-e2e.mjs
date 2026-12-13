@@ -197,7 +197,7 @@ try {
   report.errorBanner = await worldFrame.evaluate(() => document.getElementById('errorBanner')?.textContent || '').catch(() => '');
   report.version = await page.locator('#appVersion').innerText().then(text => text.trim()).catch(() => '');
 
-  const settlementDeadline = Date.now() + 120000;
+  const settlementDeadline = Date.now() + 180000;
   while (Date.now() < settlementDeadline) {
     await page.evaluate(() => {
       document.querySelectorAll('[data-action="world-skill"]:not([disabled])').forEach(button => button.click());

@@ -277,8 +277,15 @@ const loadoutSnapshot = () => {
     cardLevelTotal: g.state.socketCards.reduce((sum, card) => sum + Number(card.level || 1), 0)
   };
 };
+const expToReachLevel = (hero, targetLevel) => {
+  if (!targetLevel || hero.level >= targetLevel) return 0;
+  let needed = 0;
+  for (let level = hero.level; level < targetLevel; level += 1) needed += level * 20;
+  return Math.max(0, needed - (hero.exp || 0));
+};
 const heroSnapshot = (hero) => {
   const promo = g.promotionState(hero);
+  const expToPromote = typeof promo.expToPromote === 'number' ? promo.expToPromote : expToReachLevel(hero, promo.info?.nextLevel || 0);
   return {
     uid: hero.uid,
     name: hero.name,
@@ -288,6 +295,7 @@ const heroSnapshot = (hero) => {
     exp: hero.exp,
     expThreshold: hero.level * 20,
     expNeeded: Math.max(0, hero.level * 20 - hero.exp),
+    expToPromote,
     assignment: hero.assignment,
     injured: Boolean(hero.injured),
     advanceStage: hero.advanceStage,
@@ -724,6 +732,7 @@ report.promotionBlockers = g.state.roster
       exp: hero.exp,
       expThreshold: hero.level * 20,
       expNeeded: Math.max(0, hero.level * 20 - hero.exp),
+      expToPromote: typeof promo.expToPromote === 'number' ? promo.expToPromote : expToReachLevel(hero, promo.info?.nextLevel || 0),
       hint: promo.hint || ''
     };
   })
@@ -736,7 +745,9 @@ const totalFights = completedFights.reduce((sum, day) => sum + day.farmingRounds
 const regularFights = regularDays.reduce((sum, day) => sum + day.farmingRounds, 0);
 const finalBossFights = finalDays.reduce((sum, day) => sum + day.farmingRounds, 0);
 const totalExp = completedFights.reduce((sum, day) => sum + (day.expGain || 0) * day.farmingRounds, 0);
+const regularExp = regularDays.reduce((sum, day) => sum + (day.expGain || 0) * day.farmingRounds, 0);
 const avgExpPerFight = totalFights > 0 ? totalExp / totalFights : 0;
+const avgRegularExpPerFight = regularFights > 0 ? regularExp / regularFights : avgExpPerFight;
 const resourceAverage = (days) => {
   const fights = days.reduce((sum, day) => sum + day.farmingRounds, 0);
   const keys = [...new Set(days.flatMap(day => Object.keys(day.resourceDelta || {})))];
@@ -753,6 +764,7 @@ report.progressionMetrics = {
   totalFights,
   avgExpPerFight: Math.round(avgExpPerFight),
   regularFights,
+  avgRegularExpPerFight: Math.round(avgRegularExpPerFight),
   finalBossFights
 };
 report.resourceYieldMetrics = {
@@ -779,9 +791,11 @@ report.promotionBlockers = report.promotionBlockers.map(hero => {
         estimatedFights: regularAverage > 0 ? Math.ceil(missing / regularAverage) : null
       };
     });
+  const expRemaining = Number(hero.expToPromote ?? (hero.expNeeded || 0));
   return {
     ...hero,
-    estimatedFights: hero.expNeeded > 0 && avgExpPerFight > 0 ? Math.ceil(hero.expNeeded / avgExpPerFight) : null,
+    expRemainingToPromote: expRemaining,
+    estimatedFights: expRemaining > 0 && avgRegularExpPerFight > 0 ? Math.ceil(expRemaining / avgRegularExpPerFight) : null,
     resourceMissing,
     estimatedResourceFights
   };

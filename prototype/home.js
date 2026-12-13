@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-473';
+const APP_VERSION = 'prototype-474';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -2929,6 +2929,13 @@ function branchPromotionCost() {
   return { coin: 35, essence: 1 };
 }
 
+function expToReachLevel(hero, targetLevel) {
+  if (!targetLevel || hero.level >= targetLevel) return 0;
+  let needed = 0;
+  for (let level = hero.level; level < targetLevel; level += 1) needed += level * 20;
+  return Math.max(0, needed - (hero.exp || 0));
+}
+
 function promotionState(hero) {
   const info = stageInfo(hero);
   const materialKey = hero.isPlayer ? 'traveler' : hero.job;
@@ -2938,11 +2945,12 @@ function promotionState(hero) {
   const resource = resourceCostState(cost);
   const levelEnough = hero.level >= info.nextLevel;
   const materialEnough = material >= 1;
+  const expToPromote = expToReachLevel(hero, info.nextLevel || 0);
   const reasons = [];
   if (!info.canPromote) {
     reasons.push('已達原型最終階段');
   } else {
-    if (!levelEnough) reasons.push(`需要 Lv.${info.nextLevel}`);
+    if (!levelEnough) reasons.push(`需要 Lv.${info.nextLevel}（尚差 ${expToPromote} EXP）`);
     if (!materialEnough) reasons.push('缺少轉職結晶');
     if (!resource.enough) reasons.push(resource.hint);
   }
@@ -2954,6 +2962,9 @@ function promotionState(hero) {
     resource,
     levelEnough,
     materialEnough,
+    exp: hero.exp || 0,
+    expThreshold: hero.level * 20,
+    expToPromote,
     ready: info.canPromote && levelEnough && materialEnough && resource.enough,
     hint: reasons.length ? reasons.join('；') : '材料充足'
   };
