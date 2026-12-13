@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-474';
+const APP_VERSION = 'prototype-475';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -1291,6 +1291,8 @@ const WORLD_ZONES = [
 ];
 
 const ADV_STAGE_LEVELS = [1, 8, 16, 26, 36];
+const FINAL_BOSS_REQUIRED_STAGE = 4;
+const FINAL_BOSS_REQUIRED_LEVEL = ADV_STAGE_LEVELS[FINAL_BOSS_REQUIRED_STAGE] || 36;
 const NIGHT_MIN_ROUNDS = 6;
 const SIEGE_WARN_STAMINA = 20;
 const SIEGE_PREPARE_SECONDS = 20;
@@ -4091,12 +4093,15 @@ function currentZone() {
 
 function selectWorldZone(zoneId) {
   const z = zoneById(zoneId);
+  state.world.zoneId = z.id;
+  state.world.zone = z.name;
+  state.world.zoneLevel = z.level;
+  state.world.zoneDesc = z.desc;
   if (!zoneUnlocked(z)) {
     addLog(`尚未解鎖 ${z.name}，${zoneLockReasonText(z)}。`);
     afterChange();
     return false;
   }
-  state.world.zoneId = z.id;
   state.world.zone = z.name;
   state.world.zoneLevel = z.level;
   state.world.zoneDesc = z.desc;
@@ -4127,8 +4132,39 @@ function openMapNodeModal(zoneId, nodeIndex) {
     <div class="unit-actions"><button data-close>返回地圖</button></div>`);
 }
 
+function playerHero() {
+  return state.roster.find(hero => hero.isPlayer) || null;
+}
+
+function finalBossGateState() {
+  const hero = playerHero();
+  const currentStage = Number(hero?.advanceStage || 0);
+  const currentLevel = Number(hero?.level || 0);
+  const expToRequiredLevel = hero ? expToReachLevel(hero, FINAL_BOSS_REQUIRED_LEVEL) : 0;
+  const passed = Boolean(hero && hero.job !== 'traveler' && currentStage >= FINAL_BOSS_REQUIRED_STAGE && currentLevel >= FINAL_BOSS_REQUIRED_LEVEL);
+  const reasons = [];
+  if (!hero) {
+    reasons.push('尚未建立主角');
+  } else {
+    if (hero.job === 'traveler') reasons.push('尚未選擇轉職分支');
+    if (currentStage < FINAL_BOSS_REQUIRED_STAGE) reasons.push(`主角需完成四轉（Stage ${FINAL_BOSS_REQUIRED_STAGE}，目前 Stage ${currentStage}）`);
+    if (currentLevel < FINAL_BOSS_REQUIRED_LEVEL) reasons.push(`主角需達 Lv.${FINAL_BOSS_REQUIRED_LEVEL}（目前 Lv.${currentLevel}，尚差 ${expToRequiredLevel} EXP）`);
+  }
+  return {
+    requiredStage: FINAL_BOSS_REQUIRED_STAGE,
+    requiredLevel: FINAL_BOSS_REQUIRED_LEVEL,
+    currentStage,
+    currentLevel,
+    expToRequiredLevel,
+    passed,
+    reasons,
+    reason: reasons.join('｜')
+  };
+}
+
 function zoneUnlocked(zone) {
   const clearedCount = Object.keys(state.stats?.clearedZones || {}).length;
+  if (FINAL_ZONE_IDS.includes(zone.id) && !finalBossGateState().passed) return false;
   return state.day >= zone.unlockDay && clearedCount >= (zone.requiresCleared || 0);
 }
 
@@ -4137,6 +4173,10 @@ function zoneLockReasonText(targetZone) {
   const reasons = [];
   if (state.day < targetZone.unlockDay) reasons.push(`第 ${targetZone.unlockDay} 天解鎖`);
   if (targetZone.requiresCleared && clearedCount < targetZone.requiresCleared) reasons.push(`需攻略 ${targetZone.requiresCleared} 區（${clearedCount}/${targetZone.requiresCleared}）`);
+  if (FINAL_ZONE_IDS.includes(targetZone.id)) {
+    const gate = finalBossGateState();
+    if (!gate.passed) reasons.push(gate.reason);
+  }
   return reasons.join('｜');
 }
 
@@ -5774,16 +5814,42 @@ function finalizeMorning() {
 
 function startWorldSkirmish(autoEngage = true, isBoss = false) {
   const w = state.world;
-  if (state.phase !== 'day') { addLog('夜晚怪物攻城時，無法派出大世界遠征。'); render(); return; }
-  const squad = worldDefenders();
-  if (!squad.length) { addLog('先從角色清單指派一名角色到大世界探索。'); render(); return; }
-  if (isBoss && !defenders().length) { addLog('挑戰區域首領前，先派一名角色駐守家園；首領會考驗守城與遠征雙線培養。'); render(); return; }
-  if (w.mode === 'combat') { addLog('大世界遭遇戰進行中。'); render(); return; }
-  if (w.mode === 'roam') { addLog('野外怪物已出現，自動索敵中。'); render(); return; }
-  if (w.cooldown > 0) { addLog(`遠征小隊尚未回營，冷卻 ${w.cooldown} 秒。`); render(); return; }
-  if (!spendStamina(isBoss ? 25 : 15, isBoss ? '首領挑戰' : '野外探索')) return;
-
+  if (state.phase !== 'day') { addLog('夜晚怪物攻城時，無法派出大世界遠征。'); render(); return false; }
   const zone = currentZone();
+  if (FINAL_ZONE_IDS.includes(zone.id)) {
+    const gate = finalBossGateState();
+    if (!gate.passed) {
+      Object.assign(w, {
+        active: false,
+        mode: 'idle',
+        targetEid: null,
+        defenders: [],
+        enemies: [],
+        power: 0,
+        enemyPower: 0,
+        lastDamage: 0,
+        lastDefenderDamage: 0,
+        lastLoot: null,
+        combatReport: emptyCombatReport(),
+        zoneId: zone.id,
+        zone: zone.name,
+        zoneLevel: zone.level,
+        zoneDesc: zone.desc,
+        report: `最終首領尚未開放：${gate.reason}。`
+      });
+      addLog(`最終首領尚未開放：${gate.reason}。`);
+      render();
+      return false;
+    }
+  }
+  const squad = worldDefenders();
+  if (!squad.length) { addLog('先從角色清單指派一名角色到大世界探索。'); render(); return false; }
+  if (isBoss && !defenders().length) { addLog('挑戰區域首領前，先派一名角色駐守家園；首領會考驗守城與遠征雙線培養。'); render(); return false; }
+  if (w.mode === 'combat') { addLog('大世界遭遇戰進行中。'); render(); return false; }
+  if (w.mode === 'roam') { addLog('野外怪物已出現，自動索敵中。'); render(); return false; }
+  if (w.cooldown > 0) { addLog(`遠征小隊尚未回營，冷卻 ${w.cooldown} 秒。`); render(); return false; }
+  if (!spendStamina(isBoss ? 25 : 15, isBoss ? '首領挑戰' : '野外探索')) return false;
+
   const scale = Math.max(0.7, 0.8 + zone.minLevel * 0.035 + state.day * 0.02);
   const zoneNormalPool = ZONE_NORMAL_POOL[zone.id] || [];
   const preferred = MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss' && (zoneNormalPool.includes(m.id) || (!zoneNormalPool.length && zone.enemyRaces.includes(m.race))));
@@ -10172,6 +10238,9 @@ if (
     currentZone,
     zoneUnlocked,
     zoneLockReasonText,
+    finalBossGateState,
+    FINAL_BOSS_REQUIRED_STAGE,
+    FINAL_BOSS_REQUIRED_LEVEL,
     promotionState,
     worldDefenders,
     defenders,

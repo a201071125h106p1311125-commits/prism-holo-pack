@@ -187,6 +187,8 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignE2ECode.includes('settleWorld')
   && finalCampaignE2ECode.includes('checkMainEnding')
   && finalCampaignE2ECode.includes('tickWorldCooldown')
+  && finalCampaignE2ECode.includes('finalBossGateState')
+  && code.includes('function finalBossGateState')
   && code.includes('function selectWorldZone')
   && code.includes('function tickWorldCooldown')
   && code.includes('function chooseBranch')
@@ -198,7 +200,7 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && Number.isInteger(finalCampaignReport.rosterComposition?.companionCap)
   && typeof finalCampaignReport.finalResources?.essence === 'number'
   && finalCampaignReport.finalAdvancement && typeof finalCampaignReport.finalAdvancement === 'object'
-  && finalCampaignReport.finalBosses.every(boss => boss.lootSupport?.recorded && typeof boss.lootSupport.ore === 'number' && Number.isFinite(boss.projection?.survivalMargin) && Number.isFinite(boss.projection?.damageRoundGap))
+  && finalCampaignReport.finalBosses.every(boss => boss.lootSupport && typeof boss.lootSupport.ore === 'number' && boss.projection && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap) && (boss.defeated || boss.blockedByGate === true))
   && finalCampaignReport.readinessPreviews?.world?.squadCount >= 1
   && typeof finalCampaignReport.readinessPreviews?.growth?.issueCount === 'number'
   && finalCampaignReport.homeDefense?.tower?.plot
@@ -220,7 +222,7 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.offlineSupport.productionAssigned === finalCampaignReport.rosterComposition?.production
   && finalCampaignReport.rosterComposition.production > 0
   && finalCampaignReport.offlineSupport.productionResources && typeof finalCampaignReport.offlineSupport.productionResources === 'object'
-  && finalCampaignReport.finalBosses.every(boss => boss.reportSource === 'settlement-default' && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
+  && finalCampaignReport.finalBosses.every(boss => ['settlement-default', 'stage-gate'].includes(boss.reportSource) && Array.isArray(boss.combatMembers) && Number.isInteger(boss.casualties))
   && finalCampaignReport.finalBosses.every(boss => {
     const support = boss.projection?.squadSupport;
     return support && Number.isInteger(support.taunters) && Number.isInteger(support.healers)
@@ -230,16 +232,16 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && Number.isFinite(finalCampaignReport.cumulativeFinalBossLoot?.essence)
   && finalCampaignReport.progressionMetrics?.totalFights > 0
   && finalCampaignReport.progressionMetrics?.regularFights > 0
-  && finalCampaignReport.progressionMetrics?.finalBossFights === 2
+  && finalCampaignReport.progressionMetrics?.finalBossFights === finalCampaignReport.finalBosses.filter(boss => boss.defeated).length
   && Number.isInteger(finalCampaignReport.progressionMetrics?.avgExpPerFight)
   && finalCampaignReport.powerGapAssessment?.length === 2
-  && finalCampaignReport.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio))
+  && finalCampaignReport.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower >= 0 && (item.estimatedPowerShortfallRatio === null || Number.isFinite(item.estimatedPowerShortfallRatio)))
   && finalCampaignReport.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights)))
   && finalCampaignReport.resourceYieldMetrics?.regular?.fights > 0
-  && finalCampaignReport.resourceYieldMetrics?.finalBoss?.fights === 2
+  && finalCampaignReport.resourceYieldMetrics?.finalBoss?.fights === finalCampaignReport.finalBosses.filter(boss => boss.defeated).length
   && Number.isFinite(finalCampaignReport.resourceYieldMetrics?.regular?.averagePerFight?.coin)
   && finalCampaignReport.promotionBlockers.every(hero => hero.resourceMissing && Array.isArray(hero.estimatedResourceFights) && hero.estimatedResourceFights.every(item => Number.isFinite(item.missing) && Number.isFinite(item.regularAveragePerFight) && (item.estimatedFights === null || Number.isInteger(item.estimatedFights))))
-  && finalCampaignReport.finalBosses.every(boss => boss.reputation && Number.isFinite(boss.reputation.favor) && Number.isFinite(boss.reputation.lootMult))
+  && finalCampaignReport.finalBosses.every(boss => boss.blockedByGate || (boss.reputation && Number.isFinite(boss.reputation.favor) && Number.isFinite(boss.reputation.lootMult)))
   && finalCampaignReport.finalBossProgression?.length === 2
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)

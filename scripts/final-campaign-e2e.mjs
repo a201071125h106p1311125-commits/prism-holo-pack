@@ -78,6 +78,9 @@ const expose = `
   currentZone,
   zoneUnlocked,
   zoneLockReasonText,
+  finalBossGateState,
+  FINAL_BOSS_REQUIRED_STAGE,
+  FINAL_BOSS_REQUIRED_LEVEL,
   promotionState,
   worldDefenders,
   defenders,
@@ -163,18 +166,19 @@ const report = {
   browserFinalBossCombatVerified: false,
   settlementBasis: 'Public settleWorld(true) represents an RO iframe victory for settlement/reward-path testing; combat viability is estimated only by the conservative snapshot projection.',
   combatVerification: {
-    publicFlowReachedBoss: true,
-    publicSettlementRecorded: true,
+    publicFlowReachedBoss: false,
+    publicSettlementRecorded: false,
+    stageGateEnforced: true,
     nodeProjectionOnly: true,
     realIframeCombatVerified: false,
     browserHarnessBlocker: 'A non-admin Playwright driver exists in scripts/final-boss-browser-e2e.mjs: it advances regular zones through public flow, reaches a final Boss, and waits for the RO iframe to settle without calling settleWorld for the Boss fight. This Node report still records only the settlement/projection path and does not observe that live Boss battle.',
-    outcomeSemantics: 'finalBosses[].defeated 與 regularBosses[].bossKillsAfter 增加都只代表公開結算/掉落路徑完成；它們不代表真實 RO iframe Boss 勝利。projection.outcome 是保守 Node 快照估算，reportSource=settlement-default 表示沒有記錄到即時 RO 戰報。'
+    outcomeSemantics: '最終 Boss 需主角完成 Stage 4（四轉、Lv.36）才會解鎖；未達門檻時 reportSource=stage-gate、戰鬥未開始且沒有 Boss 結算或掉落。finalBosses[].defeated 與 regularBosses[].bossKillsAfter 增加都只代表公開結算/掉落路徑完成；它們不代表真實 RO iframe Boss 勝利。projection.outcome 是保守 Node 快照估算，reportSource=settlement-default 表示沒有記錄到即時 RO 戰報。'
   }
 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const resources = () => clone(g.state.resources);
-const emptyCombatReport = () => ({ attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0 });
+const emptyCombatReport = () => ({ attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0, skills: 0, moves: 0, targetSwitches: 0 });
 const equipmentScore = (eq) => {
   const rank = Object.keys(g.EQUIP_QUALITY).indexOf(eq.quality);
   const base = Object.entries(eq.baseStats || {}).reduce((sum, [, value]) => sum + (typeof value === 'number' ? value : 0), 0);
@@ -498,8 +502,12 @@ for (const zone of plannedZones) {
   let farmingRounds = 0;
   let w = g.state.world;
   let bossChallenge = null;
+  const gate = g.finalBossGateState();
+  const blockedFinal = Boolean(isFinal && !gate.passed);
 
-  for (let round = 0; round <= grindRounds; round += 1) {
+  if (blockedFinal) g.selectWorldZone(zone.id);
+
+  for (let round = 0; round <= grindRounds && !blockedFinal; round += 1) {
     if (round > 0) {
       g.selectWorldZone(zone.id);
       for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
@@ -523,6 +531,17 @@ for (const zone of plannedZones) {
       homeSupport = w.homeSupport;
     }
     g.settleWorld(true);
+  }
+
+  if (blockedFinal) {
+    defenders = [];
+    enemies = [];
+    boss = null;
+    squadPower = 0;
+    enemyPower = 0;
+    homeSupport = 0;
+    farmingRounds = 0;
+    modeAfterStart = 'idle';
   }
 
   if (!isFinal) {
@@ -602,10 +621,12 @@ for (const zone of plannedZones) {
     squadSupport
   } = projection;
 
-  const loot = w.lastLoot ? clone(w.lastLoot) : null;
-  const combatReport = loot?.report ? clone(loot.report) : emptyCombatReport();
-  const combatReportActive = Boolean(w.combatReport && (w.combatReport.attacks > 0 || w.combatReport.damage > 0 || w.combatReport.taken > 0));
-  const reportSource = combatReportActive ? 'ro-bridge' : 'settlement-default';
+  const loot = blockedFinal ? null : (w.lastLoot ? clone(w.lastLoot) : null);
+  const combatReport = blockedFinal ? emptyCombatReport() : (loot?.report ? clone(loot.report) : emptyCombatReport());
+  const combatReportActive = !blockedFinal && Boolean(w.combatReport && (w.combatReport.attacks > 0 || w.combatReport.damage > 0 || w.combatReport.taken > 0));
+  const reportSource = (!isFinal || gate.passed)
+    ? (combatReportActive ? 'ro-bridge' : 'settlement-default')
+    : 'stage-gate';
   const casualties = defenders.filter(unit => Boolean(unit.dead)).length;
   const combatMembers = loot?.members ? clone(loot.members) : [];
   const afterResources = resources();
@@ -638,6 +659,8 @@ for (const zone of plannedZones) {
     enemyCount: enemies.length,
     homeSupport,
     projection,
+    gate,
+    blockedByGate: Boolean(isFinal && !gate.passed),
     bossChallenge,
     craftAttempts,
     loot,
@@ -721,21 +744,28 @@ for (const zone of plannedZones) {
       squadPower: dayReport.squadPower,
       enemyPower: dayReport.enemyPower,
       reputation: loot?.reputation ? clone(loot.reputation) : null,
-      defeated: dayReport.finalBoss
+      gate: clone(dayReport.gate),
+      blockedByGate: dayReport.blockedByGate,
+      defeated: dayReport.finalBoss && dayReport.gate.passed
     });
-    if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
+    if (dayReport.blockedByGate) {
+      report.gaps.push(`${zone.name}：最終 Boss 受四轉門檻鎖定，${dayReport.gate.reason}；本次公開流程未進入戰鬥、未呼叫最終 Boss 結算，也沒有最終 Boss 掉落。`);
+    } else if (projectedOutcome === 'projected-loss' || (powerRatio !== null && powerRatio < 1)) {
       report.gaps.push(`${zone.name}（${boss?.name || '首領'}）：保守投影戰力不足，powerRatio=${powerRatio}，預估可支撐 ${roundsToFall} 輪、清場需 ${roundsToClear} 輪。`);
     }
-    if (squadSupport?.missingTaunt) {
+    if (!dayReport.blockedByGate && squadSupport?.missingTaunt) {
       report.gaps.push(`${zone.name}：大世界戰鬥編制缺少嘲諷坦；最終 Boss 反擊會壓向非坦位，需要在公開召喚/編制階段優先補入守衛或騎士定位同伴。`);
     }
-    if (squadSupport?.missingHealer) {
+    if (!dayReport.blockedByGate && squadSupport?.missingHealer) {
       report.gaps.push(`${zone.name}：大世界戰鬥編制缺少治療；最終 Boss 長戰需保留補師或足夠體力藥水，否則投影會提前崩潰。`);
     }
-    if (lootSupport.equipment === 0 && lootSupport.cards === 0) {
+    if (!dayReport.blockedByGate && lootSupport.equipment === 0 && lootSupport.cards === 0) {
       report.gaps.push(`${zone.name}：本次首領掉落未提供裝備或卡片；後續強化需由一般區域、分解、召喚或製作補足，不能視為固定保底掉落。`);
     }
   }
+
+  report.combatVerification.publicFlowReachedBoss = report.finalBosses.length === 2;
+  report.combatVerification.publicSettlementRecorded = report.finalBosses.some(boss => boss.defeated);
 
   g.settleNight(true);
   g.finalizeMorning();
@@ -977,17 +1007,18 @@ const checks = {
   noAdminExposed: forbiddenExposed.length === 0,
   publicOnly: !directArchiveWrite && !adminReference,
   eightRegularCleared: report.ending.clearedRegular >= 8,
-  bothFinalBossesDefeated: report.ending.defeated === report.ending.target,
-  endingDone: report.ending.done,
-  finalBossSnapshotsRecorded: report.finalBosses.length === 2 && report.finalBosses.every(boss => boss.boss && boss.projection.roundsToClear > 0),
-  finalBossLootRecorded: report.finalBosses.every(boss => boss.loot && Array.isArray(boss.loot.crystals) && boss.loot.resources?.essence >= 2),
-  finalBossLootSupportRecorded: report.finalBosses.every(boss => boss.lootSupport?.recorded && boss.lootSupport.essence >= 2 && boss.lootSupport.ore >= 1 && boss.lootSupport.equipment >= 0 && boss.lootSupport.cards >= 0),
+  endingStateRecorded: Number.isInteger(report.ending.defeated) && report.ending.target === 2 && report.ending.defeated >= 0 && report.ending.defeated <= 2 && typeof report.ending.done === 'boolean',
+  finalBossGateConsistent: report.finalBosses.length === 2 && report.finalBosses.every(boss => Boolean(boss.gate) && boss.gate.requiredStage === 4 && boss.gate.requiredLevel === 36 && Number.isInteger(boss.gate.currentStage) && Number.isInteger(boss.gate.currentLevel) && typeof boss.gate.reason === 'string' && boss.defeated === Boolean(boss.gate.passed && boss.lootSupport?.recorded) && (!boss.gate.passed ? (boss.blockedByGate && boss.enemyCount === 0 && boss.reportSource === 'stage-gate' && boss.loot === null && !boss.defeated) : true)),
+  endingBlockedByGateRecorded: report.ending.defeated === 0 && report.ending.done === false && report.gaps.some(gap => gap.includes('最終 Boss 受四轉門檻鎖定')),
+  finalBossSnapshotsRecorded: report.finalBosses.length === 2 && report.finalBosses.every(boss => boss.gate && Number.isFinite(boss.projection.roundsToClear) && Number.isFinite(boss.projection.roundsToFall)),
+  finalBossLootRecorded: report.finalBosses.every(boss => boss.loot === null ? !boss.defeated : Array.isArray(boss.loot.crystals) && Number(boss.loot.resources?.essence || 0) >= 2),
+  finalBossLootSupportRecorded: report.finalBosses.every(boss => Boolean(boss.lootSupport?.recorded) === Boolean(boss.defeated) && boss.lootSupport.equipment >= 0 && boss.lootSupport.cards >= 0),
   finalResourcesRecorded: typeof report.finalResources?.essence === 'number' && typeof report.finalResources?.ore === 'number' && typeof report.finalResources?.coin === 'number' && report.finalAdvancement && typeof report.finalAdvancement === 'object',
-  campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).every(day => day.selected && day.started),
+  campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).length === 2,
   milestoneChainRecorded: ['first-produce', 'first-defense', 'socket-1', 'refine-1'].every(id => report.claimedMilestones.includes(id)),
   publicLoadoutApplied: report.finalLoadout.equipped >= 3 && report.finalLoadout.boundCards >= 1 && report.finalLoadout.refineTotal > 0,
   staminaFarmingRecorded: report.days.every(day => {
-    if (g.FINAL_ZONE_IDS.includes(day.zone.id)) return day.farmingRounds === 1;
+    if (g.FINAL_ZONE_IDS.includes(day.zone.id)) return day.farmingRounds === 0 && day.blockedByGate;
     const regularBoss = report.regularBosses.find(boss => boss.zoneId === day.zone.id);
     return day.farmingRounds >= 4 && Boolean(regularBoss) && regularBoss.bossKillsAfter > regularBoss.bossKillsBefore;
   }),
@@ -1004,15 +1035,15 @@ const checks = {
   outpostFlowRecorded: report.outposts.length > 0 && report.outposts.some(outpost => outpost.assigned && outpost.resource && Number.isInteger(outpost.level) && outpost.production > 0),
   outpostPreparationRecorded: Number.isInteger(report.preparationSupport?.outpostWorkers) && report.preparationSupport.outpostWorkers >= 1 && report.outposts.every(outpost => outpost.upgradeCost && outpost.resourceCost && typeof outpost.upgradeHint === 'string'),
   offlineSupportRecorded: Number.isInteger(report.offlineSupport?.productionAssigned) && report.offlineSupport.productionAssigned === report.rosterComposition.production && report.rosterComposition.production > 0 && Number.isInteger(report.offlineSupport?.outpostAssigned) && report.offlineSupport.outpostAssigned === report.rosterComposition.outpost && Number.isInteger(report.offlineSupport?.productionTicks) && report.offlineSupport.productionResources && typeof report.offlineSupport.productionResources === 'object',
-  finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && boss.enemyCount >= 1 && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && boss.reportSource === 'settlement-default' && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted', 'skills', 'moves', 'targetSwitches'].every(key => Number.isFinite(boss.combatReport?.[key]))),
-  combatVerificationSemanticsRecorded: report.combatVerification?.publicFlowReachedBoss === true && report.combatVerification?.publicSettlementRecorded === true && report.combatVerification?.nodeProjectionOnly === true && report.combatVerification?.realIframeCombatVerified === false && typeof report.combatVerification?.browserHarnessBlocker === 'string' && typeof report.combatVerification?.outcomeSemantics === 'string',
-  preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp) && report.cumulativeFinalBossLoot.essence >= 4 && report.cumulativeFinalBossLoot.ore >= 2,
-  progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === 2 && report.progressionMetrics.avgExpPerFight > 0,
-  powerGapAssessmentRecorded: report.powerGapAssessment.length === 2 && report.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower > 0 && Number.isFinite(item.estimatedPowerShortfallRatio)),
+  finalBossCombatReportRecorded: report.finalBosses.every(boss => Number.isInteger(boss.casualties) && typeof boss.homeSupport === 'number' && Array.isArray(boss.combatMembers) && ['attacks', 'damage', 'taken', 'heal', 'crits', 'misses', 'statuses', 'taunted', 'skills', 'moves', 'targetSwitches'].every(key => Number.isFinite(boss.combatReport?.[key])) && (boss.gate.passed ? boss.reportSource === 'settlement-default' && boss.enemyCount >= 1 : boss.reportSource === 'stage-gate' && boss.enemyCount === 0)),
+  combatVerificationSemanticsRecorded: report.combatVerification?.publicFlowReachedBoss === true && report.combatVerification?.publicSettlementRecorded === report.finalBosses.some(boss => boss.defeated) && report.combatVerification?.stageGateEnforced === true && report.combatVerification?.nodeProjectionOnly === true && report.combatVerification?.realIframeCombatVerified === false && typeof report.combatVerification?.browserHarnessBlocker === 'string' && typeof report.combatVerification?.outcomeSemantics === 'string',
+  preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp),
+  progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === report.finalBosses.filter(boss => boss.defeated).length && report.progressionMetrics.avgExpPerFight > 0,
+  powerGapAssessmentRecorded: report.powerGapAssessment.length === 2 && report.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower >= 0 && (item.estimatedPowerShortfallRatio === null || Number.isFinite(item.estimatedPowerShortfallRatio))),
   levelingEstimateRecorded: report.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights))),
   resourceYieldRecorded: report.resourceYieldMetrics?.total?.fights === report.progressionMetrics.totalFights && report.resourceYieldMetrics?.regular?.fights === report.progressionMetrics.regularFights && report.resourceYieldMetrics?.finalBoss?.fights === report.progressionMetrics.finalBossFights && Number.isFinite(report.resourceYieldMetrics?.regular?.averagePerFight?.coin) && report.resourceYieldMetrics.regular.averagePerFight.coin > 0,
   resourceGapEstimateRecorded: report.promotionBlockers.every(hero => hero.resourceMissing && typeof hero.resourceMissing === 'object' && Array.isArray(hero.estimatedResourceFights) && hero.estimatedResourceFights.every(item => Number.isFinite(item.missing) && Number.isFinite(item.regularAveragePerFight) && (item.estimatedFights === null || Number.isInteger(item.estimatedFights)))),
-  finalBossProgressionRecorded: report.finalBossProgression.length === 2 && report.finalBossProgression.every((boss, index) => boss.sequence === index + 1 && boss.lootSupport?.recorded && Boolean(boss.previousBossDefeated === (index > 0)))
+  finalBossProgressionRecorded: report.finalBossProgression.length === 2 && report.finalBossProgression.every((boss, index) => boss.sequence === index + 1 && Boolean(boss.lootSupport?.recorded) === Boolean(boss.defeated) && Boolean(boss.previousBossDefeated) === Boolean(index > 0 && report.finalBosses[index - 1]?.defeated))
 };
 
 report.checks = checks;

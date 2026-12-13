@@ -205,38 +205,46 @@ try {
     const bossZones = g.WORLD_ZONES.filter(zone => g.FINAL_ZONE_IDS.includes(zone.id));
     const bossZone = bossZones[Number(new URLSearchParams(location.search).get('bossIndex') || 0)] || bossZones[0];
     if (!bossZone) throw new Error('找不到最終 Boss 區域');
-    if (!g.zoneUnlocked(bossZone)) {
-      throw new Error(`最終 Boss 區未解鎖：${g.zoneLockReasonText(bossZone)}`);
+    const gate = g.finalBossGateState();
+    const blockedByGate = !gate.passed;
+
+    if (!blockedByGate) {
+      g.assignHero(player.uid, 'world');
+      const bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
+      bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
+      const fallbackCombat = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !g.state.buildings[hero.assignment]);
+      if (fallbackCombat) g.assignHero(fallbackCombat.uid, 'world');
+      const defenseHero = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && hero.assignment === 'defense') || starter;
+      if (defenseHero) g.assignHero(defenseHero.uid, 'defense');
+
+      for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
+      g.selectWorldZone(bossZone.id);
+      g.startWorldSkirmish(true, true);
+    } else {
+      g.selectWorldZone(bossZone.id);
     }
 
-    g.assignHero(player.uid, 'world');
-    const bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
-    bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
-    const fallbackCombat = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !g.state.buildings[hero.assignment]);
-    if (fallbackCombat) g.assignHero(fallbackCombat.uid, 'world');
-    const defenseHero = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && hero.assignment === 'defense') || starter;
-    if (defenseHero) g.assignHero(defenseHero.uid, 'defense');
-
-    for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
-    g.selectWorldZone(bossZone.id);
-    g.startWorldSkirmish(true, true);
+    const combatDefenders = blockedByGate ? [] : g.state.world.defenders.map(defender => ({
+      uid: defender.uid,
+      name: defender.name,
+      hp: defender.hp,
+      maxHp: defender.maxHp,
+      heal: defender.heal,
+      taunting: defender.taunting
+    }));
+    const combatEnemies = blockedByGate ? [] : g.state.world.enemies;
 
     return {
       zoneId: bossZone.id,
       zoneName: bossZone.name,
       day: g.state.day,
       clearedZones: Object.keys(g.state.stats.clearedZones).length,
-      mode: g.state.world.mode,
-      defenders: g.state.world.defenders.map(defender => ({
-        uid: defender.uid,
-        name: defender.name,
-        hp: defender.hp,
-        maxHp: defender.maxHp,
-        heal: defender.heal,
-        taunting: defender.taunting
-      })),
-      enemyCount: g.state.world.enemies.length,
-      bossEnemy: g.state.world.enemies.find(enemy => enemy.boss) || null,
+      blockedByGate,
+      gate,
+      mode: blockedByGate ? 'idle' : g.state.world.mode,
+      defenders: combatDefenders,
+      enemyCount: combatEnemies.length,
+      bossEnemy: blockedByGate ? null : (combatEnemies.find(enemy => enemy.boss) || null),
       playerBranch: player.job,
       advancement: JSON.parse(JSON.stringify(g.state.advancement || {})),
       claimedMilestones: JSON.parse(JSON.stringify(g.state.milestones?.claimed || {})),
@@ -260,101 +268,119 @@ try {
   report.promotion = prepared.promotion;
   report.squadSupport = prepared.squadSupport;
 
-  const candidateFrames = page.frames().filter(frame => frame.url().includes('ro-auto-hunt.html'));
-  let worldFrame = null;
-  for (const frame of candidateFrames) {
-    const matchesWorldFrame = await frame.evaluate(() => window.top.document.getElementById('roBattleIframe').contentWindow === window).catch(() => false);
-    if (matchesWorldFrame) worldFrame = frame;
-  }
-  worldFrame = worldFrame || candidateFrames[0];
-  if (!worldFrame) throw new Error('找不到最終 Boss RO iframe');
-  await worldFrame.waitForFunction(() => Boolean(document.getElementById('game')), { timeout: 10000 });
-  await page.waitForFunction(() => (window.__roMessages || []).some(item => item.message?.type === 'ro:ready'), { timeout: 10000 });
-
-  const deadline = Date.now() + 180000;
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(1000);
-    const snapshot = await page.evaluate(() => {
-      const g = window.__e2ePublicFlow;
-      return {
-        mode: g.state.world.mode,
-        active: g.state.world.active,
-        report: g.state.world.report || '',
-        loot: g.state.world.lastLoot ? { win: Boolean(g.state.world.lastLoot.win), zoneId: g.state.world.lastLoot.zoneId, target: g.state.world.lastLoot.target } : null,
-        combatReport: JSON.parse(JSON.stringify(g.state.world.combatReport || {})),
-        enemies: g.state.world.enemies.map(enemy => ({ eid: enemy.eid, hp: enemy.hp, dead: enemy.hp <= 0 })),
-        defenders: g.state.world.defenders.map(defender => ({ uid: defender.uid, hp: defender.hp, dead: Boolean(defender.dead) }))
-      };
-    });
-    if (snapshot.mode === 'idle' && snapshot.loot) {
-      report.settled = true;
-      report.outcome = snapshot.loot.win ? 'victory' : 'defeat';
-      report.combatReport = snapshot.combatReport;
-      break;
+  if (prepared.blockedByGate) {
+    report.outcome = 'stage-gate-blocked';
+    report.blockedByGate = true;
+    report.bridgeLog = [];
+    report.combatStats = null;
+    report.combatReport = null;
+    report.messageSummary = { incomingTypes: [], outgoingTypes: [], incomingCount: 0, outgoingCount: 0 };
+  } else {
+    const candidateFrames = page.frames().filter(frame => frame.url().includes('ro-auto-hunt.html'));
+    let worldFrame = null;
+    for (const frame of candidateFrames) {
+      const matchesWorldFrame = await frame.evaluate(() => window.top.document.getElementById('roBattleIframe').contentWindow === window).catch(() => false);
+      if (matchesWorldFrame) worldFrame = frame;
     }
+    worldFrame = worldFrame || candidateFrames[0];
+    if (!worldFrame) throw new Error('找不到最終 Boss RO iframe');
+    await worldFrame.waitForFunction(() => Boolean(document.getElementById('game')), { timeout: 10000 });
+    await page.waitForFunction(() => (window.__roMessages || []).some(item => item.message?.type === 'ro:ready'), { timeout: 10000 });
+
+    const deadline = Date.now() + 180000;
+    while (Date.now() < deadline) {
+      await page.waitForTimeout(1000);
+      const snapshot = await page.evaluate(() => {
+        const g = window.__e2ePublicFlow;
+        return {
+          mode: g.state.world.mode,
+          active: g.state.world.active,
+          report: g.state.world.report || '',
+          loot: g.state.world.lastLoot ? { win: Boolean(g.state.world.lastLoot.win), zoneId: g.state.world.lastLoot.zoneId, target: g.state.world.lastLoot.target } : null,
+          combatReport: JSON.parse(JSON.stringify(g.state.world.combatReport || {})),
+          enemies: g.state.world.enemies.map(enemy => ({ eid: enemy.eid, hp: enemy.hp, dead: enemy.hp <= 0 })),
+          defenders: g.state.world.defenders.map(defender => ({ uid: defender.uid, hp: defender.hp, dead: Boolean(defender.dead) }))
+        };
+      });
+      if (snapshot.mode === 'idle' && snapshot.loot) {
+        report.settled = true;
+        report.outcome = snapshot.loot.win ? 'victory' : 'defeat';
+        report.combatReport = snapshot.combatReport;
+        break;
+      }
+    }
+
+    report.bridgeLog = await page.evaluate(() => (window.__roMessages || []).map(item => ({
+      at: item.at,
+      type: item.message?.type,
+      eid: item.message?.eid ?? null,
+      uid: item.message?.uid ?? null,
+      targetEid: item.message?.eid ?? item.message?.targetEid ?? null,
+      state: item.message?.state ?? null,
+      amount: Number(item.message?.amount || 0),
+      hp: Number(item.message?.hp || 0),
+      miss: Boolean(item.message?.miss),
+      crit: Boolean(item.message?.crit),
+      statuses: Array.isArray(item.message?.statuses) ? item.message.statuses.length : 0
+    })));
+
+    const combatEvents = report.bridgeLog.filter(item => [
+      'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion', 'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
+    ].includes(item.type));
+    const enemyDamageEvents = combatEvents.filter(item => item.type === 'ro:enemyDamage');
+    const playerDamageEvents = combatEvents.filter(item => item.type === 'ro:playerDamage');
+    const stateEvents = report.bridgeLog.filter(item => item.type === 'ro:combatState');
+
+    report.combatStats = {
+      enemyKills: new Set(combatEvents.filter(item => item.type === 'ro:enemyDead').map(item => String(item.eid))).size,
+      enemyDamageEvents: enemyDamageEvents.length,
+      enemyDamageTotal: enemyDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0),
+      playerDamageEvents: playerDamageEvents.length,
+      playerDamageTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
+      skillEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').length,
+      combatStateEvents: stateEvents.length,
+      targetSwitches: stateEvents.reduce((switches, item, index, arr) => {
+        if (!index || item.targetEid == null || arr[index - 1].targetEid == null) return switches;
+        return switches + (String(item.targetEid) !== String(arr[index - 1].targetEid) ? 1 : 0);
+      }, 0)
+    };
+
+    report.messageSummary = await page.evaluate(() => {
+      const incoming = (window.__roMessages || []).map(item => item.message && item.message.type).filter(Boolean);
+      const frame = document.getElementById('roBattleIframe')?.contentWindow;
+      const outgoing = Array.isArray(frame?.__roMessages) ? frame.__roMessages.map(item => item.message && item.message.type).filter(Boolean) : [];
+      return { incomingTypes: [...new Set(incoming)], outgoingTypes: [...new Set(outgoing)], incomingCount: incoming.length, outgoingCount: outgoing.length };
+    });
   }
-
-  report.bridgeLog = await page.evaluate(() => (window.__roMessages || []).map(item => ({
-    at: item.at,
-    type: item.message?.type,
-    eid: item.message?.eid ?? null,
-    uid: item.message?.uid ?? null,
-    targetEid: item.message?.eid ?? item.message?.targetEid ?? null,
-    state: item.message?.state ?? null,
-    amount: Number(item.message?.amount || 0),
-    hp: Number(item.message?.hp || 0),
-    miss: Boolean(item.message?.miss),
-    crit: Boolean(item.message?.crit),
-    statuses: Array.isArray(item.message?.statuses) ? item.message.statuses.length : 0
-  })));
-
-  const combatEvents = report.bridgeLog.filter(item => [
-    'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion', 'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
-  ].includes(item.type));
-  const enemyDamageEvents = combatEvents.filter(item => item.type === 'ro:enemyDamage');
-  const playerDamageEvents = combatEvents.filter(item => item.type === 'ro:playerDamage');
-  const stateEvents = report.bridgeLog.filter(item => item.type === 'ro:combatState');
-
-  report.combatStats = {
-    enemyKills: new Set(combatEvents.filter(item => item.type === 'ro:enemyDead').map(item => String(item.eid))).size,
-    enemyDamageEvents: enemyDamageEvents.length,
-    enemyDamageTotal: enemyDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0),
-    playerDamageEvents: playerDamageEvents.length,
-    playerDamageTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
-    skillEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').length,
-    combatStateEvents: stateEvents.length,
-    targetSwitches: stateEvents.reduce((switches, item, index, arr) => {
-      if (!index || item.targetEid == null || arr[index - 1].targetEid == null) return switches;
-      return switches + (String(item.targetEid) !== String(arr[index - 1].targetEid) ? 1 : 0);
-    }, 0)
-  };
-
-  report.messageSummary = await page.evaluate(() => {
-    const incoming = (window.__roMessages || []).map(item => item.message && item.message.type).filter(Boolean);
-    const frame = document.getElementById('roBattleIframe')?.contentWindow;
-    const outgoing = Array.isArray(frame?.__roMessages) ? frame.__roMessages.map(item => item.message && item.message.type).filter(Boolean) : [];
-    return { incomingTypes: [...new Set(incoming)], outgoingTypes: [...new Set(outgoing)], incomingCount: incoming.length, outgoingCount: outgoing.length };
-  });
 
   const reportActive = Boolean(report.combatReport && (report.combatReport.attacks > 0 || report.combatReport.damage > 0 || report.combatReport.taken > 0));
-  report.realBossRoVerified = report.settled && report.messageSummary.incomingTypes.includes('ro:ready') && reportActive;
+  report.realBossRoVerified = !prepared.blockedByGate && report.settled && report.messageSummary.incomingTypes.includes('ro:ready') && reportActive;
 
   const knownConsoleError = entry => /favicon\.ico|identitytoolkit\.googleapis|ERR_TUNNEL_CONNECTION_FAILED|ERR_NETWORK/i.test(`${entry.text || ''} ${entry.location?.url || ''}`);
   const unexpectedConsoleErrors = report.consoleErrors.filter(entry => !knownConsoleError(entry));
 
-  report.checks = {
-    publicFlowExposed: report.publicFlowExposed,
-    adminNotExposed: !report.adminExposed,
-    bossZoneReached: Boolean(report.bossSnapshot?.bossEnemy),
-    iframeReady: report.messageSummary.incomingTypes.includes('ro:ready'),
-    damageBridgeSeen: report.messageSummary.incomingTypes.some(type => ['ro:enemyDamage', 'ro:playerDamage'].includes(type)),
-    settled: report.settled,
-    outcomeRecorded: ['victory', 'defeat'].includes(report.outcome),
-    combatReportActive: reportActive,
-    realBossRoVerified: report.realBossRoVerified,
-    noPageErrors: report.pageErrors.length === 0,
-    noUnexpectedConsoleErrors: unexpectedConsoleErrors.length === 0
-  };
+  report.checks = prepared.blockedByGate
+    ? {
+      publicFlowExposed: report.publicFlowExposed,
+      adminNotExposed: !report.adminExposed,
+      stageGateBlockedRecorded: prepared.blockedByGate && report.outcome === 'stage-gate-blocked' && report.bossSnapshot?.enemyCount === 0 && report.bossSnapshot?.bossEnemy === null,
+      noCombatStarted: !report.settled && report.bridgeLog.length === 0 && !report.realBossRoVerified,
+      noPageErrors: report.pageErrors.length === 0,
+      noUnexpectedConsoleErrors: unexpectedConsoleErrors.length === 0
+    }
+    : {
+      publicFlowExposed: report.publicFlowExposed,
+      adminNotExposed: !report.adminExposed,
+      bossZoneReached: Boolean(report.bossSnapshot?.bossEnemy),
+      iframeReady: report.messageSummary.incomingTypes.includes('ro:ready'),
+      damageBridgeSeen: report.messageSummary.incomingTypes.some(type => ['ro:enemyDamage', 'ro:playerDamage'].includes(type)),
+      settled: report.settled,
+      outcomeRecorded: ['victory', 'defeat'].includes(report.outcome),
+      combatReportActive: reportActive,
+      realBossRoVerified: report.realBossRoVerified,
+      noPageErrors: report.pageErrors.length === 0,
+      noUnexpectedConsoleErrors: unexpectedConsoleErrors.length === 0
+    };
 
   if (!Object.values(report.checks).every(Boolean)) {
     throw new Error(`最終 Boss 瀏覽器 E2E 檢查失敗：${JSON.stringify(report.checks)}`);
