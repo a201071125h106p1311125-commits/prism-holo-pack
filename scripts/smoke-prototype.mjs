@@ -243,6 +243,9 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.promotionBlockers.every(hero => hero.resourceMissing && Array.isArray(hero.estimatedResourceFights) && hero.estimatedResourceFights.every(item => Number.isFinite(item.missing) && Number.isFinite(item.regularAveragePerFight) && (item.estimatedFights === null || Number.isInteger(item.estimatedFights))))
   && finalCampaignReport.finalBosses.every(boss => boss.blockedByGate || (boss.reputation && Number.isFinite(boss.reputation.favor) && Number.isFinite(boss.reputation.lootMult)))
   && finalCampaignReport.finalBossProgression?.length === 2
+  && finalCampaignE2ECode.includes('finalBossGateProgression')
+  && code.includes('function finalBossGateProgression')
+  && Boolean(finalCampaignReport.gateProgression) && Number.isFinite(finalCampaignReport.gateProgression.expToRequiredLevel) && Number.isInteger(finalCampaignReport.gateProgression.travelerCrystalsNeeded) && typeof finalCampaignReport.gateProgression.reachableByPublicProjection === 'boolean'
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)
   && browserGachaE2ECode.includes('data-action="preview-ten"')

@@ -1,6 +1,6 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-475';
+const APP_VERSION = 'prototype-476';
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -1293,6 +1293,13 @@ const WORLD_ZONES = [
 const ADV_STAGE_LEVELS = [1, 8, 16, 26, 36];
 const FINAL_BOSS_REQUIRED_STAGE = 4;
 const FINAL_BOSS_REQUIRED_LEVEL = ADV_STAGE_LEVELS[FINAL_BOSS_REQUIRED_STAGE] || 36;
+const BOSS_ADVANCEMENT_CRYSTAL_CHANCE = 0.55;
+const BOSS_GENERAL_CRYSTAL_FALLBACK_CHANCE = 0.35;
+
+function bossAdvancementCrystalExpected(heroSquadSize) {
+  const size = Math.max(1, Math.floor(Number(heroSquadSize) || 1));
+  return BOSS_ADVANCEMENT_CRYSTAL_CHANCE / size;
+}
 const NIGHT_MIN_ROUNDS = 6;
 const SIEGE_WARN_STAMINA = 20;
 const SIEGE_PREPARE_SECONDS = 20;
@@ -4159,6 +4166,49 @@ function finalBossGateState() {
     passed,
     reasons,
     reason: reasons.join('｜')
+  };
+}
+
+function finalBossGateProgression() {
+  const gate = finalBossGateState();
+  const hero = playerHero();
+  if (!hero) {
+    return { ...gate, heroUid: null, currentJob: null, remainingStages: 0, needsBranch: true, travelerCrystalsNeeded: 0, essenceNeeded: 0, coinNeeded: 0, essenceHave: 0, coinHave: 0, essenceGap: 0, coinGap: 0, blockers: [...gate.reasons] };
+  }
+
+  const currentStage = Number(hero.advanceStage || 0);
+  const needsBranch = hero.job === 'traveler';
+  const remainingStages = Math.max(0, FINAL_BOSS_REQUIRED_STAGE - currentStage);
+  const crystalsNeeded = Math.max(0, remainingStages + (needsBranch ? 1 : 0) - (state.advancement.traveler || 0));
+  let essenceNeeded = needsBranch ? 1 : 0;
+  let coinNeeded = needsBranch ? 35 : 0;
+  for (let stage = Math.max(currentStage, 1) + 1; stage <= FINAL_BOSS_REQUIRED_STAGE; stage += 1) {
+    essenceNeeded += stage;
+    coinNeeded += 20 + stage * 15;
+  }
+  const essenceHave = Number(state.resources.essence || 0);
+  const coinHave = Number(state.resources.coin || 0);
+  const essenceGap = Math.max(0, essenceNeeded - essenceHave);
+  const coinGap = Math.max(0, coinNeeded - coinHave);
+  const blockers = [...gate.reasons];
+  if (crystalsNeeded > 0) blockers.push(`主角轉職結晶尚需 ${crystalsNeeded} 個`);
+  if (essenceGap > 0) blockers.push(`轉職素材 essence 尚需 ${essenceGap}`);
+  if (coinGap > 0) blockers.push(`轉職金幣尚需 ${coinGap}`);
+
+  return {
+    ...gate,
+    heroUid: hero.uid,
+    currentJob: hero.job,
+    remainingStages,
+    needsBranch,
+    travelerCrystalsNeeded: crystalsNeeded,
+    essenceNeeded,
+    coinNeeded,
+    essenceHave,
+    coinHave,
+    essenceGap,
+    coinGap,
+    blockers
   };
 }
 
@@ -10239,8 +10289,12 @@ if (
     zoneUnlocked,
     zoneLockReasonText,
     finalBossGateState,
+    finalBossGateProgression,
+    bossAdvancementCrystalExpected,
     FINAL_BOSS_REQUIRED_STAGE,
     FINAL_BOSS_REQUIRED_LEVEL,
+    BOSS_ADVANCEMENT_CRYSTAL_CHANCE,
+    BOSS_GENERAL_CRYSTAL_FALLBACK_CHANCE,
     promotionState,
     worldDefenders,
     defenders,

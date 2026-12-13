@@ -79,8 +79,12 @@ const expose = `
   zoneUnlocked,
   zoneLockReasonText,
   finalBossGateState,
+  finalBossGateProgression,
+  bossAdvancementCrystalExpected,
   FINAL_BOSS_REQUIRED_STAGE,
   FINAL_BOSS_REQUIRED_LEVEL,
+  BOSS_ADVANCEMENT_CRYSTAL_CHANCE,
+  BOSS_GENERAL_CRYSTAL_FALLBACK_CHANCE,
   promotionState,
   worldDefenders,
   defenders,
@@ -771,7 +775,10 @@ for (const zone of plannedZones) {
   g.finalizeMorning();
 }
 
-report.gaps.push('最終 Boss 真實 iframe 戰鬥已由獨立 Playwright 驅動進入並結算；本 Node 報告仍未直接觀察即時 Boss 戰，投影勝敗、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。');
+const finalBossRealBattleObserved = report.finalBosses.some(boss => boss.defeated && !boss.blockedByGate);
+report.gaps.push(finalBossRealBattleObserved
+  ? '最終 Boss 真實 iframe 戰鬥已由獨立 Playwright 驅動進入並結算；本 Node 報告仍未直接觀察即時 Boss 戰，投影勝敗、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。'
+  : '最終 Boss 瀏覽器 E2E 已具備 gate-aware 驅動；本次主角未達 Stage 4／Lv.36 門檻，最終 Boss 未進入 RO iframe、未觀察即時 Boss 戰，Node 投影、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。');
 report.gaps.push('一般區 Boss 尚未有獨立 Playwright／RO iframe 長戰 E2E；regularBosses 僅驗證公開 Boss 結算路徑、Boss 敵人快照、保守投影與掉落，不記錄真實回合、走位、技能時機、死亡時機或實際勝敗。');
 g.checkMainEnding();
 report.ending = {
@@ -934,6 +941,92 @@ report.resourceYieldMetrics = {
   finalBoss: averageResourcePerFinalBoss,
   note: 'averagePerFight 只取正向資源增量；最終 Boss 限定材料沒有一般區域農場估算時，estimatedFights 會是 null。'
 };
+
+const gateProgression = g.finalBossGateProgression();
+const regularBossAttempts = report.regularBosses.filter(boss => boss.started).length;
+const regularFieldFights = regularDays.reduce((sum, day) => sum + day.farmingRounds, 0);
+const travelerCrystalDrops = report.regularBosses.reduce((sum, boss) => {
+  const labels = Array.isArray(boss.loot?.crystals) ? boss.loot.crystals : [];
+  return sum + labels.filter(label => !String(label).includes('通用')).length;
+}, 0);
+const observedTravelerCrystalPerBoss = regularBossAttempts > 0 ? travelerCrystalDrops / regularBossAttempts : 0;
+const projectionSquad = g.state.roster.filter(hero => !hero.injured && (hero.type === 'hero' || hero.isPlayer));
+const heroSquadCount = projectionSquad.length || 1;
+const expectedTravelerCrystalPerBoss = g.bossAdvancementCrystalExpected(heroSquadCount);
+const estimatedExpFights = gateProgression.expToRequiredLevel > 0 && avgRegularExpPerFight > 0
+  ? Math.ceil(gateProgression.expToRequiredLevel / avgRegularExpPerFight)
+  : 0;
+const estimatedCrystalBossFights = gateProgression.travelerCrystalsNeeded > 0
+  ? (expectedTravelerCrystalPerBoss > 0 ? Math.ceil(gateProgression.travelerCrystalsNeeded / expectedTravelerCrystalPerBoss) : null)
+  : 0;
+const regularEssencePerFight = averageResourcePerRegularFight.averagePerFight.essence || 0;
+const regularCoinPerFight = averageResourcePerRegularFight.averagePerFight.coin || 0;
+const estimatedEssenceFights = gateProgression.essenceGap > 0
+  ? (regularEssencePerFight > 0 ? Math.ceil(gateProgression.essenceGap / regularEssencePerFight) : null)
+  : 0;
+const estimatedCoinFights = gateProgression.coinGap > 0
+  ? (regularCoinPerFight > 0 ? Math.ceil(gateProgression.coinGap / regularCoinPerFight) : null)
+  : 0;
+const gateOffline = g.offlinePreview(120);
+const offlineExpPerDay = Number(gateOffline.expEach || 0);
+const offlineCoinPerDay = Number(gateOffline.resources?.coin || 0);
+const offlineEssencePerDay = Number(gateOffline.resources?.essence || 0) + Number(gateOffline.productionResources?.essence || 0);
+const regularStaminaPerFight = regularFights > 0
+  ? (regularFieldFights * 15 + regularBossAttempts * 25) / regularFights
+  : 15;
+const activeFightsPerDay = 100 / regularStaminaPerFight;
+const activeExpPerDay = avgRegularExpPerFight * activeFightsPerDay;
+const expPerDay = activeExpPerDay + offlineExpPerDay;
+const estimatedExpDays = gateProgression.expToRequiredLevel > 0 && expPerDay > 0
+  ? Math.ceil(gateProgression.expToRequiredLevel / expPerDay)
+  : 0;
+const activeEssencePerDay = regularEssencePerFight * activeFightsPerDay + offlineEssencePerDay;
+const activeCoinPerDay = regularCoinPerFight * activeFightsPerDay + offlineCoinPerDay;
+const estimatedEssenceDays = gateProgression.essenceGap > 0
+  ? (activeEssencePerDay > 0 ? Math.ceil(gateProgression.essenceGap / activeEssencePerDay) : null)
+  : 0;
+const estimatedCoinDays = gateProgression.coinGap > 0
+  ? (activeCoinPerDay > 0 ? Math.ceil(gateProgression.coinGap / activeCoinPerDay) : null)
+  : 0;
+const gateEstimatedStamina = estimatedExpFights * 15 + (estimatedCrystalBossFights || 0) * 25 + Math.max(estimatedEssenceFights || 0, estimatedCoinFights || 0) * 15;
+const estimatedDaysFromStamina = gateProgression.passed ? 0 : Math.ceil(gateEstimatedStamina / 100);
+const gateProjectionBlocked = [estimatedCrystalBossFights, estimatedEssenceFights, estimatedCoinFights, estimatedExpDays, estimatedEssenceDays, estimatedCoinDays].some(value => value === null);
+const reachableByPublicProjection = Boolean(gateProgression.passed)
+  || (!gateProjectionBlocked && estimatedExpFights >= 0 && estimatedEssenceFights >= 0 && estimatedCoinFights >= 0);
+const estimatedDays = reachableByPublicProjection
+  ? Math.max(estimatedDaysFromStamina, estimatedExpDays, estimatedEssenceDays || 0, estimatedCoinDays || 0)
+  : null;
+report.gateProgression = {
+  ...gateProgression,
+  heroSquadCount,
+  avgExpPerRegularFight: Math.round(avgRegularExpPerFight),
+  estimatedExpFights,
+  estimatedExpDays,
+  regularBossAttempts,
+  travelerCrystalDrops,
+  observedTravelerCrystalPerBoss: Number(observedTravelerCrystalPerBoss.toFixed(3)),
+  expectedTravelerCrystalPerBoss: Number(expectedTravelerCrystalPerBoss.toFixed(3)),
+  estimatedCrystalBossFights,
+  regularEssencePerFight,
+  regularCoinPerFight,
+  estimatedEssenceFights,
+  estimatedCoinFights,
+  estimatedEssenceDays,
+  estimatedCoinDays,
+  offlineExpPerDay,
+  offlineCoinPerDay,
+  offlineEssencePerDay,
+  activeExpPerDay: Number(activeExpPerDay.toFixed(2)),
+  expPerDay: Number(expPerDay.toFixed(2)),
+  estimatedStamina: gateEstimatedStamina,
+  estimatedDays,
+  reachableByPublicProjection,
+  projectionNote: '此欄依公開 settleWorld 結算收益、離線預覽與現有庫存做 Node 投影；不代表 RO iframe 真實勝利，也不使用 admin、直接塞資源或改寫召喚/掉落機率。結晶估算依 55% 基礎掉落率除以目前戰鬥小隊人數，屬機率期望。'
+};
+if (!gateProgression.passed) {
+  report.gaps.push(`最終 Boss 門檻養成投影：尚差 EXP ${gateProgression.expToRequiredLevel}、主角結晶 ${gateProgression.travelerCrystalsNeeded}、essence ${gateProgression.essenceGap}、coin ${gateProgression.coinGap}；依本次公開結算與離線預覽約需 EXP ${estimatedExpFights} 場／${estimatedExpDays} 天、結晶 Boss ${estimatedCrystalBossFights ?? '無法估算'} 場、essence ${estimatedEssenceFights ?? '無法估算'} 場、coin ${estimatedCoinFights ?? '無法估算'} 場、總約 ${estimatedDays ?? '無法估算'} 天；此為投影，不代表 RO 真實勝利。`);
+}
+
 report.promotionBlockers = report.promotionBlockers.map(hero => {
   const resourceMissing = Object.fromEntries(Object.entries(hero.promotionCost || {}).map(([key, need]) => [
     key,
@@ -1039,6 +1132,8 @@ const checks = {
   combatVerificationSemanticsRecorded: report.combatVerification?.publicFlowReachedBoss === true && report.combatVerification?.publicSettlementRecorded === report.finalBosses.some(boss => boss.defeated) && report.combatVerification?.stageGateEnforced === true && report.combatVerification?.nodeProjectionOnly === true && report.combatVerification?.realIframeCombatVerified === false && typeof report.combatVerification?.browserHarnessBlocker === 'string' && typeof report.combatVerification?.outcomeSemantics === 'string',
   preparationSupportRecorded: Number.isInteger(report.preparationSupport?.blockers) && report.preparationSupport.worldSquad >= 1 && report.preparationSupport.defenseSquad >= 1 && Number.isFinite(report.preparationSupport.potionHp) && Number.isFinite(report.preparationSupport.potionSp),
   progressionMetricsRecorded: report.progressionMetrics?.totalFights > 0 && report.progressionMetrics.regularFights > 0 && report.progressionMetrics.finalBossFights === report.finalBosses.filter(boss => boss.defeated).length && report.progressionMetrics.avgExpPerFight > 0,
+  gateProgressionRecorded: Boolean(report.gateProgression) && Number.isFinite(report.gateProgression.expToRequiredLevel) && Number.isInteger(report.gateProgression.travelerCrystalsNeeded) && Number.isInteger(report.gateProgression.essenceGap) && Number.isInteger(report.gateProgression.coinGap) && typeof report.gateProgression.reachableByPublicProjection === 'boolean' && typeof report.gateProgression.projectionNote === 'string',
+  gateReachabilityGapRecorded: report.gateProgression.reachableByPublicProjection || report.gaps.some(gap => gap.includes('最終 Boss 門檻養成投影')),
   powerGapAssessmentRecorded: report.powerGapAssessment.length === 2 && report.powerGapAssessment.every(item => Number.isFinite(item.squadPower) && Number.isFinite(item.enemyPower) && item.powerGap >= 0 && item.requiredSquadPower >= 0 && (item.estimatedPowerShortfallRatio === null || Number.isFinite(item.estimatedPowerShortfallRatio))),
   levelingEstimateRecorded: report.promotionBlockers.every(hero => Number.isInteger(hero.expNeeded) && (hero.estimatedFights === null || Number.isInteger(hero.estimatedFights))),
   resourceYieldRecorded: report.resourceYieldMetrics?.total?.fights === report.progressionMetrics.totalFights && report.resourceYieldMetrics?.regular?.fights === report.progressionMetrics.regularFights && report.resourceYieldMetrics?.finalBoss?.fights === report.progressionMetrics.finalBossFights && Number.isFinite(report.resourceYieldMetrics?.regular?.averagePerFight?.coin) && report.resourceYieldMetrics.regular.averagePerFight.coin > 0,
