@@ -239,6 +239,8 @@ try {
       zoneName: bossZone.name,
       day: g.state.day,
       clearedZones: Object.keys(g.state.stats.clearedZones).length,
+      resourcesBefore: JSON.parse(JSON.stringify(g.state.resources)),
+      staminaBefore: g.state.stamina,
       blockedByGate,
       gate,
       mode: blockedByGate ? 'idle' : g.state.world.mode,
@@ -267,6 +269,13 @@ try {
   report.grindLog = prepared.grindLog;
   report.promotion = prepared.promotion;
   report.squadSupport = prepared.squadSupport;
+  report.resourcesBefore = prepared.resourcesBefore;
+  report.staminaBefore = prepared.staminaBefore;
+  report.resourcesAfter = null;
+  report.staminaAfter = null;
+  report.clearedZonesAfter = null;
+  report.resourceDelta = null;
+  report.lastLoot = null;
 
   if (prepared.blockedByGate) {
     report.outcome = 'stage-gate-blocked';
@@ -287,9 +296,19 @@ try {
     await worldFrame.waitForFunction(() => Boolean(document.getElementById('game')), { timeout: 10000 });
     await page.waitForFunction(() => (window.__roMessages || []).some(item => item.message?.type === 'ro:ready'), { timeout: 10000 });
 
+    const movementStates = [];
+    let latestBattleSnapshot = null;
     const deadline = Date.now() + 180000;
     while (Date.now() < deadline) {
-      await page.waitForTimeout(1000);
+      await page.evaluate(() => {
+        document.querySelectorAll('[data-action="world-skill"]:not([disabled])').forEach(button => button.click());
+      });
+      const movementState = await worldFrame.evaluate(() => document.getElementById('stateBadge')?.textContent || '')
+        .then(text => String(text).replace(/^狀態：/, '').trim())
+        .catch(() => '');
+      if (movementState && movementStates.at(-1)?.state !== movementState) {
+        movementStates.push({ at: Date.now(), state: movementState });
+      }
       const snapshot = await page.evaluate(() => {
         const g = window.__e2ePublicFlow;
         return {
@@ -298,14 +317,16 @@ try {
           report: g.state.world.report || '',
           loot: g.state.world.lastLoot ? { win: Boolean(g.state.world.lastLoot.win), zoneId: g.state.world.lastLoot.zoneId, target: g.state.world.lastLoot.target } : null,
           combatReport: JSON.parse(JSON.stringify(g.state.world.combatReport || {})),
-          enemies: g.state.world.enemies.map(enemy => ({ eid: enemy.eid, hp: enemy.hp, dead: enemy.hp <= 0 })),
+          enemies: g.state.world.enemies.map(enemy => ({ eid: enemy.eid, boss: Boolean(enemy.boss), name: enemy.name, hp: enemy.hp, dead: enemy.hp <= 0 })),
           defenders: g.state.world.defenders.map(defender => ({ uid: defender.uid, hp: defender.hp, dead: Boolean(defender.dead) }))
         };
       });
+      if (snapshot.defenders.length || snapshot.enemies.length) latestBattleSnapshot = snapshot;
       if (snapshot.mode === 'idle' && snapshot.loot) {
         report.settled = true;
         report.outcome = snapshot.loot.win ? 'victory' : 'defeat';
         report.combatReport = snapshot.combatReport;
+        report.lastLoot = snapshot.loot;
         break;
       }
     }
@@ -323,6 +344,36 @@ try {
       crit: Boolean(item.message?.crit),
       statuses: Array.isArray(item.message?.statuses) ? item.message.statuses.length : 0
     })));
+    report.frameBridgeLog = await worldFrame.evaluate(() => (window.__roMessages || []).map(item => ({
+      at: item.at,
+      type: item.message?.type,
+      uid: item.message?.uid ?? null,
+      targetEid: item.message?.eid ?? item.message?.targetEid ?? null
+    }))).catch(() => []);
+
+    const afterState = await page.evaluate(() => {
+      const g = window.__e2ePublicFlow;
+      return {
+        resourcesAfter: JSON.parse(JSON.stringify(g.state.resources)),
+        staminaAfter: g.state.stamina,
+        clearedZonesAfter: Object.keys(g.state.stats.clearedZones).length,
+        lastLoot: g.state.world.lastLoot ? {
+          win: Boolean(g.state.world.lastLoot.win),
+          zoneId: g.state.world.lastLoot.zoneId,
+          target: g.state.world.lastLoot.target
+        } : null
+      };
+    });
+    report.resourcesAfter = afterState.resourcesAfter;
+    report.staminaAfter = afterState.staminaAfter;
+    report.clearedZonesAfter = afterState.clearedZonesAfter;
+    report.lastLoot = report.lastLoot || afterState.lastLoot;
+    report.resourceDelta = Object.fromEntries(
+      Object.keys(afterState.resourcesAfter).map(key => [
+        key,
+        Number(afterState.resourcesAfter[key] || 0) - Number(prepared.resourcesBefore[key] || 0)
+      ])
+    );
 
     const combatEvents = report.bridgeLog.filter(item => [
       'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion', 'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
@@ -330,19 +381,48 @@ try {
     const enemyDamageEvents = combatEvents.filter(item => item.type === 'ro:enemyDamage');
     const playerDamageEvents = combatEvents.filter(item => item.type === 'ro:playerDamage');
     const stateEvents = report.bridgeLog.filter(item => item.type === 'ro:combatState');
+    const requestSkillEvents = report.frameBridgeLog.filter(item => item.type === 'ro:requestSkill');
+    const firstCombatAt = combatEvents[0]?.at || null;
+    const lastCombatAt = combatEvents[combatEvents.length - 1]?.at || null;
+    const latestBoss = latestBattleSnapshot?.enemies?.find(enemy => enemy.boss) || null;
+    const partyDeathEvents = playerDamageEvents.filter(item => Number(item.hp || 0) <= 0);
+    const partyDeathUids = new Set(partyDeathEvents.map(item => String(item.uid)));
+    const partyDeaths = partyDeathUids.size;
+    const partySurvivors = Math.max(0, (prepared.defenders?.length || 0) - partyDeaths);
 
     report.combatStats = {
+      durationMs: firstCombatAt && lastCombatAt ? Math.max(0, lastCombatAt - firstCombatAt) : 0,
       enemyKills: new Set(combatEvents.filter(item => item.type === 'ro:enemyDead').map(item => String(item.eid))).size,
       enemyDamageEvents: enemyDamageEvents.length,
       enemyDamageTotal: enemyDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0),
+      enemyCrits: enemyDamageEvents.filter(item => item.crit).length,
+      enemyMisses: enemyDamageEvents.filter(item => item.miss).length,
       playerDamageEvents: playerDamageEvents.length,
-      playerDamageTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
+      playerDamageTakenTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
+      healTotal: Number(report.combatReport?.heal || 0),
+      tauntCount: Number(report.combatReport?.taunted || 0),
+      statusCount: Number(report.combatReport?.statuses || 0),
+      reportMoves: Number(report.combatReport?.moves || 0),
+      reportTargetSwitches: Number(report.combatReport?.targetSwitches || 0),
+      partyDeaths,
+      partySurvivors,
+      partyDeathTimingMs: partyDeathEvents.map(item => Number(firstCombatAt ? item.at - firstCombatAt : item.at)),
+      bossKilled: Boolean(latestBoss?.dead),
+      bossFinalHp: latestBoss ? Number(latestBoss.hp) : null,
+      potionEvents: combatEvents.filter(item => item.type === 'ro:potion').length,
+      lootPickups: combatEvents.filter(item => item.type === 'ro:lootPickup').length,
+      lootDone: combatEvents.filter(item => item.type === 'ro:lootDone').length,
       skillEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').length,
+      requestSkillEvents: requestSkillEvents.length,
+      skillTimingMs: combatEvents.filter(item => item.type === 'ro:playerSkill').map(item => Number(firstCombatAt ? item.at - firstCombatAt : item.at)),
+      movementStates,
+      movementStateChanges: movementStates.length,
       combatStateEvents: stateEvents.length,
       targetSwitches: stateEvents.reduce((switches, item, index, arr) => {
         if (!index || item.targetEid == null || arr[index - 1].targetEid == null) return switches;
         return switches + (String(item.targetEid) !== String(arr[index - 1].targetEid) ? 1 : 0);
-      }, 0)
+      }, 0),
+      defeated: report.outcome === 'defeat'
     };
 
     report.messageSummary = await page.evaluate(() => {
