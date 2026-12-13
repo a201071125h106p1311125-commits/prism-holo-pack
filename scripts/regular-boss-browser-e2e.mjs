@@ -350,7 +350,10 @@ try {
     const firstCombatAt = combatEvents[0]?.at || null;
     const lastCombatAt = combatEvents[combatEvents.length - 1]?.at || null;
     const latestBoss = latestBattleSnapshot?.enemies?.find(enemy => enemy.boss) || null;
-    const latestDefenders = latestBattleSnapshot?.defenders || [];
+    const partyDeathEvents = playerDamageEvents.filter(item => Number(item.hp || 0) <= 0);
+    const partyDeathUids = new Set(partyDeathEvents.map(item => String(item.uid)));
+    const partyDeaths = partyDeathUids.size;
+    const partySurvivors = Math.max(0, (prepared.defenders?.length || 0) - partyDeaths);
 
     report.combatStats = {
       durationMs: firstCombatAt && lastCombatAt ? Math.max(0, lastCombatAt - firstCombatAt) : 0,
@@ -361,8 +364,9 @@ try {
       enemyMisses: enemyDamageEvents.filter(item => item.miss).length,
       partyDamageTakenEvents: playerDamageEvents.length,
       partyDamageTakenTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
-      partyDeaths: latestDefenders.filter(defender => defender.dead).length,
-      partySurvivors: latestDefenders.filter(defender => !defender.dead).length,
+      partyDeaths,
+      partySurvivors,
+      partyDeathTimingMs: partyDeathEvents.map(item => Number(firstCombatAt ? item.at - firstCombatAt : item.at)),
       bossKilled: Boolean(latestBoss?.dead),
       bossFinalHp: latestBoss ? Number(latestBoss.hp) : null,
       potionEvents: combatEvents.filter(item => item.type === 'ro:potion').length,
