@@ -163,7 +163,7 @@ const report = {
   finalBosses: [],
   regularBosses: [],
   regularBossIframeVerified: false,
-  regularBossCoverage: 'regularBosses[] 只驗證公開 Boss 結算路徑、Boss 防守者/敵人快照、Node 保守戰力投影與掉落；尚未由獨立 Playwright／RO iframe 驅動觀察一般區 Boss 的即時回合、走位、技能時機、死亡時機或真實勝敗。',
+  regularBossCoverage: 'scripts/regular-boss-browser-e2e.mjs 可獨立驅動一般區 Boss 真實 RO iframe 長戰；本 Node Campaign 的 regularBosses[] 只驗證公開 Boss 結算路徑、Boss 防守者/敵人快照、Node 保守戰力投影與掉落，不記錄即時回合、走位、技能時機、死亡時機或真實勝敗。',
   ending: {},
   gaps: [],
   caveat: 'Node E2E 只呼叫公開流程函式；它推進生產、製作、裝備配置與升階、同伴晉升、公開召喚、區域選擇、遠征結算與結局檢查。settleWorld(true) 用來代表 RO iframe 已回報勝利，以驗證公開結算、解鎖、掉落與結局路徑；Node 本身沒有模擬即時戰鬥，也不能證明最終 Boss 實際可勝。戰鬥傷害由 RO iframe 即時橋接處理，這裡依據公開快照做保守回合數與戰力投影，不直接寫入 clearedZones、finalBosses 或 endingDone。',
@@ -779,7 +779,7 @@ const finalBossRealBattleObserved = report.finalBosses.some(boss => boss.defeate
 report.gaps.push(finalBossRealBattleObserved
   ? '最終 Boss 真實 iframe 戰鬥已由獨立 Playwright 驅動進入並結算；本 Node 報告仍未直接觀察即時 Boss 戰，投影勝敗、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。'
   : '最終 Boss 瀏覽器 E2E 已具備 gate-aware 驅動；本次主角未達 Stage 4／Lv.36 門檻，最終 Boss 未進入 RO iframe、未觀察即時 Boss 戰，Node 投影、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。');
-report.gaps.push('一般區 Boss 尚未有獨立 Playwright／RO iframe 長戰 E2E；regularBosses 僅驗證公開 Boss 結算路徑、Boss 敵人快照、保守投影與掉落，不記錄真實回合、走位、技能時機、死亡時機或實際勝敗。');
+report.gaps.push('已提供獨立 scripts/regular-boss-browser-e2e.mjs 驅動一般區 Boss 真實 RO iframe 長戰；本 Node Campaign 報告的 regularBosses[] 仍只是公開結算路徑、Boss 敵人快照、保守投影與掉落，不直接等同該瀏覽器驅動記錄的真實回合、走位、技能時機、死亡時機或實際勝敗。');
 g.checkMainEnding();
 report.ending = {
   done: Boolean(g.state.endingDone),
@@ -1119,7 +1119,7 @@ const checks = {
     && report.regularBosses.every(boss => boss.attempted && boss.started && boss.bossKillsAfter > boss.bossKillsBefore && boss.projection),
   regularBossCoverageRecorded: report.regularBossIframeVerified === false
     && typeof report.regularBossCoverage === 'string'
-    && report.gaps.some(gap => gap.includes('一般區 Boss 尚未有獨立 Playwright')),
+    && report.gaps.some(gap => gap.includes('regular-boss-browser-e2e.mjs')),
   promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null),
   squadCompositionRecorded: report.rosterComposition.world >= 1 && report.rosterComposition.defense >= 1 && Number.isInteger(report.rosterComposition.companionCap),
   combatProjectionMetricsRecorded: report.finalBosses.every(boss => Number.isFinite(boss.projection.defenderDef) && Number.isFinite(boss.projection.enemyDef) && Number.isFinite(boss.projection.estimatedRoundsToClear) && Number.isFinite(boss.projection.estimatedRoundsToFall) && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap)),
