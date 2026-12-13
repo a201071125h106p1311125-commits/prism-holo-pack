@@ -87,10 +87,11 @@ context.on('console', message => {
 const page = await context.newPage();
 
 try {
-  await page.goto(`http://127.0.0.1:${port}/prototype/index.html?fresh=1`, { waitUntil: 'load', timeout: 10000 });
+  await page.goto(`http://127.0.0.1:${port}/prototype/index.html?fresh=1&e2ePublic=1`, { waitUntil: 'load', timeout: 10000 });
   await page.waitForSelector('#playerNameInput', { timeout: 5000 });
   await page.fill('#playerNameInput', 'Gacha旅人');
   await page.click('[data-action="confirm-name"]');
+  report.version = await page.evaluate(() => window.__e2ePublicFlow?.APP_VERSION || '');
 
   await page.evaluate(() => document.querySelector('[data-action="switch-page"][data-page="gacha"]')?.click());
   await page.waitForSelector('[data-action="preview-ten"]', { timeout: 5000 });
@@ -127,8 +128,6 @@ try {
   await page.waitForFunction(() => document.getElementById('modalBackdrop') && !document.getElementById('modalBackdrop').classList.contains('hidden'), { timeout: 8000 });
   report.realSingleOpened = true;
   report.realSingleResultCards = await page.evaluate(() => document.querySelectorAll('.recruit-result-card[data-index]').length);
-
-  report.version = await page.locator('#appVersion').innerText().then(text => text.trim()).catch(() => '');
 
   const knownConsoleError = entry => /favicon\.ico|identitytoolkit\.googleapis|ERR_TUNNEL_CONNECTION_FAILED|ERR_NETWORK/i.test(`${entry.text || ''} ${entry.location?.url || ''}`);
   const unexpectedConsoleErrors = report.consoleErrors.filter(entry => !knownConsoleError(entry));
