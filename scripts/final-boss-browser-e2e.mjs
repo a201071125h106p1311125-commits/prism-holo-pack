@@ -209,13 +209,16 @@ try {
     const blockedByGate = !gate.passed;
 
     if (!blockedByGate) {
-      g.assignHero(player.uid, 'world');
       const bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
-      bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
-      const fallbackCombat = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !['defense', 'outpost'].includes(hero.assignment) && !g.state.buildings[hero.assignment]);
+      if (bossSupport.length) {
+        g.assignHero(player.uid, 'defense');
+        bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
+      } else {
+        g.assignHero(starter.uid, 'defense');
+        g.assignHero(player.uid, 'world');
+      }
+      const fallbackCombat = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && !bossSupport.includes(hero) && !['defense', 'outpost'].includes(hero.assignment) && !g.state.buildings[hero.assignment]);
       if (fallbackCombat) g.assignHero(fallbackCombat.uid, 'world');
-      const defenseHero = g.state.roster.find(hero => !hero.isPlayer && !hero.injured && hero.assignment === 'defense') || starter;
-      if (defenseHero) g.assignHero(defenseHero.uid, 'defense');
 
       for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
       g.selectWorldZone(bossZone.id);
