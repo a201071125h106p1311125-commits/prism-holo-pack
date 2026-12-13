@@ -154,6 +154,9 @@ const report = {
   forbiddenExposed,
   days: [],
   finalBosses: [],
+  regularBosses: [],
+  regularBossIframeVerified: false,
+  regularBossCoverage: 'regularBosses[] 只驗證公開 Boss 結算路徑、Boss 防守者/敵人快照、Node 保守戰力投影與掉落；尚未由獨立 Playwright／RO iframe 驅動觀察一般區 Boss 的即時回合、走位、技能時機、死亡時機或真實勝敗。',
   ending: {},
   gaps: [],
   caveat: 'Node E2E 只呼叫公開流程函式；它推進生產、製作、裝備配置與升階、同伴晉升、公開召喚、區域選擇、遠征結算與結局檢查。settleWorld(true) 用來代表 RO iframe 已回報勝利，以驗證公開結算、解鎖、掉落與結局路徑；Node 本身沒有模擬即時戰鬥，也不能證明最終 Boss 實際可勝。戰鬥傷害由 RO iframe 即時橋接處理，這裡依據公開快照做保守回合數與戰力投影，不直接寫入 clearedZones、finalBosses 或 endingDone。',
@@ -165,7 +168,7 @@ const report = {
     nodeProjectionOnly: true,
     realIframeCombatVerified: false,
     browserHarnessBlocker: 'A non-admin Playwright driver exists in scripts/final-boss-browser-e2e.mjs: it advances regular zones through public flow, reaches a final Boss, and waits for the RO iframe to settle without calling settleWorld for the Boss fight. This Node report still records only the settlement/projection path and does not observe that live Boss battle.',
-    outcomeSemantics: 'finalBosses[].defeated means the public settlement/reward path completed; it does not mean a real RO iframe Boss win was observed. projection.outcome is a conservative Node snapshot estimate, and reportSource=settlement-default means no live RO damage report was recorded.'
+    outcomeSemantics: 'finalBosses[].defeated 與 regularBosses[].bossKillsAfter 增加都只代表公開結算/掉落路徑完成；它們不代表真實 RO iframe Boss 勝利。projection.outcome 是保守 Node 快照估算，reportSource=settlement-default 表示沒有記錄到即時 RO 戰報。'
   }
 };
 
@@ -324,6 +327,8 @@ const lightUnit = (unit) => ({
   power: unit.power,
   dodge: unit.dodge,
   crit: unit.crit,
+  taunting: Boolean(unit.taunting),
+  healer: Boolean(unit.healer),
   boss: Boolean(unit.boss),
   elite: Boolean(unit.elite),
   miniBoss: Boolean(unit.miniBoss),
@@ -342,6 +347,60 @@ const zoneSnapshot = (zone) => ({
   boss: zone.boss ? { profile: zone.boss.profile || null, name: zone.boss.name, race: zone.boss.race, weakness: [...(zone.boss.weakness || [])] } : null,
   loot: clone(zone.loot || {})
 });
+const buildProjection = (defenders, enemies, squadPower, enemyPower) => {
+  const defenderHp = defenders.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
+  const defenderAtk = defenders.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
+  const defenderDef = defenders.reduce((sum, unit) => sum + Math.max(0, unit.def), 0);
+  const defenderHeal = defenders.reduce((sum, unit) => sum + Math.max(0, unit.heal), 0);
+  const enemyHp = enemies.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
+  const enemyAtk = enemies.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
+  const enemyDef = enemies.reduce((sum, unit) => sum + Math.max(0, unit.def), 0);
+  const defenderCount = Math.max(1, defenders.length);
+  const enemyCount = Math.max(1, enemies.length);
+  const estimatedDefenderAtk = Math.max(1, defenderAtk - Math.floor(enemyDef / enemyCount));
+  const estimatedEnemyAtk = Math.max(1, enemyAtk - Math.floor(defenderDef / defenderCount) - defenderHeal);
+  const roundsToClear = Math.ceil(enemyHp / Math.max(1, defenderAtk));
+  const roundsToFall = Math.ceil(defenderHp / Math.max(1, enemyAtk - defenderHeal));
+  const estimatedRoundsToClear = Math.ceil(enemyHp / estimatedDefenderAtk);
+  const estimatedRoundsToFall = Math.ceil(defenderHp / estimatedEnemyAtk);
+  const survivalMargin = roundsToFall - roundsToClear;
+  const damageRoundGap = defenderAtk - enemyAtk;
+  const projectedOutcome = defenders.length === 0
+    ? 'no-squad'
+    : roundsToClear <= roundsToFall
+      ? 'projected-win'
+      : 'projected-loss';
+  const powerRatio = enemyPower > 0 ? Number((squadPower / Math.max(1, enemyPower)).toFixed(3)) : null;
+  const squadSupport = {
+    taunters: defenders.filter(defender => Boolean(defender.taunting)).length,
+    healers: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length,
+    missingTaunt: defenders.filter(defender => Boolean(defender.taunting)).length === 0,
+    missingHealer: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length === 0
+  };
+  return {
+    defenderHp,
+    defenderAtk,
+    defenderDef,
+    defenderHeal,
+    enemyHp,
+    enemyAtk,
+    enemyDef,
+    roundsToClear,
+    roundsToFall,
+    estimatedRoundsToClear,
+    estimatedRoundsToFall,
+    survivalMargin,
+    damageRoundGap,
+    collapseRound: roundsToFall,
+    projectedOutcome,
+    powerRatio,
+    powerGap: Math.max(0, enemyPower - squadPower),
+    requiredSquadPower: enemyPower,
+    squadSupport,
+    conservative: true,
+    note: '投影未模擬 iframe 逐目標鎖定、走位、技能時機、暴擊、閃避、狀態與即時傷害；projected-loss 是保守風險，不是真實戰敗結論。'
+  };
+};
 
 getElement('playerNameInput').value = 'Campaign旅人';
 g.confirmIntroName();
@@ -438,14 +497,16 @@ for (const zone of plannedZones) {
   let homeSupport = 0;
   let farmingRounds = 0;
   let w = g.state.world;
+  let bossChallenge = null;
 
   for (let round = 0; round <= grindRounds; round += 1) {
     if (round > 0) {
       g.selectWorldZone(zone.id);
       for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
     }
+    const bossReserve = isFinal ? 0 : 25;
     const staminaNeeded = isFinal ? 25 : 15;
-    if (g.state.stamina < staminaNeeded) break;
+    if (g.state.stamina < staminaNeeded + bossReserve) break;
     const attempt = g.startWorldSkirmish(false, isFinal);
     w = g.state.world;
     if (w.mode === 'idle') break;
@@ -464,35 +525,82 @@ for (const zone of plannedZones) {
     g.settleWorld(true);
   }
 
-  const defenderHp = defenders.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
-  const defenderAtk = defenders.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
-  const defenderDef = defenders.reduce((sum, unit) => sum + Math.max(0, unit.def), 0);
-  const defenderHeal = defenders.reduce((sum, unit) => sum + Math.max(0, unit.heal), 0);
-  const enemyHp = enemies.reduce((sum, unit) => sum + Math.max(0, unit.hp), 0);
-  const enemyAtk = enemies.reduce((sum, unit) => sum + Math.max(0, unit.atk), 0);
-  const enemyDef = enemies.reduce((sum, unit) => sum + Math.max(0, unit.def), 0);
-  const defenderCount = Math.max(1, defenders.length);
-  const enemyCount = Math.max(1, enemies.length);
-  const estimatedDefenderAtk = Math.max(1, defenderAtk - Math.floor(enemyDef / enemyCount));
-  const estimatedEnemyAtk = Math.max(1, enemyAtk - Math.floor(defenderDef / defenderCount) - defenderHeal);
-  const roundsToClear = Math.ceil(enemyHp / Math.max(1, defenderAtk));
-  const roundsToFall = Math.ceil(defenderHp / Math.max(1, enemyAtk - defenderHeal));
-  const estimatedRoundsToClear = Math.ceil(enemyHp / estimatedDefenderAtk);
-  const estimatedRoundsToFall = Math.ceil(defenderHp / estimatedEnemyAtk);
-  const survivalMargin = roundsToFall - roundsToClear;
-  const damageRoundGap = defenderAtk - enemyAtk;
-  const projectedOutcome = defenders.length === 0
-    ? 'no-squad'
-    : roundsToClear <= roundsToFall
-      ? 'projected-win'
-      : 'projected-loss';
-  const powerRatio = enemyPower > 0 ? Number((squadPower / Math.max(1, enemyPower)).toFixed(3)) : null;
-  const squadSupport = {
-    taunters: defenders.filter(defender => Boolean(defender.taunting)).length,
-    healers: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length,
-    missingTaunt: defenders.filter(defender => Boolean(defender.taunting)).length === 0,
-    missingHealer: defenders.filter(defender => Boolean(defender.healer) || Number(defender.heal || 0) > 0).length === 0
-  };
+  if (!isFinal) {
+    const bossKillsBefore = g.state.stats.bossKills;
+    bossChallenge = {
+      action: 'world-boss',
+      publicFlowOnly: true,
+      settlementBasis: '公開 settleWorld(true) 結算路徑；Node 投影與掉落快照，未觀察 RO iframe 即時勝負。',
+      attempted: false,
+      started: false,
+      squadPower: 0,
+      enemyPower: 0,
+      boss: null,
+      defenders: [],
+      enemies: [],
+      projection: null,
+      loot: null,
+      reportSource: 'not-started',
+      bossKillsBefore,
+      bossKillsAfter: bossKillsBefore,
+      reason: ''
+    };
+    if (g.state.stamina >= 25) {
+      g.selectWorldZone(zone.id);
+      for (let tick = 0; tick < 10; tick += 1) g.tickWorldCooldown();
+      const bossAttempt = g.startWorldSkirmish(false, true);
+      w = g.state.world;
+      if (w.mode !== 'idle') {
+        const bossDefenders = (w.defenders || []).map(lightUnit);
+        const bossEnemies = (w.enemies || []).map(lightUnit);
+        const bossEnemy = bossEnemies.find(unit => unit.boss) || null;
+        const bossSquadPower = w.power;
+        const bossEnemyPower = w.enemyPower;
+        bossChallenge.attempted = true;
+        bossChallenge.started = bossAttempt !== false;
+        bossChallenge.squadPower = bossSquadPower;
+        bossChallenge.enemyPower = bossEnemyPower;
+        bossChallenge.boss = bossEnemy;
+        bossChallenge.defenders = bossDefenders;
+        bossChallenge.enemies = bossEnemies;
+        g.settleWorld(true);
+        const bossLoot = w.lastLoot ? clone(w.lastLoot) : null;
+        const bossCombatReport = bossLoot?.report ? clone(bossLoot.report) : emptyCombatReport();
+        const bossReportActive = Boolean(w.combatReport && (w.combatReport.attacks > 0 || w.combatReport.damage > 0 || w.combatReport.taken > 0));
+        bossChallenge.loot = bossLoot;
+        bossChallenge.combatReport = bossCombatReport;
+        bossChallenge.reportSource = bossReportActive ? 'ro-bridge' : 'settlement-default';
+        bossChallenge.bossKillsAfter = g.state.stats.bossKills;
+        bossChallenge.projection = buildProjection(bossDefenders, bossEnemies, bossSquadPower, bossEnemyPower);
+      } else {
+        bossChallenge.reason = 'world remains idle after public Boss start';
+      }
+    } else {
+      bossChallenge.reason = `stamina ${g.state.stamina} below Boss cost 25`;
+    }
+  }
+
+  const projection = buildProjection(defenders, enemies, squadPower, enemyPower);
+  const {
+    defenderHp,
+    defenderAtk,
+    defenderDef,
+    defenderHeal,
+    enemyHp,
+    enemyAtk,
+    enemyDef,
+    roundsToClear,
+    roundsToFall,
+    estimatedRoundsToClear,
+    estimatedRoundsToFall,
+    survivalMargin,
+    damageRoundGap,
+    projectedOutcome,
+    powerRatio,
+    powerGap,
+    requiredSquadPower,
+    squadSupport
+  } = projection;
 
   const loot = w.lastLoot ? clone(w.lastLoot) : null;
   const combatReport = loot?.report ? clone(loot.report) : emptyCombatReport();
@@ -529,29 +637,8 @@ for (const zone of plannedZones) {
     expGain: loot?.expGain || 0,
     enemyCount: enemies.length,
     homeSupport,
-    projection: {
-      defenderHp,
-      defenderAtk,
-      defenderDef,
-      defenderHeal,
-      enemyHp,
-      enemyAtk,
-      enemyDef,
-      roundsToClear,
-      roundsToFall,
-      estimatedRoundsToClear,
-      estimatedRoundsToFall,
-      survivalMargin,
-      damageRoundGap,
-      collapseRound: roundsToFall,
-      projectedOutcome,
-      powerRatio,
-      powerGap: Math.max(0, enemyPower - squadPower),
-      requiredSquadPower: enemyPower,
-      squadSupport,
-      conservative: true,
-      note: '投影未模擬 iframe 逐目標鎖定、走位、技能時機、暴擊、閃避、狀態與即時傷害；projected-loss 是保守風險，不是真實戰敗結論。'
-    },
+    projection,
+    bossChallenge,
     craftAttempts,
     loot,
     resourceDelta,
@@ -564,6 +651,49 @@ for (const zone of plannedZones) {
     roster: g.state.roster.map(heroSnapshot)
   };
   report.days.push(dayReport);
+
+  if (!isFinal && bossChallenge) {
+    const regularLootSupport = bossChallenge.loot ? {
+      recorded: true,
+      essence: bossChallenge.loot.resources?.essence || 0,
+      ore: bossChallenge.loot.resources?.ore || 0,
+      equipment: bossChallenge.loot.equipment?.length || 0,
+      cards: bossChallenge.loot.cards?.length || 0,
+      crystals: bossChallenge.loot.crystals?.length || 0
+    } : { recorded: false, essence: 0, ore: 0, equipment: 0, cards: 0, crystals: 0 };
+    report.regularBosses.push({
+      zoneId: zone.id,
+      zoneName: zone.name,
+      attempted: bossChallenge.attempted,
+      started: bossChallenge.started,
+      boss: bossChallenge.boss ? clone(bossChallenge.boss) : null,
+      projection: bossChallenge.projection ? clone(bossChallenge.projection) : null,
+      loot: bossChallenge.loot ? { resources: bossChallenge.loot.resources, equipment: bossChallenge.loot.equipment, cards: bossChallenge.loot.cards, crystals: bossChallenge.loot.crystals, bonuses: bossChallenge.loot.bonuses } : null,
+      lootSupport: regularLootSupport,
+      combatReport: bossChallenge.combatReport || emptyCombatReport(),
+      reportSource: bossChallenge.reportSource,
+      bossKillsBefore: bossChallenge.bossKillsBefore,
+      bossKillsAfter: bossChallenge.bossKillsAfter,
+      squadPower: bossChallenge.squadPower,
+      enemyPower: bossChallenge.enemyPower,
+      reason: bossChallenge.reason,
+      settlementBasis: bossChallenge.settlementBasis
+    });
+    const regularBossProjection = bossChallenge.projection;
+    if (regularBossProjection) {
+      if (regularBossProjection.projectedOutcome === 'projected-loss' || (regularBossProjection.powerRatio !== null && regularBossProjection.powerRatio < 1)) {
+        report.gaps.push(`${zone.name}（${bossChallenge.boss?.name || '區域首領'}）：一般區 Boss 保守投影戰力不足，powerRatio=${regularBossProjection.powerRatio}，預估可支撐 ${regularBossProjection.roundsToFall} 輪、清場需 ${regularBossProjection.roundsToClear} 輪；此為 Node 投影，未代表 RO 真實勝負。`);
+      }
+      if (regularBossProjection.squadSupport?.missingTaunt) {
+        report.gaps.push(`${zone.name}：一般區 Boss 編制缺少嘲諷坦；首領壓線時會需要公開召喚或編制階段補入守衛/騎士定位同伴。`);
+      }
+      if (regularBossProjection.squadSupport?.missingHealer) {
+        report.gaps.push(`${zone.name}：一般區 Boss 編制缺少治療；長戰需保留補師或體力藥水，否則投影會提前崩潰。`);
+      }
+    } else {
+      report.gaps.push(`${zone.name}：一般區 Boss 公開流程未進入，原因：${bossChallenge.reason || '未知'}`);
+    }
+  }
 
   if (isFinal) {
     const lootSupport = loot ? {
@@ -612,6 +742,7 @@ for (const zone of plannedZones) {
 }
 
 report.gaps.push('最終 Boss 真實 iframe 戰鬥已由獨立 Playwright 驅動進入並結算；本 Node 報告仍未直接觀察即時 Boss 戰，投影勝敗、settlement-default 戰報與掉落路徑都不能代表真實 Boss 勝負。');
+report.gaps.push('一般區 Boss 尚未有獨立 Playwright／RO iframe 長戰 E2E；regularBosses 僅驗證公開 Boss 結算路徑、Boss 敵人快照、保守投影與掉落，不記錄真實回合、走位、技能時機、死亡時機或實際勝敗。');
 g.checkMainEnding();
 report.ending = {
   done: Boolean(g.state.endingDone),
@@ -855,7 +986,16 @@ const checks = {
   campaignReachedBothFinalZones: report.days.filter(day => g.FINAL_ZONE_IDS.includes(day.zone.id)).every(day => day.selected && day.started),
   milestoneChainRecorded: ['first-produce', 'first-defense', 'socket-1', 'refine-1'].every(id => report.claimedMilestones.includes(id)),
   publicLoadoutApplied: report.finalLoadout.equipped >= 3 && report.finalLoadout.boundCards >= 1 && report.finalLoadout.refineTotal > 0,
-  staminaFarmingRecorded: report.days.every(day => g.FINAL_ZONE_IDS.includes(day.zone.id) ? day.farmingRounds === 1 : day.farmingRounds >= 5),
+  staminaFarmingRecorded: report.days.every(day => {
+    if (g.FINAL_ZONE_IDS.includes(day.zone.id)) return day.farmingRounds === 1;
+    const regularBoss = report.regularBosses.find(boss => boss.zoneId === day.zone.id);
+    return day.farmingRounds >= 4 && Boolean(regularBoss) && regularBoss.bossKillsAfter > regularBoss.bossKillsBefore;
+  }),
+  regularBossFlowRecorded: report.regularBosses.length === g.WORLD_ZONES.filter(zone => !g.FINAL_ZONE_IDS.includes(zone.id)).length
+    && report.regularBosses.every(boss => boss.attempted && boss.started && boss.bossKillsAfter > boss.bossKillsBefore && boss.projection),
+  regularBossCoverageRecorded: report.regularBossIframeVerified === false
+    && typeof report.regularBossCoverage === 'string'
+    && report.gaps.some(gap => gap.includes('一般區 Boss 尚未有獨立 Playwright')),
   promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null),
   squadCompositionRecorded: report.rosterComposition.world >= 1 && report.rosterComposition.defense >= 1 && Number.isInteger(report.rosterComposition.companionCap),
   combatProjectionMetricsRecorded: report.finalBosses.every(boss => Number.isFinite(boss.projection.defenderDef) && Number.isFinite(boss.projection.enemyDef) && Number.isFinite(boss.projection.estimatedRoundsToClear) && Number.isFinite(boss.projection.estimatedRoundsToFall) && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap)),
