@@ -100,7 +100,7 @@ try {
     return Boolean(button && button.disabled);
   });
 
-  await page.click('[data-action="preview-ten"]');
+  await page.evaluate(() => document.querySelector('[data-action="preview-ten"]')?.click());
   await page.waitForFunction(() => !document.getElementById('gachaFxOverlay').classList.contains('hidden'), { timeout: 5000 });
 
   await page.evaluate(() => document.querySelector('[data-action="gacha-skip"]')?.click());
