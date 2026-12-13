@@ -2512,6 +2512,10 @@ function combatRoleMult(hero) {
   return 1;
 }
 
+function heroSkill(hero) {
+  return hero?.jobBase?.skill || hero?.skill || null;
+}
+
 function heroStats(hero) {
   const base = hero.jobBase.combat;
   const trait = COMBAT_TRAITS[hero.job] || COMBAT_TRAITS.farmer;
@@ -10302,6 +10306,7 @@ if (
     worldCompanionCap,
     rosterCap,
     heroStats,
+    heroSkill,
     defenderTaunting,
     defenderRole,
     combatPower,

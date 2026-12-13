@@ -92,6 +92,7 @@ const expose = `
   worldCompanionCap,
   rosterCap,
   heroStats,
+  heroSkill,
   defenderTaunting,
   defenderRole,
   combatPower,

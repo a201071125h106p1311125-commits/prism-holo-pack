@@ -117,6 +117,7 @@ try {
     const g = window.__e2ePublicFlow;
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const healAmount = hero => Number(g.heroStats(hero).heal || 0);
+    const hasSkill = hero => Boolean(g.heroSkill(hero));
 
     const applyLoadout = () => {
       const combatHeroes = g.state.roster.filter(hero => !hero.injured && (hero.isPlayer || hero.starter || ['world', 'defense'].includes(hero.assignment)));
@@ -210,7 +211,7 @@ try {
     let bossSupport = [];
 
     if (!blockedByGate) {
-      bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0));
+      bossSupport = g.state.roster.filter(hero => !hero.isPlayer && !hero.injured && (g.defenderTaunting(hero) || healAmount(hero) > 0 || hasSkill(hero)));
       if (bossSupport.length) {
         g.assignHero(player.uid, 'defense');
         bossSupport.forEach(hero => g.assignHero(hero.uid, 'world'));
@@ -234,7 +235,8 @@ try {
       hp: defender.hp,
       maxHp: defender.maxHp,
       heal: defender.heal,
-      taunting: defender.taunting
+      taunting: defender.taunting,
+      skill: defender.skill?.id || g.heroSkill(defender)?.id || null
     }));
     const combatEnemies = blockedByGate ? [] : g.state.world.enemies;
 

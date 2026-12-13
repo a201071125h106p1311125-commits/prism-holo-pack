@@ -251,6 +251,8 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.finalBossProgression?.length === 2
   && finalCampaignE2ECode.includes('finalBossGateProgression')
   && code.includes('function finalBossGateProgression')
+  && code.includes('function heroSkill')
+  && finalCampaignE2ECode.includes('heroSkill')
   && Boolean(finalCampaignReport.gateProgression) && Number.isFinite(finalCampaignReport.gateProgression.expToRequiredLevel) && Number.isInteger(finalCampaignReport.gateProgression.travelerCrystalsNeeded) && typeof finalCampaignReport.gateProgression.reachableByPublicProjection === 'boolean'
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)
