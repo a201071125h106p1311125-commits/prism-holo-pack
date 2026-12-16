@@ -26,6 +26,8 @@ const regularBossE2EPath = path.join(root, 'scripts', 'regular-boss-browser-e2e.
 const regularBossE2ECode = fs.existsSync(regularBossE2EPath) ? fs.readFileSync(regularBossE2EPath, 'utf8') : '';
 const finalBossE2EPath = path.join(root, 'scripts', 'final-boss-browser-e2e.mjs');
 const finalBossE2ECode = fs.existsSync(finalBossE2EPath) ? fs.readFileSync(finalBossE2EPath, 'utf8') : '';
+const saveReloadE2EPath = path.join(root, 'scripts', 'save-reload-browser-e2e.mjs');
+const saveReloadE2ECode = fs.existsSync(saveReloadE2EPath) ? fs.readFileSync(saveReloadE2EPath, 'utf8') : '';
 const cloudSaveE2EPath = path.join(root, 'scripts', 'cloud-save-browser-e2e.mjs');
 const cloudSaveE2ECode = fs.existsSync(cloudSaveE2EPath) ? fs.readFileSync(cloudSaveE2EPath, 'utf8') : '';
 const copyWebCode = fs.readFileSync(path.join(root, 'scripts', 'copy-web.mjs'), 'utf8');
@@ -111,7 +113,7 @@ const fifthBatchSpriteOk = fifthBatchSpriteJobs.every(job => code.includes(`id: 
 const roAutoHuntOk = code.includes('const LEGACY_COMBAT_METHOD = false') && code.includes('function enemySpriteHtml') && code.includes('enemy-icon-only') && code.includes('spriteUrl') && !code.includes('getFallbackPorSheet') && !code.includes('cachedFallbackSheetUrl') && code.includes('function updateAutoHunt') && code.includes('function findPath') && code.includes('BLOCKED_PATH_CELLS') && code.includes('randomPatrolPoint') && code.includes('v.stuckAt') && code.includes('lootPending') && code.includes('lootDrops') && code.includes('potionCooldown') && !code.includes('world-move') && !code.includes('manualHuntPauseUntil') && css.includes('.ro-enemy-sheet') && css.includes('.enemy-icon-only') && css.includes('.blob-shadow') && css.includes('.loot-drop') && css.includes('.auto-hunt-button') && css.includes('image-rendering: pixelated');
 const defenseCanvasOk = indexHtml.includes('id="defenseBattleFrame"') && indexHtml.includes('id="defenseBattleIframe"') && code.includes('function handleDefenseRoMessage') && code.includes('function roDefenseSnapshotMessage') && code.includes('function defenseRoTick') && code.includes('function syncDefenseBattleFrame') && code.includes("battle: 'defense'") && code.includes('roDefenseSnapshotMessage()') && css.includes('.defense-ro-frame');
 const roPlayerSpriteOk = code.includes('function heroSpriteSheet') && code.includes('spriteUrl: heroSpriteSheet(hero || playerBase)') && roHtml.includes('player.spriteUrl = p.spriteUrl') && roHtml.includes('loadImage(player.spriteUrl)') && roHtml.includes('const playerSprite = loadImage(player.spriteUrl)');
-const roPartyDefendersOk = code.includes('const party = defenderList.map') && code.includes('heroSpriteSheet(hero)') && roHtml.includes('party = Array.isArray(data.party)') && roHtml.includes('function makePartyMember') && roHtml.includes('function drawCompanion') && roHtml.includes("kind: 'party'") && code.includes('skill: defender.skill || null') && roHtml.includes('skill: cfg.skill || null');
+const roPartyDefendersOk = code.includes('const party = defenderList.map') && code.includes('heroSpriteSheet(hero)') && roHtml.includes('party = Array.isArray(data.party)') && roHtml.includes('function makePartyMember') && roHtml.includes('function drawCompanion') && roHtml.includes("kind: 'party'") && code.includes('skill: defender.skill || null') && code.includes('skillProfile: defender.skillProfile') && roHtml.includes('skill: cfg.skill || null') && roHtml.includes('skillProfile: cfg.skillProfile || null');
 const roCombatFeelOk = roHtml.includes('AudioContext') && roHtml.includes('muteButton') && roHtml.includes('isLoot ? 0 : 620') && roHtml.includes('spawnSlash') && roHtml.includes('updateCombos') && roHtml.includes("kind: 'combo'") && roHtml.includes("'total'") && roHtml.includes("'miss'") && roHtml.includes('drawSpikyBubble') && roHtml.includes('shake = Math.max(shake, 0.05)') && roHtml.includes('Math.min(2, shake * 40)') && roHtml.includes('hitAge') && roHtml.includes('playSound') && roHtml.includes('FFD700') && roHtml.includes('FF1E1E') && roHtml.includes('5DFF8D') && roHtml.includes('62C8FF') && roHtml.includes('0.07') && roHtml.includes('0.045') && roHtml.includes('1 + 0.38 * hitT') && roHtml.includes('1 - 0.32 * hitT');
 const roPerspectiveFeelOk = roHtml.includes('function project3DTo2D(x, y = 0, z = 0)') && roHtml.includes('function terrainHeight(x, z)') && roHtml.includes('const zoom = 1.45') && roHtml.includes('camera.x = 0;') && roHtml.includes('camera.z = 0;') && !roHtml.includes('camera.x +=') && !roHtml.includes('camera.z +=') && roHtml.includes('drawPrism') && roHtml.includes('drawDirtPath') && roHtml.includes('bakeFieldDetails') && roHtml.includes("shape: 'ghost'") && roHtml.includes("shape: 'flare'") && roHtml.includes("ctx.strokeText('> <'") && roHtml.includes('screenFlash = 0.05') && roHtml.includes('rgba(255,255,255,${0.22') && roHtml.includes('const detune = 1 + (Math.random() - 0.5) * 0.16') && roHtml.includes("playSound('squeak')") && roHtml.includes('lootIndex * 16') && roHtml.includes('gravity: opts.gravity ?? (isLoot ? 0 : 620)') && roHtml.includes("kind === 'loot' ? 10") && roHtml.includes('showDropLabel') && roHtml.includes('W * 0.87, y = H * 0.22') && roHtml.includes('+ 1.15') && roHtml.includes("'crit' ? 31") && roHtml.includes("'total' ? 35") && roHtml.includes("'miss' ? 15 : 22") && roHtml.includes('function skillProfile') && roHtml.includes('function executeSkill') && roHtml.includes('function refreshSkillBar');
 const roSkillVfxOk = roHtml.includes('const SkillVFXBuilder') && roHtml.includes('vfxConfig') && roHtml.includes('elementColor') && roHtml.includes('castType') && roHtml.includes('deliveryType') && roHtml.includes('hitEffect') && roHtml.includes('hitInterval')
@@ -152,6 +154,22 @@ const unknownArchiveOk = code.includes('SOCKET_POOL.find(item => item.id === car
 const bagFilterOk = code.includes('bag-filter-equip') && code.includes('bag-filter-card') && code.includes('bagEquipFilter') && code.includes('bagCardFilter') && code.includes('同型卡片 ×');
 const compareHintOk = code.includes('對照 ') && code.includes('currentSlot');
 const cleanupHintOk = code.includes('recyclableEquip') && code.includes('sellableCards') && code.includes('整理建議') && code.includes('已裝備、已鑲嵌或已鎖定物品不會列入');
+const worldActionHintOk = code.includes('function worldActionBlocker') && code.includes('function worldActionHintText') && code.includes('worldActionHint') && code.includes('先按上方「☀️ 迎接早晨」') && code.includes('遠征隊沒有成員');
+const bagOwnerHintOk = code.includes('bag-owner') && code.includes('目前選中角色') && code.includes('「全部」含已裝備與未裝備') && code.includes('要換人請到「同伴」名單點選');
+const bossReportWordingOk = code.includes('首領討伐成功：擊退') && code.includes('首領戰失利：') && code.includes('zone.boss?.name || zoneName');
+const topbarWrapOk = css.includes('@media (max-width: 1400px)') && css.includes('.phase-box > span');
+// 存檔讀取必須延到 bootState()（檔案尾端、所有模組常數就緒後），否則 normalizeState 會踩 TDZ，整份存檔被重置。
+const stateDeclIndex = code.indexOf('let state = null;');
+const equipSlotsIndex = code.indexOf('const EQUIP_SLOTS =');
+const bootStateCallIndex = code.lastIndexOf('bootState();');
+const renderIndex = code.lastIndexOf('render();');
+const bootStateFnIndex = code.indexOf('function bootState()');
+const equipSlotsLoadOrderOk = bootStateFnIndex > -1
+  && equipSlotsIndex > -1 && stateDeclIndex > equipSlotsIndex
+  && bootStateFnIndex > stateDeclIndex
+  && bootStateCallIndex > bootStateFnIndex && renderIndex >= bootStateCallIndex
+  && !code.includes('let state = loadState();');
+const saveRescueOk = code.includes('prism-home-rescue-v1') && code.includes('已保留救援副本');
 const nextStepsOk = code.includes('function nextStepsTrackerHtml') && code.includes('claimableMilestones') && code.includes('claimableQuests') && code.includes('incompleteQuests') && code.includes('下一步追蹤');
 const recipeShortageOk = code.includes('function recipeShortageText') && code.includes('材料狀態：') && code.includes('材料充足') && code.includes('缺少：');
 const recipeAffordOk = code.includes('function recipeCostState') && code.includes('recipeState.enough') && code.includes('recipeState.hint') && code.includes('recipeState.enough ? \'\' : \'disabled\'') && code.includes('recipeState.cost') && code.includes('製作｜') && code.includes('鍛造｜');
@@ -199,6 +217,7 @@ const browserGachaReport = await runE2E(browserGachaE2EPath);
 const regularBossReport = await runE2E(regularBossE2EPath, { BOSS_INDEX: '0' });
 const finalBossReport = await runE2E(finalBossE2EPath, { BOSS_INDEX: '0' });
 const cloudSaveReport = await runE2E(cloudSaveE2EPath);
+const saveReloadReport = await runE2E(saveReloadE2EPath);
 const e2eWallSeconds = ((Date.now() - e2eStartedAt) / 1000).toFixed(1);
 const playthroughE2EOk = Boolean(playthroughE2ECode) && playthroughE2ECode.includes('forbiddenExposed') && playthroughE2ECode.includes('archiveBoundary') && playthroughE2ECode.includes('rewardProjection') && playthroughE2ECode.includes('clearedZonesUnchanged') && playthroughE2ECode.includes('finalBossesUnchanged') && !playthroughE2ECode.includes('admin-fill') && !playthroughE2ECode.includes('admin-unlock') && playthroughReport.archiveBoundary.clearedZonesUnchanged && playthroughReport.archiveBoundary.finalBossesUnchanged && playthroughReport.archiveBoundary.endingDoneUnchanged;
 const combatBridgeE2EOk = Boolean(combatBridgeE2ECode) && combatBridgeE2ECode.includes('handleRoBridgeMessage') && combatBridgeE2ECode.includes('unsupportedByHome') && combatBridgeE2ECode.includes('archiveBoundary') && code.includes('function handleWorldRoMessage') && code.includes('enemy.statuses = normalizeStatuses') && Object.values(combatBridgeReport.checks).every(Boolean) && combatBridgeReport.bridgeMessages.unsupportedByHome.length === 0;
@@ -233,6 +252,8 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && finalCampaignReport.finalAdvancement && typeof finalCampaignReport.finalAdvancement === 'object'
   && finalCampaignReport.finalBosses.every(boss => boss.lootSupport && typeof boss.lootSupport.ore === 'number' && boss.projection && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap) && (boss.defeated || boss.blockedByGate === true))
   && finalCampaignReport.readinessPreviews?.world?.squadCount >= 1
+  && Array.isArray(finalCampaignReport.readinessPreviews?.recovery?.risks)
+  && Array.isArray(finalCampaignReport.readinessPreviews?.recovery?.recommendations)
   && typeof finalCampaignReport.readinessPreviews?.growth?.issueCount === 'number'
   && finalCampaignReport.homeDefense?.tower?.plot
   && finalCampaignReport.homeDefense?.barracks?.plot
@@ -279,6 +300,11 @@ const finalCampaignE2EOk = Boolean(finalCampaignE2ECode)
   && code.includes('function heroSkill')
   && finalCampaignE2ECode.includes('heroSkill')
   && Boolean(finalCampaignReport.gateProgression) && Number.isFinite(finalCampaignReport.gateProgression.expToRequiredLevel) && Number.isInteger(finalCampaignReport.gateProgression.travelerCrystalsNeeded) && typeof finalCampaignReport.gateProgression.reachableByPublicProjection === 'boolean'
+  && finalCampaignReport.verificationMatrix?.projectionOnly === true
+  && finalCampaignReport.verificationMatrix.verified === false
+  && ['realRoBattleOpened', 'realCombatStatsRecorded', 'realDurationRecorded', 'realDeathTurnRecorded', 'realDpsCheckRecorded', 'realHealingTimelineRecorded', 'realPostBattleLootVerified', 'bossPhasePressureRecorded'].every(key => finalCampaignReport.verificationMatrix[key] === false)
+  && Array.isArray(finalCampaignReport.verificationMatrix.requiredChecks)
+  && Array.isArray(finalCampaignReport.verificationMatrix.unverifiedReasons)
   && Object.values(finalCampaignReport.checks || {}).every(Boolean);
 const browserGachaE2EOk = Boolean(browserGachaE2ECode)
   && browserGachaE2ECode.includes('data-action="preview-ten"')
@@ -301,10 +327,68 @@ const regularBossBrowserE2EOk = Boolean(regularBossE2ECode)
   && regularBossE2ECode.includes('skillTimingMs')
   && regularBossE2ECode.includes('partyDeathTimingMs')
   && regularBossE2ECode.includes('healTotal')
+  && regularBossE2ECode.includes('skillHealTotal')
+  && regularBossE2ECode.includes('potionHealTotal')
   && regularBossE2ECode.includes('tauntCount')
   && regularBossE2ECode.includes('resourcesBefore')
   && regularBossE2ECode.includes('resourceDelta')
   && regularBossE2ECode.includes('movementStates')
+  && regularBossE2ECode.includes('missingDps')
+  && Number.isInteger(regularBossReport.squadSupport?.dpsCount)
+  && Number.isInteger(regularBossReport.squadSupport?.healSkillCount)
+  && Number.isInteger(regularBossReport.squadSupport?.healStatOnlyCount)
+  && typeof regularBossReport.squadSupport?.missingHealSkill === 'boolean'
+  && typeof regularBossReport.squadSupport?.missingDps === 'boolean'
+  && regularBossReport.readinessPreview?.growth && regularBossReport.readinessPreview?.squad && regularBossReport.readinessPreview?.expedition && regularBossReport.readinessPreview?.recovery
+  && [regularBossReport.readinessPreview.growth, regularBossReport.readinessPreview.squad, regularBossReport.readinessPreview.expedition, regularBossReport.readinessPreview.recovery].every(preview => Array.isArray(preview.recommendations) && (preview.risks == null || Array.isArray(preview.risks)))
+  && Array.isArray(regularBossReport.combatStats?.skillTargetEvents)
+  && regularBossReport.combatStats.skillTargetEvents.every(event => (event.targetEid == null || event.targetEid != null) && (event.targetUid == null || typeof event.targetUid !== 'undefined') && Number.isInteger(event.timingMs))
+  && Array.isArray(regularBossReport.combatStats?.healTargetEvents)
+  && regularBossReport.combatStats.healTargetEvents.every(event => (event.targetUid == null || String(event.targetUid).length > 0) && Number.isFinite(event.heal) && Number.isInteger(event.timingMs))
+  && Number.isInteger(regularBossReport.combatStats?.healTargetedSelf)
+  && Number.isInteger(regularBossReport.combatStats?.healTargetedAlly)
+  && Number.isInteger(regularBossReport.combatStats?.healTargetMissing)
+  && Array.isArray(regularBossReport.combatStats?.healTimeline)
+  && Number.isFinite(regularBossReport.combatStats?.healOverTotal)
+  && Number.isFinite(regularBossReport.combatStats?.skillSpentTotal)
+  && (regularBossReport.combatStats?.healAverageIntervalMs == null || Number.isFinite(regularBossReport.combatStats.healAverageIntervalMs))
+  && (regularBossReport.combatStats?.healMaxIntervalMs == null || Number.isFinite(regularBossReport.combatStats.healMaxIntervalMs))
+  && Number.isInteger(regularBossReport.combatStats?.enemySkillTargets)
+  && Number.isInteger(regularBossReport.combatStats?.allySkillTargets)
+  && Number.isInteger(regularBossReport.combatStats?.bossDamageTakenEvents)
+  && Number.isFinite(regularBossReport.combatStats?.bossDamageTakenTotal)
+  && Number.isFinite(regularBossReport.combatStats?.skillHealTotal)
+  && Number.isFinite(regularBossReport.combatStats?.potionHealTotal)
+  && Number.isFinite(regularBossReport.combatStats?.partyHpPercentAfter)
+  && Number.isFinite(regularBossReport.combatStats?.enemyHpPercentAfter)
+  && Number.isFinite(regularBossReport.combatStats?.bossHpPercent)
+  && Number.isFinite(regularBossReport.combatStats?.enemyDamagePerSec)
+  && Number.isFinite(regularBossReport.combatStats?.partyDamageTakenPerSec)
+  && Number.isFinite(regularBossReport.combatStats?.partyDamageDealtTotal)
+  && Number.isFinite(regularBossReport.combatStats?.enemyDamageDealtTotal)
+  && (regularBossReport.combatStats?.damageExchangeRatio === null || Number.isFinite(regularBossReport.combatStats?.damageExchangeRatio))
+  && (regularBossReport.combatStats?.healToDamageTakenRatio === null || Number.isFinite(regularBossReport.combatStats?.healToDamageTakenRatio))
+  && regularBossReport.combatStats?.defenderDamageTaken?.every(defender => Number.isInteger(defender.damageTaken) && Number.isInteger(defender.events) && Number.isInteger(defender.deaths) && Array.isArray(defender.deathTimingMs) && (defender.hpAfter === null || Number.isInteger(defender.hpAfter)))
+  && regularBossReport.combatStats?.defenderDamageTaken?.length === regularBossReport.bossSnapshot?.defenders.length
+  && regularBossReport.combatStats?.enemyDamageTakenByUnit?.length === regularBossReport.bossSnapshot?.enemyForce.length
+  && regularBossReport.combatStats?.enemyDamageTakenByUnit?.every(enemy => Number.isInteger(enemy.damageTaken) && Number.isInteger(enemy.events) && Number.isInteger(enemy.misses) && Number.isInteger(enemy.deaths) && typeof enemy.boss === 'boolean' && (enemy.hpAfter === null || Number.isInteger(enemy.hpAfter)))
+  && regularBossReport.bossSnapshot?.defenders.every(defender => defender.level != null && Number.isInteger(defender.power) && Number.isInteger(defender.equipmentCount) && defender.equipmentCount >= 1 && Number.isInteger(defender.cardCount) && Array.isArray(defender.equipment))
+  && regularBossReport.progressionContext && Number.isInteger(regularBossReport.progressionContext.preBossGrindRounds) && Array.isArray(regularBossReport.progressionContext.heroes)
+  && Array.isArray(regularBossReport.preBossGrindLog)
+  && Number.isInteger(regularBossReport.bossSnapshot?.partyPower)
+  && Number.isInteger(regularBossReport.bossSnapshot?.inventoryBefore?.equipmentCount)
+  && Number.isInteger(regularBossReport.bossSnapshot?.inventoryBefore?.unboundEquipmentCount)
+  && Number.isInteger(regularBossReport.bossSnapshot?.inventoryBefore?.cardCount)
+  && Number.isInteger(regularBossReport.bossSnapshot?.inventoryBefore?.unboundCardCount)
+  && regularBossReport.promotion?.every(hero => Number.isInteger(hero.equipmentCount) && Number.isInteger(hero.cardCount))
+  && Number.isInteger(regularBossReport.inventoryAfter?.equipmentCount)
+  && Number.isInteger(regularBossReport.inventoryAfter?.cardCount)
+  && Number.isInteger(regularBossReport.inventoryDelta?.equipmentCount)
+  && Number.isInteger(regularBossReport.inventoryDelta?.cardCount)
+  && (regularBossReport.lootSummary === null || (Array.isArray(regularBossReport.lootSummary.equipment) && Array.isArray(regularBossReport.lootSummary.cards) && Array.isArray(regularBossReport.lootSummary.crystals) && Number.isFinite(regularBossReport.lootSummary.expGain)))
+  && regularBossReport.bossSnapshot?.enemyForceSummary
+  && regularBossReport.bossSnapshot.enemyForceSummary.count === regularBossReport.bossSnapshot.enemyForce.length
+  && Number.isInteger(regularBossReport.bossSnapshot.enemyForceSummary.totalPower)
   && regularBossReport.battleScope === 'regular-boss'
   && ['victory', 'defeat', 'ro-timeout'].includes(regularBossReport.outcome)
   && regularBossReport.outcomeChecks?.outcomeRecorded === true
@@ -321,11 +405,34 @@ const finalBossBrowserE2EOk = Boolean(finalBossE2ECode)
   && finalBossE2ECode.includes('skillTimingMs')
   && finalBossE2ECode.includes('partyDeathTimingMs')
   && finalBossE2ECode.includes('healTotal')
+  && finalBossE2ECode.includes('skillHealTotal')
+  && finalBossE2ECode.includes('potionHealTotal')
   && finalBossE2ECode.includes('tauntCount')
   && finalBossE2ECode.includes('resourcesBefore')
   && finalBossE2ECode.includes('resourceDelta')
   && finalBossE2ECode.includes('movementStates')
   && finalBossE2ECode.includes('ro-timeout')
+  && finalBossE2ECode.includes('missingDps')
+  && finalBossE2ECode.includes('bossDamageTakenTotal')
+  && finalBossReport.bossPreBattle === null
+  && Number.isInteger(finalBossReport.squadSupport?.dpsCount)
+  && Number.isInteger(finalBossReport.squadSupport?.healSkillCount)
+  && Number.isInteger(finalBossReport.squadSupport?.healStatOnlyCount)
+  && typeof finalBossReport.squadSupport?.missingHealSkill === 'boolean'
+  && typeof finalBossReport.squadSupport?.missingDps === 'boolean'
+  && finalBossReport.verificationMatrix
+  && typeof finalBossReport.verificationMatrix.realRoBattleOpened === 'boolean'
+  && typeof finalBossReport.verificationMatrix.realCombatStatsRecorded === 'boolean'
+  && typeof finalBossReport.verificationMatrix.realDurationRecorded === 'boolean'
+  && typeof finalBossReport.verificationMatrix.realDeathTurnRecorded === 'boolean'
+  && typeof finalBossReport.verificationMatrix.realDpsCheckRecorded === 'boolean'
+  && typeof finalBossReport.verificationMatrix.realHealingTimelineRecorded === 'boolean'
+  && typeof finalBossReport.verificationMatrix.realPostBattleLootVerified === 'boolean'
+  && finalBossReport.verificationMatrix.verified === false
+  && Array.isArray(finalBossReport.verificationMatrix.requiredChecks)
+  && Array.isArray(finalBossReport.verificationMatrix.unverifiedReasons)
+  && finalBossReport.readinessPreview?.growth && finalBossReport.readinessPreview?.squad && finalBossReport.readinessPreview?.expedition && finalBossReport.readinessPreview?.recovery
+  && [finalBossReport.readinessPreview.growth, finalBossReport.readinessPreview.squad, finalBossReport.readinessPreview.expedition, finalBossReport.readinessPreview.recovery].every(preview => Array.isArray(preview.recommendations) && (preview.risks == null || Array.isArray(preview.risks)))
   && finalBossReport.battleScope === 'final-boss'
   && finalBossReport.outcomeChecks?.outcomeRecorded === true
   && (finalBossReport.skipped || (
@@ -333,6 +440,9 @@ const finalBossBrowserE2EOk = Boolean(finalBossE2ECode)
     && finalBossReport.outcome === 'stage-gate-blocked'
     && finalBossReport.bossSnapshot?.enemyCount === 0
     && finalBossReport.bossSnapshot?.bossEnemy === null
+    && finalBossReport.resourcesAfter === null
+    && finalBossReport.inventoryAfter === null
+    && finalBossReport.lootSummary === null
     && Object.values(finalBossReport.checks || {}).every(Boolean)
   ))
   && !finalBossE2ECode.includes('data-action="admin-')
@@ -421,9 +531,22 @@ const sourcePrivacyOk = !fs.existsSync(path.join(root, 'prototype', 'firebase-co
   && gitignoreCode.includes('prototype/firebase-config.js')
   && gitignoreCode.includes('.env')
   && gitignoreCode.includes('www/');
-const e2eReportVersionsOk = [playthroughReport, combatBridgeReport, finalCampaignReport, browserGachaReport, regularBossReport, finalBossReport, cloudSaveReport]
+const saveReloadBrowserE2EOk = Boolean(saveReloadE2ECode)
+  && saveReloadE2ECode.includes('save-reload-browser-e2e')
+  && saveReloadE2ECode.includes('reloadKeptProgress')
+  && !saveReloadE2ECode.includes('admin')
+  && (saveReloadReport.skipped || (
+    saveReloadReport.mode === 'save-reload-browser-e2e'
+    && saveReloadReport.checks.named === true
+    && saveReloadReport.checks.farmPlaced === true
+    && saveReloadReport.checks.reloadKeptProgress === true
+    && saveReloadReport.checks.namingModalSuppressed === true
+    && saveReloadReport.checks.noPageErrors === true
+    && saveReloadReport.outcome === 'verified'
+  ));
+const e2eReportVersionsOk = [playthroughReport, combatBridgeReport, finalCampaignReport, browserGachaReport, regularBossReport, finalBossReport, cloudSaveReport, saveReloadReport]
   .every(report => report.skipped || report.version === expectedE2EVersion);
-const failedChecks = Object.entries({ pwaCoreOk, pwaAssetsOk, pwaIconConsistencyOk, swRuntimeCacheOk, staticAssetOk, versionRefOk, e2eReportVersionsOk, swCoreReferenceOk, publicConfigOk, swLifecycleOk, installMetaOk, appleIconOk, htmlThemeColorOk, manifestMetaOk, manifestStartOk, manifestColorOk, manifestIconMetaOk, adminDebugOk, modalScrollOk, bagRefreshOk, roDetailOk, equipDetailOk, cardDetailOk, roFieldOk, companionCapOk, titleMenuOk, coordinateSpriteOk, secondBatchSpriteOk, thirdBatchSpriteOk, fourthBatchSpriteOk, bossReferenceBoardOk, zoneBossPreviewOk, fifthBatchSpriteOk, branchStageSpriteOk, roAutoHuntOk, defenseCanvasOk, roPlayerSpriteOk, roPartyDefendersOk, roZoneMapOk, roCombatFeelOk, roPerspectiveFeelOk, roSkillVfxOk, roPixelGroundOk, roMonsterAiOk, potionMarketOk, statusSystemOk, statusIframeOk, bossPhaseOk, targetTacticsOk, reputationOk, recycleOk, combatReportOk, reportAdviceOk, equipmentLockOk, achievementMilestoneOk, socketCardGuardOk, cardLockOk, saveBoundaryOk, equipmentReferenceNormOk, unknownArchiveOk, bagFilterOk, compareHintOk, cleanupHintOk, nextStepsOk, recipeShortageOk, recipeAffordOk, recipePreviewOk, reputationPreviewOk, homeUpgradeOk, upgradePreviewOk, workerPreviewOk, defenderPreviewOk, defenseReadinessOk, worldSquadPreviewOk, offlinePreviewOk, expeditionPreviewOk, growthGapOk, investmentOrderOk, archiveSafetyOk, pacingBalanceOk, squadLoadoutOk, combatCoverageOk, recoveryReadinessOk, assignmentIntegrityOk, assignmentNormalizationOk, rosterIdentityNormalizationOk, homeStructureNormalizationOk, inventoryReferenceNormalizationOk, combatSessionNormalizationOk, marketArchiveNormalizationOk, traitArchiveNormalizationOk, identityMarkerNormalizationOk, archiveDetailNormalizationOk, numericSettingNormalizationOk, rewardSummaryNormalizationOk, archiveShapeNormalizationOk, rosterMarketBoundaryOk, unknownArchiveKeyCleanupOk, rosterArchiveKeyCleanupOk, inventoryArchiveKeyCleanupOk, marketArchiveKeyCleanupOk, archiveBootstrapOk, materialSourceOk, publicFlowGuideOk, playthroughE2EOk, combatBridgeE2EOk, browserCombatE2EOk, browserGachaE2EOk, finalCampaignE2EOk, regularBossBrowserE2EOk, finalBossBrowserE2EOk, cloudSaveBrowserE2EOk, initialLoadoutGuideOk, starterCompanionOk, combatReportAnalysisOk, stockConversionOk, zoneRecommendationOk, loadoutPreviewOk, placementOk, cardUpgradeHintOk, equipmentUpgradeHintOk, marketAffordHintOk, promotionHintOk, characterSelectOk, menuButtonFeedbackOk, cloudSaveOk, webBundlePrivacyOk, saveRulesOk, sourcePrivacyOk }).filter(([, ok]) => !ok).map(([name]) => name);
+const failedChecks = Object.entries({ pwaCoreOk, pwaAssetsOk, pwaIconConsistencyOk, swRuntimeCacheOk, staticAssetOk, versionRefOk, e2eReportVersionsOk, swCoreReferenceOk, publicConfigOk, swLifecycleOk, installMetaOk, appleIconOk, htmlThemeColorOk, manifestMetaOk, manifestStartOk, manifestColorOk, manifestIconMetaOk, adminDebugOk, modalScrollOk, bagRefreshOk, roDetailOk, equipDetailOk, cardDetailOk, roFieldOk, companionCapOk, titleMenuOk, coordinateSpriteOk, secondBatchSpriteOk, thirdBatchSpriteOk, fourthBatchSpriteOk, bossReferenceBoardOk, zoneBossPreviewOk, fifthBatchSpriteOk, branchStageSpriteOk, roAutoHuntOk, defenseCanvasOk, roPlayerSpriteOk, roPartyDefendersOk, roZoneMapOk, roCombatFeelOk, roPerspectiveFeelOk, roSkillVfxOk, roPixelGroundOk, roMonsterAiOk, potionMarketOk, statusSystemOk, statusIframeOk, bossPhaseOk, targetTacticsOk, reputationOk, recycleOk, combatReportOk, reportAdviceOk, equipmentLockOk, achievementMilestoneOk, socketCardGuardOk, cardLockOk, saveBoundaryOk, equipmentReferenceNormOk, unknownArchiveOk, bagFilterOk, compareHintOk, cleanupHintOk, worldActionHintOk, bagOwnerHintOk, bossReportWordingOk, topbarWrapOk, equipSlotsLoadOrderOk, saveRescueOk, nextStepsOk, recipeShortageOk, recipeAffordOk, recipePreviewOk, reputationPreviewOk, homeUpgradeOk, upgradePreviewOk, workerPreviewOk, defenderPreviewOk, defenseReadinessOk, worldSquadPreviewOk, offlinePreviewOk, expeditionPreviewOk, growthGapOk, investmentOrderOk, archiveSafetyOk, pacingBalanceOk, squadLoadoutOk, combatCoverageOk, recoveryReadinessOk, assignmentIntegrityOk, assignmentNormalizationOk, rosterIdentityNormalizationOk, homeStructureNormalizationOk, inventoryReferenceNormalizationOk, combatSessionNormalizationOk, marketArchiveNormalizationOk, traitArchiveNormalizationOk, identityMarkerNormalizationOk, archiveDetailNormalizationOk, numericSettingNormalizationOk, rewardSummaryNormalizationOk, archiveShapeNormalizationOk, rosterMarketBoundaryOk, unknownArchiveKeyCleanupOk, rosterArchiveKeyCleanupOk, inventoryArchiveKeyCleanupOk, marketArchiveKeyCleanupOk, archiveBootstrapOk, materialSourceOk, publicFlowGuideOk, playthroughE2EOk, combatBridgeE2EOk, browserCombatE2EOk, browserGachaE2EOk, finalCampaignE2EOk, regularBossBrowserE2EOk, finalBossBrowserE2EOk, cloudSaveBrowserE2EOk, saveReloadBrowserE2EOk, initialLoadoutGuideOk, starterCompanionOk, combatReportAnalysisOk, stockConversionOk, zoneRecommendationOk, loadoutPreviewOk, placementOk, cardUpgradeHintOk, equipmentUpgradeHintOk, marketAffordHintOk, promotionHintOk, characterSelectOk, menuButtonFeedbackOk, cloudSaveOk, webBundlePrivacyOk, saveRulesOk, sourcePrivacyOk }).filter(([, ok]) => !ok).map(([name]) => name);
 if (failedChecks.length) throw new Error(`${failedChecks.join(', ')} is invalid`);
 console.log('e2e wall seconds:', e2eWallSeconds, 'pwa assets:', pwaCoreOk === true, pwaAssetsOk === true, pwaIconConsistencyOk === true, 'core refs:', swCoreReferenceOk === true, 'public config:', publicConfigOk === true, 'lifecycle:', swLifecycleOk === true, 'install meta:', installMetaOk === true && appleIconOk === true && htmlThemeColorOk === true, 'version refs:', versionRefOk === true, 'e2e report versions:', e2eReportVersionsOk === true, 'runtime cache:', swRuntimeCacheOk === true, 'manifest:', manifestMetaOk === true && manifestStartOk === true && manifestColorOk === true && manifestIconMetaOk === true, 'icons:', manifestIcons.length, 'static refs:', staticAssetRefs.size, 'static assets:', staticAssetOk === true, 'admin debug:', adminDebugOk === true, 'modal scroll/close:', modalScrollOk === true, 'bag refresh/feedback cleanup:', bagRefreshOk === true, 'RO detail panel:', roDetailOk === true, 'RO equipment window:', equipDetailOk === true, 'RO card window:', cardDetailOk === true, 'RO field layout:', roFieldOk === true, 'world companion cap:', companionCapOk === true, 'title menu:', titleMenuOk === true, 'coordinate sprite:', coordinateSpriteOk === true, 'second batch sprite:', secondBatchSpriteOk === true, 'third batch sprite:', thirdBatchSpriteOk === true, 'fourth batch sprite:', fourthBatchSpriteOk === true, 'boss reference boards:', bossReferenceBoardOk === true, 'zone boss preview:', zoneBossPreviewOk === true, 'fifth batch sprite:', fifthBatchSpriteOk === true, 'branch stage sprite:', branchStageSpriteOk === true, 'RO auto hunt sprite:', roAutoHuntOk === true, 'defense RO canvas:', defenseCanvasOk === true, 'RO player sprite:', roPlayerSpriteOk === true, 'RO party defenders:', roPartyDefendersOk === true, 'RO zone maps:', roZoneMapOk === true, 'RO combat feel:', roCombatFeelOk === true, 'RO perspective feel:', roPerspectiveFeelOk === true, 'RO data-driven skill VFX:', roSkillVfxOk === true, 'RO pixel ground:', roPixelGroundOk === true, 'RO monster AI:', roMonsterAiOk === true, 'potion market:', potionMarketOk === true, 'boss phase:', bossPhaseOk === true, 'target tactics:', targetTacticsOk === true, 'reputation loop:', reputationOk === true, 'equipment recycle:', recycleOk === true, 'combat report:', combatReportOk === true, 'report advice:', reportAdviceOk === true, 'equipment lock:', equipmentLockOk === true, 'achievement milestones:', achievementMilestoneOk === true, 'socket card guard:', socketCardGuardOk === true, 'card lock:', cardLockOk === true, 'save boundary:', saveBoundaryOk === true, 'equipment reference normalize:', equipmentReferenceNormOk === true, 'unknown archive cleanup:', unknownArchiveOk === true, 'bag filter:', bagFilterOk === true, 'equipment compare hint:', compareHintOk === true, 'cleanup hint:', cleanupHintOk === true, 'next steps tracker:', nextStepsOk === true, 'recipe shortage hint:', recipeShortageOk === true, 'recipe afford hint:', recipeAffordOk === true, 'recipe preview:', recipePreviewOk === true, 'reputation preview:', reputationPreviewOk === true, 'home upgrade hint:', homeUpgradeOk === true, 'upgrade preview:', upgradePreviewOk === true, 'worker preview:', workerPreviewOk === true, 'defender preview:', defenderPreviewOk === true, 'defense readiness:', defenseReadinessOk === true, 'world squad preview:', worldSquadPreviewOk === true, 'offline preview:', offlinePreviewOk === true, 'expedition preview:', expeditionPreviewOk === true, 'growth gap:', growthGapOk === true, 'investment order:', investmentOrderOk === true, 'archive safety:', archiveSafetyOk === true, 'pacing balance:', pacingBalanceOk === true, 'squad loadout:', squadLoadoutOk === true, 'combat coverage:', combatCoverageOk === true, 'recovery readiness:', recoveryReadinessOk === true, 'assignment integrity:', assignmentIntegrityOk === true, 'assignment normalization:', assignmentNormalizationOk === true, 'roster identity normalization:', rosterIdentityNormalizationOk === true, 'home structure normalization:', homeStructureNormalizationOk === true, 'inventory reference normalization:', inventoryReferenceNormalizationOk === true, 'combat session normalization:', combatSessionNormalizationOk === true, 'market archive normalization:', marketArchiveNormalizationOk === true, 'trait archive normalization:', traitArchiveNormalizationOk === true, 'identity marker normalization:', identityMarkerNormalizationOk === true, 'archive detail normalization:', archiveDetailNormalizationOk === true, 'numeric setting normalization:', numericSettingNormalizationOk === true, 'reward summary normalization:', rewardSummaryNormalizationOk === true, 'archive shape normalization:', archiveShapeNormalizationOk === true, 'roster market boundary:', rosterMarketBoundaryOk === true, 'unknown archive key cleanup:', unknownArchiveKeyCleanupOk === true, 'roster archive key cleanup:', rosterArchiveKeyCleanupOk === true, 'inventory archive key cleanup:', inventoryArchiveKeyCleanupOk === true, 'market archive key cleanup:', marketArchiveKeyCleanupOk === true, 'archive bootstrap:', archiveBootstrapOk === true, 'material source:', materialSourceOk === true, 'combat report analysis:', combatReportAnalysisOk === true, 'stock conversion:', stockConversionOk === true, 'zone recommendation:', zoneRecommendationOk === true, 'loadout preview:', loadoutPreviewOk === true, 'placement hint:', placementOk === true, 'card upgrade hint:', cardUpgradeHintOk === true, 'equipment upgrade hint:', equipmentUpgradeHintOk === true, 'market afford hint:', marketAffordHintOk === true, 'promotion hint:', promotionHintOk === true, 'character select:', characterSelectOk === true, 'menu button feedback:', menuButtonFeedbackOk === true, 'guarded cloud save:', cloudSaveOk === true, 'cloud save browser E2E:', cloudSaveBrowserE2EOk === true, 'web bundle privacy/pruning:', webBundlePrivacyOk === true, 'save rules/source privacy:', saveRulesOk === true && sourcePrivacyOk === true);
 
@@ -463,7 +586,7 @@ globalThis.confirm = () => true;
 globalThis.window = globalThis;
 
 try {
-  eval(`${code}\n;globalThis.__prototype = { get state() { return state; }, startNight, enterSiegeStandby, standbyTick, finalizeMorning, staminaReminderEnabled, settleOfflineProgress, resourceText, resourceEntriesText, monsterAvatarHtml, heroStats, attackHits, criticalStrike, raceDamageMult, SKILL_COOLDOWNS, jobPassive, refineTraitBonus, makeEquipment, equipmentCard, combatPower, siegeThreat, defenseBuildingBonuses, applyHomeDefenseBonuses, setupDefenders, battleTick, settleNight, defenseRoTick, startWorldSkirmish, startEventBossBattle, openEventBossPreview, worldTick, settleWorld, beginWorldCombat, castWorldSkill, worldSkillBarHtml, updateAutoHunt, findPath, passablePathPoint, randomPatrolPoint, nearestLootDrop, promoteHero, renderMarket, buyListing, sellEquipment, sellCard, decomposeEquipment, reforgeEquipment, upgradeEquipment, upgradeFacility, resourceCap, claimMilestone, isUnlocked, encodeSave, decodeSave, normalizeState, oneClickUpdate, craft, renderWorldMap, productionTick, zoneOutpostResource, outpostState, outpostUnlocked, assignOutpost, releaseOutpost, outpostZoneOfHero, MAX_OUTPOST_LEVEL, outpostUpgradeCost, outpostUpgradeState, upgradeOutpost, upgradeMaterialGaps, OUTPOST_RESOURCE_PRIORITY, openMapNodeModal, renderWorldLootPanel, renderWorldQuests, nextStepsTrackerHtml, worldReadinessHtml, renderHomeRewardPanel, claimWorldQuest, cardRemovalState, removeSocketCard, CARD_REMOVE_COST, CARD_REMOVE_SUCCESS_CHANCE, punchSocket, rosterCap, setHomePlot, insertSocket, upgradeSocketCard, refineEquipment, bagHtml, openBagModal, inspectEquipment, renderGacha, exploitsWeakness, renderUnits, heroCard, attackTypeLabel, renderSkillBook, advancementHtml, availableRecruitJobs, homePoolPreviewJobs, activeGuideMilestoneId, openBranchChoice, chooseBranch, makeCharacter, heroDetailModalHtml, finalGuardianText, EVENT_BOSSES, JOBS, recruitJobWeight, jobDisplayRarity, seedProtagonist, confirmIntroName, openIntroName, BOSS_PROFILES, MONSTERS, WORLD_ZONES, ZONE_ENCOUNTERS, ZONE_NORMAL_POOL, JOB_META, RESOURCE_LABELS, ATTACK_TYPE_LABELS, EQUIPMENT_POOL, EQUIP_SETS, EQUIP_SLOTS, POSITIONS, defaultPosition, ADV_STAGE_LEVELS, EQUIP_QUALITY, EQUIP_CRAFT, SOCKET_POOL, RECIPES, BUILDINGS, PLOT_BUILD_COSTS, DECOMPOSE_REWARDS, MILESTONES, WORLD_QUESTS, RARITIES, GUIDE_MILESTONE_IDS, GUIDE_STEPS, HOME_BUILDING_DEFS, JOB_PASSIVES, SKILL_COOLDOWNS, RESOURCE_ICONS, COMBAT_TRAITS, AVATAR_COLORS, AVATAR_HATS, STATUS_DEFS, normalizeStatuses, applyCombatStatus, statusList, applyAttackStatus, statusTypeForAttack, statusDamageTakenMult, statusDefMult, statusSpRegenMult, statusSkipsTurn, tickUnitStatuses, statusBubbles, BOSS_PHASE_THRESHOLDS, bossPhaseIndex, bossPhaseReduction, bossPhaseAttackMult, bossPhaseSpeedMult, incomingDamageTakenMult, bossPhaseSnapshot, defenderTaunting, defenderTargetRank, pickDefenderTarget, REPUTATION_THRESHOLDS, REPUTATION_BONUSES, reputationLevel, zoneReputationRecord, reputationBonus, bestReputationBonus, addZoneReputation, zoneReputationPreview, adjustedRecipeCost, recipeShortageText, recipeCostState, recipePreview, homeUpgradeState, homeUpgradePreview, buildingUpgradeCost, defenseUpgradeCost, facilityUpgradeCost, processedTier, placementState, workerTickEstimate, defenderPreview, defenseReadinessPreview, worldSquadPreview, worldExpeditionPreview, growthGapPreview, investmentOrderPreview, archiveSafetyPreview, pacingBalancePreview, squadLoadoutPreview, combatCoveragePreview, recoveryReadinessPreview, assignmentIntegrityPreview, materialSourcePreview, combatReportAnalysis, stockConversionPreview, zoneRecommendationPreview, offlinePreview, equipmentRecommendation, socketCardRecommendation, loadoutReadiness, cardUpgradeState, equipmentUpgradeState, resourceCostState, promotionState, checkMainEnding, finalBossDefeatCount, FINAL_ZONE_IDS, REPUTATION_LEVEL_REWARDS, emptyCombatReport, addReportStat, reportHtml, reportAdviceHtml, statusLegendHtml, toggleEquipmentLock, toggleCardLock, milestoneProgressText, BOSS_PHASE_HINT, decomposeReward };`);
+  eval(`${code}\n;globalThis.__prototype = { get state() { return state; }, startNight, enterSiegeStandby, standbyTick, finalizeMorning, staminaReminderEnabled, settleOfflineProgress, resourceText, resourceEntriesText, monsterAvatarHtml, heroStats, healerConsistencyCheck, attackHits, criticalStrike, raceDamageMult, SKILL_COOLDOWNS, jobPassive, refineTraitBonus, makeEquipment, equipmentCard, combatPower, siegeThreat, defenseBuildingBonuses, applyHomeDefenseBonuses, setupDefenders, battleTick, settleNight, defenseRoTick, startWorldSkirmish, startEventBossBattle, openEventBossPreview, worldTick, settleWorld, beginWorldCombat, castWorldSkill, worldSkillBarHtml, updateAutoHunt, findPath, passablePathPoint, randomPatrolPoint, nearestLootDrop, promoteHero, renderMarket, buyListing, sellEquipment, sellCard, decomposeEquipment, reforgeEquipment, upgradeEquipment, upgradeFacility, resourceCap, claimMilestone, isUnlocked, encodeSave, decodeSave, normalizeState, oneClickUpdate, craft, renderWorldMap, productionTick, zoneOutpostResource, outpostState, outpostUnlocked, assignOutpost, releaseOutpost, outpostZoneOfHero, MAX_OUTPOST_LEVEL, outpostUpgradeCost, outpostUpgradeState, upgradeOutpost, upgradeMaterialGaps, OUTPOST_RESOURCE_PRIORITY, openMapNodeModal, renderWorldLootPanel, renderWorldQuests, nextStepsTrackerHtml, worldReadinessHtml, renderHomeRewardPanel, claimWorldQuest, cardRemovalState, removeSocketCard, CARD_REMOVE_COST, CARD_REMOVE_SUCCESS_CHANCE, punchSocket, rosterCap, setHomePlot, insertSocket, upgradeSocketCard, refineEquipment, bagHtml, openBagModal, inspectEquipment, renderGacha, exploitsWeakness, renderUnits, heroCard, attackTypeLabel, renderSkillBook, advancementHtml, availableRecruitJobs, homePoolPreviewJobs, activeGuideMilestoneId, openBranchChoice, chooseBranch, makeCharacter, heroDetailModalHtml, finalGuardianText, EVENT_BOSSES, JOBS, recruitJobWeight, jobDisplayRarity, seedProtagonist, confirmIntroName, openIntroName, BOSS_PROFILES, MONSTERS, WORLD_ZONES, ZONE_ENCOUNTERS, ZONE_NORMAL_POOL, JOB_META, RESOURCE_LABELS, ATTACK_TYPE_LABELS, EQUIPMENT_POOL, EQUIP_SETS, EQUIP_SLOTS, POSITIONS, defaultPosition, ADV_STAGE_LEVELS, EQUIP_QUALITY, EQUIP_CRAFT, SOCKET_POOL, RECIPES, BUILDINGS, PLOT_BUILD_COSTS, DECOMPOSE_REWARDS, MILESTONES, WORLD_QUESTS, RARITIES, GUIDE_MILESTONE_IDS, GUIDE_STEPS, HOME_BUILDING_DEFS, JOB_PASSIVES, SKILL_COOLDOWNS, RESOURCE_ICONS, COMBAT_TRAITS, AVATAR_COLORS, AVATAR_HATS, STATUS_DEFS, normalizeStatuses, applyCombatStatus, statusList, applyAttackStatus, statusTypeForAttack, statusDamageTakenMult, statusDefMult, statusSpRegenMult, statusSkipsTurn, tickUnitStatuses, statusBubbles, BOSS_PHASE_THRESHOLDS, bossPhaseIndex, bossPhaseReduction, bossPhaseAttackMult, bossPhaseSpeedMult, incomingDamageTakenMult, bossPhaseSnapshot, defenderTaunting, defenderTargetRank, pickDefenderTarget, REPUTATION_THRESHOLDS, REPUTATION_BONUSES, reputationLevel, zoneReputationRecord, reputationBonus, bestReputationBonus, addZoneReputation, zoneReputationPreview, adjustedRecipeCost, recipeShortageText, recipeCostState, recipePreview, homeUpgradeState, homeUpgradePreview, buildingUpgradeCost, defenseUpgradeCost, facilityUpgradeCost, processedTier, placementState, workerTickEstimate, defenderPreview, defenseReadinessPreview, worldSquadPreview, worldExpeditionPreview, growthGapPreview, investmentOrderPreview, archiveSafetyPreview, pacingBalancePreview, squadLoadoutPreview, combatCoveragePreview, recoveryReadinessPreview, assignmentIntegrityPreview, materialSourcePreview, combatReportAnalysis, stockConversionPreview, zoneRecommendationPreview, offlinePreview, equipmentRecommendation, socketCardRecommendation, loadoutReadiness, cardUpgradeState, equipmentUpgradeState, resourceCostState, promotionState, checkMainEnding, finalBossDefeatCount, FINAL_ZONE_IDS, REPUTATION_LEVEL_REWARDS, emptyCombatReport, addReportStat, reportHtml, reportAdviceHtml, statusLegendHtml, toggleEquipmentLock, toggleCardLock, milestoneProgressText, BOSS_PHASE_HINT, decomposeReward };`);
   console.log('rendered buildingList chars:', getElement('buildingList').innerHTML.length, 'home map:', getElement('buildingList').innerHTML.includes('我的家園配置') && getElement('buildingList').innerHTML.includes('home-grid'), 'quest:', getElement('buildingList').innerHTML.includes('引導任務'));
   const p = globalThis.__prototype;
   const smokeKnight = p.makeCharacter('knight', 'rare', p.state);
@@ -537,6 +660,8 @@ try {
   if (!worldPreview.text.includes('遠征隊預覽') || worldPreview.totalPower < 0 || worldPreview.squad.length !== 1 || worldPreview.tauntCount !== 1 || worldPreview.healerCount !== 0 || !worldPreview.risks.some(risk => risk.includes('治療'))) throw new Error('world squad preview failed');
   const expeditionPreview = globalThis.__prototype.worldExpeditionPreview();
   if (!expeditionPreview.text.includes('遠征補給預覽：') || expeditionPreview.staminaCost !== 15 || expeditionPreview.expGain < 0 || !expeditionPreview.resources.coin || expeditionPreview.companionCap < 0 || !Array.isArray(expeditionPreview.risks) || !Array.isArray(expeditionPreview.recommendations)) throw new Error('expedition preview failed');
+  const readiness = expeditionPreview.roleReadiness;
+  if (!readiness || !Number.isInteger(readiness.tauntCount) || !Number.isInteger(readiness.healSkillCount) || !Number.isInteger(readiness.dpsCount) || typeof readiness.missingTaunt !== 'boolean' || typeof readiness.missingHealSkill !== 'boolean' || typeof readiness.missingDps !== 'boolean') throw new Error('expedition role readiness failed');
   const growthPreview = globalThis.__prototype.growthGapPreview();
   if (!growthPreview.text.includes('成長缺口預覽：') || !Array.isArray(growthPreview.groups.defense) || !Array.isArray(growthPreview.groups.world) || !Array.isArray(growthPreview.groups.production) || !Array.isArray(growthPreview.groups.idle) || !Array.isArray(growthPreview.priorities) || !Array.isArray(growthPreview.recommendations) || growthPreview.issueCount < 0) throw new Error('growth gap preview failed');
   const stockPreview = globalThis.__prototype.stockConversionPreview();
@@ -571,7 +696,9 @@ try {
   const coverage = globalThis.__prototype.combatCoveragePreview();
   if (!coverage.text.includes('戰術覆蓋預覽：') || !Array.isArray(coverage.units) || !Array.isArray(coverage.statusTypes) || !Array.isArray(coverage.races) || typeof coverage.counterCount !== 'number' || !Array.isArray(coverage.risks) || !Array.isArray(coverage.recommendations)) throw new Error('combat coverage preview failed');
   const recovery = globalThis.__prototype.recoveryReadinessPreview();
-  if (!recovery.text.includes('恢復預覽：') || typeof recovery.injuredCount !== 'number' || typeof recovery.healerCount !== 'number' || typeof recovery.potionHp !== 'number' || !Array.isArray(recovery.risks) || !Array.isArray(recovery.recommendations) || !recovery.potionCost) throw new Error('recovery readiness preview failed');
+  if (!recovery.text.includes('恢復預覽：') || typeof recovery.injuredCount !== 'number' || typeof recovery.healerCount !== 'number' || typeof recovery.healStatOnlyCount !== 'number' || typeof recovery.potionHp !== 'number' || !Array.isArray(recovery.risks) || !Array.isArray(recovery.recommendations) || !recovery.potionCost) throw new Error('recovery readiness preview failed');
+  const healerConsistency = globalThis.__prototype.healerConsistencyCheck();
+  if (!Array.isArray(healerConsistency.inconsistencies) || !Array.isArray(healerConsistency.statOnlySupports) || !Array.isArray(healerConsistency.entries) || healerConsistency.inconsistencies.length || healerConsistency.statOnlySupports.length) throw new Error('healer metadata consistency check failed');
   const assignment = globalThis.__prototype.assignmentIntegrityPreview();
   if (!assignment.text.includes('指派一致性檢查：') || !Array.isArray(assignment.unknownAssignments) || !Array.isArray(assignment.workerMismatches) || !Array.isArray(assignment.injuredAssigned) || typeof assignment.conflictCount !== 'number' || !Array.isArray(assignment.recommendations)) throw new Error('assignment integrity preview failed');
   const reportAnalysis = globalThis.__prototype.combatReportAnalysis({ attacks: 10, damage: 20, taken: 40, heal: 5, crits: 2, misses: 3, statuses: 0, taunted: 0 });

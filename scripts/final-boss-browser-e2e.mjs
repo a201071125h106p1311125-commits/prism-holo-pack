@@ -232,16 +232,76 @@ try {
       g.selectWorldZone(bossZone.id);
     }
 
-    const combatDefenders = blockedByGate ? [] : g.state.world.defenders.map(defender => ({
-      uid: defender.uid,
-      name: defender.name,
-      hp: defender.hp,
-      maxHp: defender.maxHp,
-      heal: defender.heal,
-      taunting: defender.taunting,
-      skill: defender.skill?.id || g.heroSkill(defender)?.id || null
-    }));
+    const combatDefenders = blockedByGate ? [] : g.state.world.defenders.map(defender => {
+      const linkedHero = g.state.roster.find(hero => hero.uid === defender.uid);
+      const linkedStats = linkedHero ? g.heroStats(linkedHero) : null;
+      const linkedEquipment = g.state.equipment.filter(eq => Number(eq.boundHero) === Number(linkedHero?.uid));
+      const linkedCards = linkedEquipment.flatMap(eq => (eq.slots || []).filter(Boolean)
+        .map(cardUid => g.state.socketCards.find(card => Number(card.uid) === Number(cardUid)))
+        .filter(Boolean));
+      const cardLevelTotal = linkedCards.reduce((sum, card) => sum + Number(card.level || 1), 0);
+      return {
+        uid: defender.uid,
+        name: defender.name,
+        level: linkedHero?.level ?? null,
+        advanceStage: linkedHero?.advanceStage ?? null,
+        hp: defender.hp,
+        maxHp: defender.maxHp,
+        atk: linkedStats?.atk ?? null,
+        def: linkedStats?.def ?? null,
+        power: linkedHero ? g.combatPower(linkedHero) : null,
+        heal: defender.heal,
+        taunting: defender.taunting,
+        skill: defender.skill?.id || g.heroSkill(defender)?.id || null,
+        skillProfile: linkedHero ? g.heroSkillProfile(linkedHero) : null,
+        equipment: linkedEquipment.map(eq => ({
+          slot: eq.slot,
+          quality: eq.quality,
+          refine: Number(eq.refine || 0),
+          cardCount: (eq.slots || []).filter(Boolean).length
+        })),
+        equipmentCount: linkedEquipment.length,
+        equipmentRefineTotal: linkedEquipment.reduce((sum, eq) => sum + Number(eq.refine || 0), 0),
+        cardCount: linkedCards.length,
+        cardLevelTotal,
+        averageCardLevel: linkedCards.length ? Math.round((cardLevelTotal / linkedCards.length) * 10) / 10 : null,
+        dead: Boolean(defender.dead)
+      };
+    });
     const combatEnemies = blockedByGate ? [] : g.state.world.enemies;
+    const enemyForce = combatEnemies.map(enemy => ({
+      eid: enemy.eid,
+      name: enemy.name,
+      level: enemy.level ?? null,
+      boss: Boolean(enemy.boss),
+      hp: enemy.hp,
+      maxHp: enemy.maxHp,
+      atk: enemy.atk ?? null,
+      power: enemy.power ?? null,
+      race: enemy.race ?? null,
+      weakness: enemy.weakness ?? null
+    }));
+    const enemyForceSummary = {
+      count: enemyForce.length,
+      bossCount: enemyForce.filter(enemy => enemy.boss).length,
+      minionCount: enemyForce.filter(enemy => !enemy.boss).length,
+      totalHp: enemyForce.reduce((sum, enemy) => sum + Math.max(0, enemy.hp || 0), 0),
+      totalMaxHp: enemyForce.reduce((sum, enemy) => sum + Math.max(0, enemy.maxHp || 0), 0),
+      totalPower: enemyForce.reduce((sum, enemy) => sum + Math.max(0, enemy.power || 0), 0)
+    };
+    const partyPower = combatDefenders.reduce((sum, defender) => sum + Math.max(0, defender.power || 0), 0);
+    const unboundEquipment = g.state.equipment.filter(eq => eq.boundHero == null);
+    const unboundCards = g.state.socketCards.filter(card => card.boundEquip == null);
+    const inventoryBefore = {
+      equipmentCount: g.state.equipment.length,
+      unboundEquipmentCount: unboundEquipment.length,
+      equipmentRefineTotal: g.state.equipment.reduce((sum, eq) => sum + Number(eq.refine || 0), 0),
+      unboundEquipmentRefineTotal: unboundEquipment.reduce((sum, eq) => sum + Number(eq.refine || 0), 0),
+      cardCount: g.state.socketCards.length,
+      unboundCardCount: unboundCards.length,
+      cardLevelTotal: g.state.socketCards.reduce((sum, card) => sum + Number(card.level || 1), 0),
+      unboundCardLevelTotal: unboundCards.reduce((sum, card) => sum + Number(card.level || 1), 0)
+    };
 
     return {
       zoneId: bossZone.id,
@@ -254,7 +314,11 @@ try {
       gate,
       mode: blockedByGate ? 'idle' : g.state.world.mode,
       defenders: combatDefenders,
+      partyPower,
+      inventoryBefore,
       enemyCount: combatEnemies.length,
+      enemyForce,
+      enemyForceSummary,
       bossEnemy: blockedByGate ? null : (combatEnemies.find(enemy => enemy.boss) || null),
       playerBranch: player.job,
       advancement: JSON.parse(JSON.stringify(g.state.advancement || {})),
@@ -262,29 +326,57 @@ try {
       promotion: g.state.roster.map(hero => {
         const promo = g.promotionState(hero);
         const expToPromote = typeof promo.expToPromote === 'number' ? promo.expToPromote : 0;
-        return { uid: hero.uid, name: hero.name, job: hero.job, assignment: hero.assignment, level: hero.level, exp: hero.exp || 0, expThreshold: promo.expThreshold ?? hero.level * 20, expToPromote, ready: Boolean(promo.ready), levelEnough: Boolean(promo.levelEnough), materialEnough: Boolean(promo.materialEnough), hint: promo.hint };
+        const boundEquipment = g.state.equipment.filter(eq => Number(eq.boundHero) === Number(hero.uid));
+        const boundCards = boundEquipment.flatMap(eq => (eq.slots || []).filter(Boolean)
+          .map(cardUid => g.state.socketCards.find(card => Number(card.uid) === Number(cardUid)))
+          .filter(Boolean));
+        return { uid: hero.uid, name: hero.name, job: hero.job, assignment: hero.assignment, injured: Boolean(hero.injured), level: hero.level, exp: hero.exp || 0, expThreshold: promo.expThreshold ?? hero.level * 20, expToPromote, ready: Boolean(promo.ready), levelEnough: Boolean(promo.levelEnough), materialEnough: Boolean(promo.materialEnough), hint: promo.hint, equipmentCount: boundEquipment.length, cardCount: boundCards.length };
       }),
       squadSupport: (() => {
         const worldHeroes = g.state.roster.filter(hero => hero.assignment === 'world' && !hero.injured);
         const taunters = worldHeroes.filter(hero => g.defenderTaunting(hero)).length;
         const healers = worldHeroes.filter(hero => healAmount(hero) > 0).length;
-        return { taunters, healers, missingTaunt: worldHeroes.length > 0 && taunters === 0, missingHealer: worldHeroes.length > 0 && healers === 0 };
+        const healSkillCount = worldHeroes.filter(hero => g.heroSkillProfile(hero) === 'heal').length;
+        const healStatOnlyCount = worldHeroes.filter(hero => healAmount(hero) > 0 && g.heroSkillProfile(hero) !== 'heal').length;
+        const dpsCount = worldHeroes.filter(hero => Number(g.heroStats(hero).atk || 0) > 0 || hasSkill(hero)).length;
+        return {
+          taunters,
+          healers,
+          healSkillCount,
+          healStatOnlyCount,
+          dpsCount,
+          missingTaunt: worldHeroes.length > 0 && taunters === 0,
+          missingHealer: worldHeroes.length > 0 && healers === 0,
+          missingHealSkill: worldHeroes.length > 0 && healSkillCount === 0,
+          missingDps: worldHeroes.length > 0 && dpsCount === 0
+        };
       })(),
+      readinessPreview: {
+        growth: g.growthGapPreview(),
+        squad: g.squadLoadoutPreview(),
+        expedition: g.worldExpeditionPreview(g.currentZone(), true),
+        recovery: g.recoveryReadinessPreview()
+      },
       lineupPolicy: bossSupport.length ? 'player-home-support-world' : 'starter-home-player-world',
       grindLog
     };
   });
 
   report.bossSnapshot = prepared;
+  report.bossPreBattle = prepared.bossEnemy ? JSON.parse(JSON.stringify(prepared.bossEnemy)) : null;
   report.grindLog = prepared.grindLog;
   report.promotion = prepared.promotion;
   report.squadSupport = prepared.squadSupport;
+  report.readinessPreview = prepared.readinessPreview;
   report.resourcesBefore = prepared.resourcesBefore;
   report.staminaBefore = prepared.staminaBefore;
   report.resourcesAfter = null;
   report.staminaAfter = null;
   report.clearedZonesAfter = null;
   report.resourceDelta = null;
+  report.inventoryAfter = null;
+  report.inventoryDelta = null;
+  report.lootSummary = null;
   report.lastLoot = null;
 
   if (prepared.blockedByGate) {
@@ -360,37 +452,80 @@ try {
       eid: item.message?.eid ?? null,
       uid: item.message?.uid ?? null,
       targetEid: item.message?.eid ?? item.message?.targetEid ?? null,
+      targetUid: item.message?.targetUid ?? null,
       state: item.message?.state ?? null,
+      skill: item.message?.skill ?? null,
       amount: Number(item.message?.amount || 0),
       hp: Number(item.message?.hp || 0),
+      heal: Number(item.message?.heal || 0),
+      sp: Number(item.message?.sp || 0),
+      spSpent: Number.isFinite(Number(item.message?.spSpent)) ? Number(item.message.spSpent) : null,
+      skillCooldown: Number(item.message?.skillCooldown || 0),
       miss: Boolean(item.message?.miss),
       crit: Boolean(item.message?.crit),
-      statuses: Array.isArray(item.message?.statuses) ? item.message.statuses.length : 0
+      statuses: Array.isArray(item.message?.statuses) ? item.message.statuses.length : 0,
+      healBeforeHp: item.message?.healBeforeHp ?? null,
+      healAfterHp: item.message?.healAfterHp ?? null,
+      healOver: Number(item.message?.healOver || 0),
+      skillName: item.message?.skillName ?? item.message?.skill ?? null
     })));
     report.frameBridgeLog = await worldFrame.evaluate(() => (window.__roMessages || []).map(item => ({
       at: item.at,
       type: item.message?.type,
       uid: item.message?.uid ?? null,
-      targetEid: item.message?.eid ?? item.message?.targetEid ?? null
+      targetEid: item.message?.eid ?? item.message?.targetEid ?? null,
+      targetUid: item.message?.targetUid ?? null,
+      skill: item.message?.skill ?? null,
+      heal: Number(item.message?.heal || 0)
     }))).catch(() => []);
 
     const afterState = await page.evaluate(() => {
       const g = window.__e2ePublicFlow;
+      const unboundEquipment = g.state.equipment.filter(eq => eq.boundHero == null);
+      const unboundCards = g.state.socketCards.filter(card => card.boundEquip == null);
+      const loot = g.state.world.lastLoot;
       return {
         resourcesAfter: JSON.parse(JSON.stringify(g.state.resources)),
         staminaAfter: g.state.stamina,
         clearedZonesAfter: Object.keys(g.state.stats.clearedZones).length,
-        lastLoot: g.state.world.lastLoot ? {
-          win: Boolean(g.state.world.lastLoot.win),
-          zoneId: g.state.world.lastLoot.zoneId,
-          target: g.state.world.lastLoot.target
+        inventoryAfter: {
+          equipmentCount: g.state.equipment.length,
+          unboundEquipmentCount: unboundEquipment.length,
+          cardCount: g.state.socketCards.length,
+          unboundCardCount: unboundCards.length
+        },
+        lastLoot: loot ? {
+          win: Boolean(loot.win),
+          zoneId: loot.zoneId,
+          target: loot.target
+        } : null,
+        lootSummary: loot ? {
+          win: Boolean(loot.win),
+          zoneId: loot.zoneId,
+          target: loot.target,
+          expGain: Number(loot.expGain || 0),
+          firstClear: Boolean(loot.firstClear),
+          bossKill: Boolean(loot.bossKill),
+          resources: JSON.parse(JSON.stringify(loot.resources || {})),
+          equipment: [...(loot.equipment || [])],
+          cards: [...(loot.cards || [])],
+          crystals: [...(loot.crystals || [])],
+          bonuses: [...(loot.bonuses || [])]
         } : null
       };
     });
     report.resourcesAfter = afterState.resourcesAfter;
     report.staminaAfter = afterState.staminaAfter;
     report.clearedZonesAfter = afterState.clearedZonesAfter;
+    report.inventoryAfter = afterState.inventoryAfter;
     report.lastLoot = report.lastLoot || afterState.lastLoot;
+    report.lootSummary = afterState.lootSummary;
+    report.inventoryDelta = {
+      equipmentCount: afterState.inventoryAfter.equipmentCount - prepared.inventoryBefore.equipmentCount,
+      unboundEquipmentCount: afterState.inventoryAfter.unboundEquipmentCount - prepared.inventoryBefore.unboundEquipmentCount,
+      cardCount: afterState.inventoryAfter.cardCount - prepared.inventoryBefore.cardCount,
+      unboundCardCount: afterState.inventoryAfter.unboundCardCount - prepared.inventoryBefore.unboundCardCount
+    };
     report.resourceDelta = Object.fromEntries(
       Object.keys(afterState.resourcesAfter).map(key => [
         key,
@@ -399,30 +534,122 @@ try {
     );
 
     const combatEvents = report.bridgeLog.filter(item => [
-      'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion', 'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
+      'ro:enemyDamage', 'ro:enemyDead', 'ro:playerDamage', 'ro:potion', 'ro:playerStatus', 'ro:playerSkill', 'ro:lootPickup', 'ro:lootDone'
     ].includes(item.type));
     const enemyDamageEvents = combatEvents.filter(item => item.type === 'ro:enemyDamage');
     const playerDamageEvents = combatEvents.filter(item => item.type === 'ro:playerDamage');
+    const statusHealEvents = report.bridgeLog.filter(item => item.type === 'ro:playerStatus' && Number(item.heal) > 0);
+    const skillHealEvents = report.bridgeLog.filter(item => item.type === 'ro:playerSkill' && Number(item.heal) > 0);
+    const potionHealEvents = report.bridgeLog.filter(item => item.type === 'ro:potion' && Number(item.heal) > 0);
     const stateEvents = report.bridgeLog.filter(item => item.type === 'ro:combatState');
     const requestSkillEvents = report.frameBridgeLog.filter(item => item.type === 'ro:requestSkill');
     const firstCombatAt = combatEvents[0]?.at || null;
     const lastCombatAt = combatEvents[combatEvents.length - 1]?.at || null;
     const latestBoss = latestBattleSnapshot?.enemies?.find(enemy => enemy.boss) || null;
+    const bossEid = prepared.bossEnemy?.eid ?? null;
+    const bossDamageEvents = enemyDamageEvents.filter(item => String(item.eid) === String(bossEid));
     const partyDeathEvents = playerDamageEvents.filter(item => Number(item.hp || 0) <= 0);
     const partyDeathUids = new Set(partyDeathEvents.map(item => String(item.uid)));
     const partyDeaths = partyDeathUids.size;
     const partySurvivors = Math.max(0, (prepared.defenders?.length || 0) - partyDeaths);
+    const enemyDamageTakenTotal = enemyDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0);
+    const partyDamageTakenTotal = playerDamageEvents.reduce((sum, item) => sum + item.amount, 0);
+    const durationMs = firstCombatAt && lastCombatAt ? Math.max(0, lastCombatAt - firstCombatAt) : 0;
+    const durationSec = durationMs / 1000;
+    const partyHpBefore = prepared.defenders.reduce((sum, defender) => sum + Math.max(0, Number(defender.hp || 0)), 0);
+    const partyMaxHpBefore = prepared.defenders.reduce((sum, defender) => sum + Math.max(0, Number(defender.maxHp || 0)), 0);
+    const partyHpAfter = latestBattleSnapshot?.defenders.reduce((sum, defender) => sum + Math.max(0, Number(defender.hp || 0)), 0) ?? partyHpBefore;
+    const partyMaxHpAfter = latestBattleSnapshot?.defenders.reduce((sum, defender) => sum + Math.max(0, Number(defender.maxHp || 0)), 0) ?? partyMaxHpBefore;
+    const enemyHpAfter = latestBattleSnapshot?.enemies.reduce((sum, enemy) => sum + Math.max(0, Number(enemy.hp || 0)), 0) ?? 0;
+    const enemyMaxHpAfter = latestBattleSnapshot?.enemies.reduce((sum, enemy) => sum + Math.max(0, Number(enemy.maxHp || 0)), 0) ?? 0;
+    const bossPreBattleHp = Number(prepared.bossEnemy?.maxHp || prepared.bossEnemy?.hp || 0) || null;
+    const healTotal = Number(report.combatReport?.heal || 0);
+    const healTimeline = [...statusHealEvents, ...potionHealEvents]
+      .sort((a, b) => a.at - b.at)
+      .map(item => ({
+        uid: item.uid,
+        targetUid: item.targetUid,
+        source: item.type === 'ro:potion' ? 'potion' : 'skill-or-status',
+        heal: Number(item.heal || 0),
+        healBeforeHp: item.healBeforeHp ?? null,
+        healAfterHp: item.healAfterHp ?? null,
+        healOver: Number(item.healOver || 0),
+        skillName: item.skillName || null,
+        timingMs: Number(firstCombatAt ? item.at - firstCombatAt : item.at)
+      }));
+    const healTimingMs = healTimeline.map(item => item.timingMs);
+    const healIntervals = healTimingMs.slice(1).map((time, index) => Math.max(0, time - healTimingMs[index]));
+    const healOverTotal = statusHealEvents.reduce((sum, item) => sum + Number(item.healOver || 0), 0);
+    const skillSpentTotal = combatEvents.filter(item => item.type === 'ro:playerSkill').reduce((sum, item) => sum + Number(item.spSpent || 0), 0);
+    const defenderNameByUid = new Map((prepared.defenders || []).map(defender => [String(defender.uid), defender.name]));
+    const defenderHpAfterByUid = new Map((latestBattleSnapshot?.defenders || []).map(defender => [String(defender.uid), Number(defender.hp || 0)]));
+    const defenderDamageMap = new Map();
+    (prepared.defenders || []).forEach(defender => {
+      const uid = String(defender.uid);
+      defenderDamageMap.set(uid, { uid, name: defender.name || defenderNameByUid.get(uid) || null, damageTaken: 0, events: 0, deaths: 0, deathTimingMs: [], hpAfter: defenderHpAfterByUid.has(uid) ? defenderHpAfterByUid.get(uid) : null });
+    });
+    playerDamageEvents.forEach(item => {
+      const uid = String(item.uid);
+      if (!defenderDamageMap.has(uid)) defenderDamageMap.set(uid, { uid, name: defenderNameByUid.get(uid) || null, damageTaken: 0, events: 0, deaths: 0, deathTimingMs: [], hpAfter: defenderHpAfterByUid.has(uid) ? defenderHpAfterByUid.get(uid) : null });
+      const entry = defenderDamageMap.get(uid);
+      entry.damageTaken += Number(item.amount || 0);
+      entry.events += 1;
+      if (Number(item.hp || 0) <= 0) {
+        entry.deaths += 1;
+        entry.deathTimingMs.push(Number(firstCombatAt ? item.at - firstCombatAt : item.at));
+      }
+    });
+    const defenderDamageTaken = [...defenderDamageMap.values()].sort((a, b) => b.damageTaken - a.damageTaken);
+
+    const enemyHpAfterByEid = new Map((latestBattleSnapshot?.enemies || []).map(enemy => [String(enemy.eid), Number(enemy.hp || 0)]));
+    const enemyDeadEids = new Set(combatEvents.filter(item => item.type === 'ro:enemyDead').map(item => String(item.eid)));
+    const enemyDamageMap = new Map();
+    (prepared.enemyForce || []).forEach(enemy => {
+      const eid = String(enemy.eid);
+      enemyDamageMap.set(eid, { eid, name: enemy.name || null, boss: Boolean(enemy.boss), damageTaken: 0, events: 0, misses: 0, deaths: enemyDeadEids.has(eid) ? 1 : 0, hpAfter: enemyHpAfterByEid.has(eid) ? enemyHpAfterByEid.get(eid) : null });
+    });
+    enemyDamageEvents.forEach(item => {
+      const eid = String(item.eid);
+      if (!enemyDamageMap.has(eid)) enemyDamageMap.set(eid, { eid, name: null, boss: false, damageTaken: 0, events: 0, misses: 0, deaths: enemyDeadEids.has(eid) ? 1 : 0, hpAfter: enemyHpAfterByEid.has(eid) ? enemyHpAfterByEid.get(eid) : null });
+      const entry = enemyDamageMap.get(eid);
+      entry.events += 1;
+      if (item.miss) entry.misses += 1;
+      else entry.damageTaken += Number(item.amount || 0);
+    });
+    const enemyDamageTakenByUnit = [...enemyDamageMap.values()].sort((a, b) => Number(b.boss) - Number(a.boss) || b.damageTaken - a.damageTaken);
 
     report.combatStats = {
-      durationMs: firstCombatAt && lastCombatAt ? Math.max(0, lastCombatAt - firstCombatAt) : 0,
+      durationMs,
+      durationSec: Math.round(durationSec * 10) / 10,
       enemyKills: new Set(combatEvents.filter(item => item.type === 'ro:enemyDead').map(item => String(item.eid))).size,
       enemyDamageEvents: enemyDamageEvents.length,
-      enemyDamageTotal: enemyDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0),
+      enemyDamageTotal: enemyDamageTakenTotal,
+      partyDamageDealtTotal: enemyDamageTakenTotal,
+      enemyDamagePerSec: durationSec > 0 ? Math.round((enemyDamageTakenTotal / durationSec) * 10) / 10 : 0,
       enemyCrits: enemyDamageEvents.filter(item => item.crit).length,
       enemyMisses: enemyDamageEvents.filter(item => item.miss).length,
       playerDamageEvents: playerDamageEvents.length,
-      playerDamageTakenTotal: playerDamageEvents.reduce((sum, item) => sum + item.amount, 0),
-      healTotal: Number(report.combatReport?.heal || 0),
+      playerDamageTakenTotal: partyDamageTakenTotal,
+      enemyDamageDealtTotal: partyDamageTakenTotal,
+      damageExchangeRatio: partyDamageTakenTotal > 0 ? Math.round((enemyDamageTakenTotal / partyDamageTakenTotal) * 100) / 100 : null,
+      partyDamageTakenPerSec: durationSec > 0 ? Math.round((partyDamageTakenTotal / durationSec) * 10) / 10 : 0,
+      partyHpBefore,
+      partyMaxHpBefore,
+      partyHpAfter,
+      partyMaxHpAfter,
+      partyHpPercentAfter: partyMaxHpAfter > 0 ? Math.round((partyHpAfter / partyMaxHpAfter) * 100) / 100 : null,
+      enemyHpAfter,
+      enemyMaxHpAfter,
+      enemyHpPercentAfter: enemyMaxHpAfter > 0 ? Math.round((enemyHpAfter / enemyMaxHpAfter) * 100) / 100 : null,
+      healTotal,
+      healToDamageTakenRatio: partyDamageTakenTotal > 0 ? Math.round((healTotal / partyDamageTakenTotal) * 100) / 100 : null,
+      defenderDamageTaken,
+      enemyDamageTakenByUnit,
+      healEvents: statusHealEvents.length + potionHealEvents.length,
+      skillHealEvents: skillHealEvents.length,
+      skillHealTotal: skillHealEvents.reduce((sum, item) => sum + Number(item.heal || 0), 0),
+      potionHealEvents: potionHealEvents.length,
+      potionHealTotal: potionHealEvents.reduce((sum, item) => sum + Number(item.heal || 0), 0),
       tauntCount: Number(report.combatReport?.taunted || 0),
       statusCount: Number(report.combatReport?.statuses || 0),
       reportMoves: Number(report.combatReport?.moves || 0),
@@ -432,12 +659,37 @@ try {
       partyDeathTimingMs: partyDeathEvents.map(item => Number(firstCombatAt ? item.at - firstCombatAt : item.at)),
       bossKilled: Boolean(latestBoss?.dead),
       bossFinalHp: latestBoss ? Number(latestBoss.hp) : null,
+      bossPreBattleHp,
+      bossHpPercent: bossPreBattleHp && latestBoss ? Math.round((Number(latestBoss.hp) / bossPreBattleHp) * 100) / 100 : null,
+      bossDamageTakenEvents: bossDamageEvents.length,
+      bossDamageTakenTotal: bossDamageEvents.filter(item => !item.miss).reduce((sum, item) => sum + item.amount, 0),
       potionEvents: combatEvents.filter(item => item.type === 'ro:potion').length,
       lootPickups: combatEvents.filter(item => item.type === 'ro:lootPickup').length,
       lootDone: combatEvents.filter(item => item.type === 'ro:lootDone').length,
       skillEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').length,
       requestSkillEvents: requestSkillEvents.length,
       skillTimingMs: combatEvents.filter(item => item.type === 'ro:playerSkill').map(item => Number(firstCombatAt ? item.at - firstCombatAt : item.at)),
+      skillTargetEvents: combatEvents.filter(item => item.type === 'ro:playerSkill').map(item => ({
+        uid: item.uid,
+        skill: item.skill,
+        targetEid: item.targetEid,
+        targetUid: item.targetUid,
+        heal: Number(item.heal || 0),
+        timingMs: Number(firstCombatAt ? item.at - firstCombatAt : item.at)
+      })),
+      enemySkillTargets: combatEvents.filter(item => item.type === 'ro:playerSkill' && item.targetEid != null).length,
+      allySkillTargets: combatEvents.filter(item => item.type === 'ro:playerSkill' && item.targetUid != null).length,
+      healTargetEvents: healTimeline,
+      healTimeline,
+      healOverTotal,
+      skillSpentTotal,
+      healFirstTimingMs: healTimingMs[0] ?? null,
+      healLastTimingMs: healTimingMs[healTimingMs.length - 1] ?? null,
+      healAverageIntervalMs: healIntervals.length ? Math.round(healIntervals.reduce((sum, interval) => sum + interval, 0) / healIntervals.length) : null,
+      healMaxIntervalMs: healIntervals.length ? Math.max(...healIntervals) : null,
+      healTargetedSelf: statusHealEvents.filter(item => String(item.targetUid) === String(item.uid)).length,
+      healTargetedAlly: statusHealEvents.filter(item => item.targetUid != null && String(item.targetUid) !== String(item.uid)).length,
+      healTargetMissing: statusHealEvents.filter(item => item.targetUid == null).length,
       movementStates,
       movementStateChanges: movementStates.length,
       combatStateEvents: stateEvents.length,
@@ -459,6 +711,30 @@ try {
 
   const reportActive = Boolean(report.combatReport && (report.combatReport.attacks > 0 || report.combatReport.damage > 0 || report.combatReport.taken > 0));
   report.realBossRoVerified = !prepared.blockedByGate && report.settled && report.messageSummary.incomingTypes.includes('ro:ready') && reportActive;
+  report.verificationMatrix = {
+    realRoBattleOpened: prepared.started === true && report.messageSummary.incomingTypes.includes('ro:ready'),
+    realCombatStatsRecorded: Boolean(report.combatStats),
+    realDurationRecorded: Number.isFinite(report.combatStats?.durationSec),
+    realDeathTurnRecorded: (report.combatStats?.partyDeathTimingMs || []).length > 0,
+    realDpsCheckRecorded: Number.isFinite(report.combatStats?.enemyDamagePerSec),
+    realHealingTimelineRecorded: Array.isArray(report.combatStats?.healTimeline),
+    realPostBattleLootVerified: Boolean(report.lootSummary),
+    bossPhasePressureRecorded: false,
+    verified: false,
+    requiredChecks: [
+      'ro:ready 與即時傷害橋接',
+      '戰鬥時長、死亡時機與存活人數',
+      'Boss 階段切換與反擊壓力',
+      '我方 DPS、治療時序與 SP 消耗',
+      '戰後掉落是否支撐下一關'
+    ],
+    unverifiedReasons: report.outcome === 'stage-gate-blocked'
+      ? [
+        '未達 Stage 4、非旅人職業與 Lv.36 硬門檻，RO iframe 未開戰',
+        'Node Campaign 投影、離線預覽與結算估算不能替代即時長戰勝敗'
+      ]
+      : ['尚未取得可驗證的 RO 即時長戰戰報']
+  };
 
   const knownConsoleError = entry => /favicon\.ico|identitytoolkit\.googleapis|ERR_TUNNEL_CONNECTION_FAILED|ERR_NETWORK/i.test(`${entry.text || ''} ${entry.location?.url || ''}`);
   const unexpectedConsoleErrors = report.consoleErrors.filter(entry => !knownConsoleError(entry));

@@ -360,6 +360,7 @@
       taunting: Boolean(cfg.taunting),
       shieldTurns: num(cfg.shieldTurns, 0),
       skill: cfg.skill || null,
+      skillProfile: cfg.skillProfile || null,
       skillCooldown: Math.max(0, num(cfg.skillCooldown, 0)),
       attackType: cfg.attackType || 'physical',
       statuses: normalizeStatuses({ statuses: Array.isArray(cfg.statuses) ? cfg.statuses : [] }),
@@ -494,7 +495,7 @@
       member.targetMonster = target;
       if (!target) { member.state = 'idle'; return; }
       member.state = 'combat';
-      if (member.skill && member.skillCooldown <= 0 && member.sp >= 25) executeSkill(member, target);
+      if (skillUseful(member) && member.skillCooldown <= 0 && member.sp >= 25) executeSkill(member, target);
       attackMonsterAsDefender(member, target, dt);
     });
     // 守城戰鬥單位全倒後，工人離鎮上前最後防守；大世界編制不應含工人。
@@ -584,6 +585,7 @@
       player.aspd = Math.max(0.35, num(p.aspd, player.aspd));
       player.moveSpeed = Math.max(1.2, num(p.moveSpeed, player.moveSpeed));
       player.skill = p.skill || null;
+      player.skillProfile = p.skillProfile || player.skillProfile || null;
       player.skillCooldown = Math.max(0, num(p.skillCooldown, player.skillCooldown || 0));
       if (p.potions) player.potions = { hp: Math.max(0, num(p.potions.hp, 0)), sp: Math.max(0, num(p.potions.sp, 0)) };
       if (p.leveledUpAt) levelBeam = 1.2;
@@ -875,7 +877,7 @@
 
   function skillProfile(skill, attackType = 'physical') {
     const text = `${skill?.name || ''} ${skill?.desc || ''} ${attackType || ''}`;
-    if (/治癒|治療|癒|祝福光環|恢復|萬靈/.test(text) && !/盾|守護|壁壘|結界|屏障/.test(text)) return 'heal';
+    if (/治癒|治療|癒|祝福光環|恢復|萬靈/.test(text)) return 'heal';
     if (/盾|守護|壁壘|結界|屏障|護幕|護盾|守備|護壁/.test(text)) return 'shield';
     if (/召喚|契約|精靈|軍團/.test(text)) return 'summon';
     if (/波動|所有|全體|群體|風暴|暴雪|潮汐|海域|星骸|星環|雷霆|雷獄|旋風|連砲|砲擊|領域|地震|大地|流星|彗星|星界/.test(text)) return 'aoe';
@@ -1042,14 +1044,30 @@
   };
 
   function aliveMonsters() { return monsters.filter(monster => monster.alive); }
+  function woundedAlly(unit) {
+    return aliveDefenders().filter(u => u.hp < u.maxHp - 0.5).sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0] || null;
+  }
+
+  // 治療型技能的「值不值得放」判斷。以前只要 SP 夠就一直進詠唱，
+  // 全隊滿血時等於整晚都在唱空治療、半次普攻都打不出來（單補師小隊會完全沒傷害）。
+  function skillUseful(unit) {
+    if (!unit || !unit.skill) return false;
+    // player 端的快照不一定帶 skillProfile，這裡要跟 executeSkill 用同一套推導，
+    // 否則補師會一直進詠唱、executeSkill 又判定不值得放 → 整晚零普攻零傷害。
+    const profile = unit.skillProfile || skillProfile(unit.skill, unit.attackType);
+    if (profile === 'heal') return Boolean(woundedAlly(unit));
+    return true;
+  }
+
   function lowestAlly(unit) {
     return aliveDefenders().sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0];
   }
 
-  function postDefenderStatus(unit, heal = 0) {
+  function postDefenderStatus(unit, heal = 0, targetUid = null, healMeta = {}) {
     postParent({
       type: 'ro:playerStatus',
       uid: unit.uid,
+      targetUid,
       hp: unit.hp,
       maxHp: unit.maxHp,
       sp: unit.sp,
@@ -1057,6 +1075,10 @@
       shieldTurns: unit.shieldTurns || 0,
       skillCooldown: unit.skillCooldown || 0,
       heal,
+      healBeforeHp: healMeta.beforeHp ?? null,
+      healAfterHp: healMeta.afterHp ?? null,
+      healOver: Number(healMeta.overheal || 0),
+      skillName: healMeta.skillName || null,
       taunted: defenderTaunting(unit),
       statuses: statusSummary(unit)
     });
@@ -1092,22 +1114,34 @@
 
   function executeSkill(unit, target) {
     if (!unit.skill || unit.skillCooldown > 0 || unit.sp < 25) return false;
-    const profile = skillProfile(unit.skill, unit.attackType);
+    const profile = unit.skillProfile || skillProfile(unit.skill, unit.attackType);
+    // 治療技能原本會丟在滿血目標身上 → 溢補 0，戰報治療量永遠是 0，玩家以為補師沒作用。
+    // 沒人受傷時就不放，把 SP 留給真正需要的時候。
+    if (profile === 'heal' && !woundedAlly(unit)) return false;
     const color = skillColor(unit, profile);
     unit.sp = Math.max(0, unit.sp - 25);
     unit.skillCooldown = 4;
     unit.cast = null;
     let heal = 0;
+    let ally = null;
+    let healRaw = 0;
+    let healBeforeHp = null;
+    let healAfterHp = null;
+    let healOver = 0;
 
     if (profile === 'shield') {
       unit.shieldTurns = 2;
       spawnSkillRing(unit, color);
       spawnSparks(unit.x, unit.z, color, 12);
     } else if (profile === 'heal') {
-      const ally = lowestAlly(unit);
+      ally = woundedAlly(unit) || lowestAlly(unit);
       if (ally) {
-        heal = Math.max(6, Math.round((unit.heal || unit.atk * 0.6 + 6) * 1.4));
-        ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+        healRaw = Math.max(6, Math.round((unit.heal || unit.atk * 0.6 + 6) * 1.4));
+        healBeforeHp = ally.hp;
+        ally.hp = Math.min(ally.maxHp, ally.hp + healRaw);
+        healAfterHp = ally.hp;
+        heal = healAfterHp - healBeforeHp;
+        healOver = Math.max(0, healRaw - heal);
         ally.lastDamage = 0;
         ally.flash = 0.08;
         spawnDamageNumber(ally.x, ally.z, `治療 ${heal}`, 'hp', { y: ally.y || 0 });
@@ -1135,14 +1169,22 @@
       }
     }
 
+    const healTargetUid = heal > 0 ? (ally?.uid ?? null) : null;
+    const healMeta = { beforeHp: healBeforeHp, afterHp: healAfterHp, overheal: healOver, skillName: unit.skill?.name || null };
     spawnSkillVfx(unit, target, profile);
-    postDefenderStatus(unit, heal);
+    postDefenderStatus(unit, heal, healTargetUid, healMeta);
     postParent({
       type: 'ro:playerSkill',
       uid: unit.uid,
       skill: typeof unit.skill === 'string' ? unit.skill : unit.skill?.name || '',
-      targetEid: target?.eid ?? null,
+      targetEid: heal > 0 ? null : (target?.eid ?? null),
+      targetUid: healTargetUid,
+      heal,
+      healBeforeHp,
+      healAfterHp,
+      healOver,
       sp: unit.sp,
+      spSpent: 25,
       skillCooldown: unit.skillCooldown
     });
     refreshSkillBar();
@@ -1235,7 +1277,7 @@
 
     player.skillCooldown = Math.max(0, player.skillCooldown - dt);
     player.sp = Math.min(player.maxSp, player.sp + 8 * dt);
-    if (player.skill && player.skillCooldown <= 0 && player.sp >= 25) {
+    if (player.skill && skillUseful(player) && player.skillCooldown <= 0 && player.sp >= 25) {
       startCast(player.skill);
       return true;
     }

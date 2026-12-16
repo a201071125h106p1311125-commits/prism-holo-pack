@@ -38,9 +38,15 @@ body {
 .brand-mark { font-size: 28px; color: var(--green); text-shadow: 0 0 18px var(--green); }
 .brand small { display: block; color: var(--muted); }
 
-.phase-box { display: flex; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); align-items: center; }
+.phase-box { display: flex; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); align-items: center; white-space: nowrap; flex-wrap: wrap; }
+.phase-box > span { white-space: nowrap; }
 .version-badge { color: var(--muted); font-size: 11px; letter-spacing: 0.04em; }
-.resources { display: flex; flex-wrap: wrap; gap: 8px; }
+.resources { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.action-hint { margin-top: 6px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(125, 227, 255, 0.22); background: rgba(125, 227, 255, 0.07); font-size: 12px; line-height: 1.55; }
+.action-hint.blocked { border-color: rgba(255, 176, 96, 0.4); background: rgba(255, 176, 96, 0.1); color: #ffd9a8; }
+.action-hint.partial { border-color: rgba(255, 226, 128, 0.35); background: rgba(255, 226, 128, 0.08); color: #ffeebc; }
+.bag-owner { margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(125, 227, 255, 0.28); background: rgba(125, 227, 255, 0.08); font-size: 13px; line-height: 1.6; }
+.bag-owner strong { color: var(--gold); }
 .resource {
   --chip: rgba(255,255,255,0.08);
   display: inline-flex; align-items: center; gap: 6px;
@@ -131,7 +137,9 @@ button.danger { background: rgba(255, 107, 107, 0.16); }
 }
 #worldUnits, #units { display: none; }
 .battlefield { position: relative; }
-.defense-ro-frame { position: relative; top: auto; bottom: auto; min-height: 320px; flex: 1; }
+.defense-ro-frame { position: relative; top: auto; bottom: auto; left: auto; right: auto; flex: none; height: clamp(300px, 46vh, 460px); max-height: 52vh; }
+/* 以前守城框高度由內容撐開，RO 畫布被拉成 905×2947 的細長條，角色與怪物都跑到畫面外，玩家只看到空場景。 */
+#roBattleFrame.ro-battle-frame:not(.defense-ro-frame) { max-height: 60vh; }
 .ro-battle-frame {
   display: none; position: absolute; left: 12px; right: 12px; top: 58px; bottom: 92px; z-index: 2;
   border: 1px solid rgba(196, 205, 255, 0.35); border-radius: 18px; overflow: hidden;
@@ -620,8 +628,26 @@ button.secondary:disabled { opacity: 0.5; }
   100% { transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--rot, 180deg)) scale(1); opacity: 0; }
 }
 @keyframes result-aura { to { transform: rotate(360deg); } }
+@media (max-width: 1400px) {
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+  }
+  .brand { flex: 1 1 240px; min-width: 0; }
+  .brand small { display: none; }
+  .phase-box { flex: 0 0 auto; }
+  .resources { flex: 1 1 100%; order: 3; gap: 6px; }
+  .resource { padding: 5px 9px; gap: 5px; font-size: 12px; }
+  .resource .res-copy { font-size: 12px; }
+  .top-actions { flex: 0 0 auto; margin-left: auto; flex-wrap: nowrap; }
+}
+
 @media (max-width: 1180px) {
   .topbar { grid-template-columns: 1fr; gap: 10px; }
+  .brand small { display: block; }
+  .top-actions { margin-left: 0; flex-wrap: wrap; }
   .layout { grid-template-columns: 1fr; }
   .world-layout { grid-template-columns: 1fr; }
   .page-tabs { flex-wrap: wrap; }

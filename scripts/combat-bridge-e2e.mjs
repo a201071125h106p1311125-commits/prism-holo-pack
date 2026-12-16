@@ -124,7 +124,8 @@ sendBridge({
   sp: 80,
   shieldTurns: 2,
   skillCooldown: 1,
-  statuses: []
+  statuses: [],
+  heal: 6
 });
 sendBridge({
   type: 'ro:playerDamage',
@@ -156,7 +157,45 @@ const after = {
   cards: g.state.socketCards.length
 };
 
+g.state.battle = {
+  defenders: [{
+    uid: player.uid,
+    name: player.name,
+    hp: 30,
+    maxHp: player.maxHp || player.hp,
+    sp: 80,
+    maxSp: player.maxSp || player.sp || 100,
+    dead: false,
+    statuses: []
+  }]
+};
+sendBridge({
+  type: 'ro:playerStatus',
+  battle: 'defense',
+  uid: player.uid,
+  hp: 38,
+  sp: 90,
+  shieldTurns: 1,
+  skillCooldown: 2,
+  statuses: [{ type: 'poison', turns: 1, power: 2 }],
+  heal: 8,
+  taunted: true
+});
+const defenseReport = g.state.battle.combatReport;
+const defenseDefender = g.state.battle.defenders[0];
+const defenseChecks = {
+  defenseStatusRecorded: defenseReport.statuses === 1,
+  defenseHealRecorded: defenseReport.heal === 8,
+  defenseTauntRecorded: defenseReport.taunted === 1,
+  defenseHpRecorded: defenseDefender.hp === 38,
+  defenseSpRecorded: defenseDefender.sp === 90,
+  defenseShieldRecorded: defenseDefender.shieldTurns === 1,
+  defenseCooldownRecorded: defenseDefender.skillCooldown === 2,
+  defenseStatusesSynced: Array.isArray(defenseDefender.statuses) && defenseDefender.statuses.some(status => status.type === 'poison')
+};
+
 const checks = {
+  ...defenseChecks,
   enemyHpReduced: enemy.hp === Math.max(0, enemyHpBefore - 12),
   enemyPhaseRecorded: enemy.phase === 2,
   enemyStatusRecorded: Array.isArray(enemy.statuses) && enemy.statuses.some(status => status.type === 'poison'),
@@ -173,7 +212,7 @@ const checks = {
   reportStatus: report.statuses === (reportBefore.statuses || 0) + 1,
   reportTaken: report.taken === (reportBefore.taken || 0) + 4,
   reportTaunt: report.taunted === (reportBefore.taunted || 0) + 1,
-  reportHeal: report.heal === (reportBefore.heal || 0) + 8,
+  reportHeal: report.heal === (reportBefore.heal || 0) + 14,
   archiveBoundary: after.clearedZones === before.clearedZones
     && after.finalBosses === before.finalBosses
     && after.endingDone === before.endingDone
@@ -216,7 +255,8 @@ const output = {
     zone: { id: g.currentZone().id, name: g.currentZone().name },
     defender: { uid: defender.uid, job: defender.job, hp: defender.hp, maxHp: defender.maxHp, atk: defender.atk, def: defender.def, heal: defender.heal, shieldTurns: defender.shieldTurns, skillCooldown: defender.skillCooldown, dead: Boolean(defender.dead) },
     enemy: { id: enemy.id, name: enemy.name, level: enemy.level, hp: enemy.hp, maxHp: enemy.maxHp, phase: enemy.phase, weakness: enemy.weakness, statuses: enemy.statuses },
-    report
+    report,
+    defense: { defender: defenseDefender, report: defenseReport }
   },
   finalBosses,
   caveat: '此驅動驗證 iframe 與主程式之間的訊息欄位、HP/SP/狀態/戰報/藥水/經驗與存檔邊界；畫面動畫、requestAnimationFrame 循環、即時 RNG 與掉落仍需真實瀏覽器 iframe E2E 驗證。'

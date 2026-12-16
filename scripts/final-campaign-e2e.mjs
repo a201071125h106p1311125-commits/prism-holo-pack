@@ -110,6 +110,7 @@ const expose = `
   defenseReadinessPreview,
   growthGapPreview,
   squadLoadoutPreview,
+  recoveryReadinessPreview,
   checkMainEnding,
   finalBossDefeatCount,
   selectWorldZone,
@@ -178,6 +179,30 @@ const report = {
     realIframeCombatVerified: false,
     browserHarnessBlocker: 'A non-admin Playwright driver exists in scripts/final-boss-browser-e2e.mjs: it advances regular zones through public flow, reaches a final Boss, and waits for the RO iframe to settle without calling settleWorld for the Boss fight. This Node report still records only the settlement/projection path and does not observe that live Boss battle.',
     outcomeSemantics: '最終 Boss 需主角完成 Stage 4（四轉、Lv.36）才會解鎖；未達門檻時 reportSource=stage-gate、戰鬥未開始且沒有 Boss 結算或掉落。finalBosses[].defeated 與 regularBosses[].bossKillsAfter 增加都只代表公開結算/掉落路徑完成；它們不代表真實 RO iframe Boss 勝利。projection.outcome 是保守 Node 快照估算，reportSource=settlement-default 表示沒有記錄到即時 RO 戰報。'
+  },
+  verificationMatrix: {
+    source: 'node-campaign-projection',
+    projectionOnly: true,
+    realRoBattleOpened: false,
+    realCombatStatsRecorded: false,
+    realDurationRecorded: false,
+    realDeathTurnRecorded: false,
+    realDpsCheckRecorded: false,
+    realHealingTimelineRecorded: false,
+    realPostBattleLootVerified: false,
+    bossPhasePressureRecorded: false,
+    verified: false,
+    requiredChecks: [
+      'RO iframe 開戰與即時傷害橋接',
+      '戰鬥時長、死亡時機與存活人數',
+      'Boss 階段切換與反擊壓力',
+      '我方 DPS、治療時序與 SP 消耗',
+      '戰後掉落是否支撐下一關'
+    ],
+    unverifiedReasons: [
+      'Node Campaign 只走公開結算、保守快照投影與掉落路徑，沒有 RO iframe 即時回合、走位或技能時機',
+      '投影勝敗、settlement-default 戰報與結算獎勵不能替代真實長戰勝敗或戰後掉落驗證'
+    ]
   }
 };
 
@@ -805,6 +830,7 @@ const worldPreview = g.worldExpeditionPreview(g.currentZone(), true);
 const defensePreview = g.defenseReadinessPreview();
 const growthPreview = g.growthGapPreview();
 const squadPreview = g.squadLoadoutPreview();
+const recoveryPreview = g.recoveryReadinessPreview();
 report.readinessPreviews = {
   world: {
     zone: worldPreview.zone,
@@ -842,6 +868,17 @@ report.readinessPreviews = {
     missingShield: squadPreview.missingShield,
     recommendations: [...(squadPreview.recommendations || [])],
     text: squadPreview.text
+  },
+  recovery: {
+    injuredCount: recoveryPreview.injuredCount,
+    availableCount: recoveryPreview.availableCount,
+    healerCount: recoveryPreview.healerCount,
+    assignedHealerCount: recoveryPreview.assignedHealerCount,
+    potionHp: recoveryPreview.potionHp,
+    potionSp: recoveryPreview.potionSp,
+    risks: [...(recoveryPreview.risks || [])],
+    recommendations: [...(recoveryPreview.recommendations || [])],
+    text: recoveryPreview.text
   }
 };
 const offline = g.offlinePreview(30);
@@ -1124,7 +1161,7 @@ const checks = {
   promotionBlockersRecorded: Array.isArray(report.promotionBlockers) && report.promotionBlockers.every(hero => typeof hero.hint === 'string' && hero.nextLevel !== null),
   squadCompositionRecorded: report.rosterComposition.world >= 1 && report.rosterComposition.defense >= 1 && Number.isInteger(report.rosterComposition.companionCap),
   combatProjectionMetricsRecorded: report.finalBosses.every(boss => Number.isFinite(boss.projection.defenderDef) && Number.isFinite(boss.projection.enemyDef) && Number.isFinite(boss.projection.estimatedRoundsToClear) && Number.isFinite(boss.projection.estimatedRoundsToFall) && Number.isFinite(boss.projection.survivalMargin) && Number.isFinite(boss.projection.damageRoundGap)),
-  readinessPreviewsRecorded: Boolean(report.readinessPreviews?.world?.squadCount >= 1 && report.readinessPreviews?.defense?.squadCount >= 1 && typeof report.readinessPreviews?.growth?.issueCount === 'number' && typeof report.readinessPreviews?.squad?.unitCount === 'number' && report.readinessPreviews.world.text && report.readinessPreviews.defense.text),
+  readinessPreviewsRecorded: Boolean(report.readinessPreviews?.world?.squadCount >= 1 && report.readinessPreviews?.defense?.squadCount >= 1 && typeof report.readinessPreviews?.growth?.issueCount === 'number' && typeof report.readinessPreviews?.squad?.unitCount === 'number' && Array.isArray(report.readinessPreviews?.recovery?.risks) && Array.isArray(report.readinessPreviews?.recovery?.recommendations) && report.readinessPreviews.world.text && report.readinessPreviews.defense.text),
   homeDefenseRecorded: report.homeDefense?.wall?.level >= 1 && report.homeDefense?.tower?.level >= 1 && report.homeDefense?.barracks?.level >= 1 && report.homeFacilities?.warehouse?.level >= 1,
   outpostFlowRecorded: report.outposts.length > 0 && report.outposts.some(outpost => outpost.assigned && outpost.resource && Number.isInteger(outpost.level) && outpost.production > 0),
   outpostPreparationRecorded: Number.isInteger(report.preparationSupport?.outpostWorkers) && report.preparationSupport.outpostWorkers >= 1 && report.outposts.every(outpost => outpost.upgradeCost && outpost.resourceCost && typeof outpost.upgradeHint === 'string'),

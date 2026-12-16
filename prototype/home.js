@@ -1,6 +1,15 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
-const APP_VERSION = 'prototype-477';
+// 讀檔失敗時先把原始字串留在這裡，避免預設存檔覆寫掉玩家進度後無法救援。
+const SAVE_RESCUE_KEY = 'prism-home-rescue-v1';
+const APP_VERSION = 'prototype-532';
+function expNextThreshold(heroOrLevel) {
+  const level = Math.max(1, Number(typeof heroOrLevel === 'object' ? heroOrLevel?.level : heroOrLevel) || 1);
+  return level <= 2 ? level * 10 : level * 20;
+}
+function isEarlyRegularZone(zone) {
+  return Boolean(zone) && !FINAL_ZONE_IDS.includes(zone.id) && (Number(zone.minLevel) || 1) <= 10;
+}
 const MAX_OUTPOST_LEVEL = 3;
 const GAME_TITLE = '星界傳說';
 let autoHuntEnabled = true;
@@ -340,26 +349,26 @@ const JOBS = [
     { branch: '煉金製造', role: '裝備・道具・寶物', weapon: '工具箱', trait: '物品製作', talent: '工藝大師', skills: ['製作藥水', '裝備鍛造', '道具創造'] }
   ] },
   { id: 'herbalist', name: '藥劑師', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🌿', attackType: 'poison', production: { dust: 1, food: 1 }, combat: { hp: 35, atk: 3, def: 2 }, skill: null, reference: '../assets/characters/herbalist/pharmacist-stage1.png', desc: '第一階基礎藥劑師：採集藥草、整理藥材、研磨調製並裝入藥瓶。' },
-  { id: 'advherbalist', name: '進階藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚗️', attackType: 'poison', production: { dust: 2, food: 1, leather: 1 }, combat: { hp: 45, atk: 4, def: 3, heal: 3 }, skill: null, reference: '../assets/characters/herbalist/pharmacist-stage2.png', desc: '第二階進階藥劑師：使用銅製蒸餾器、秤量藥材、過濾提煉與製作製劑。' },
-  { id: 'seniorherbalist', name: '資深藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧪', attackType: 'poison', production: { dust: 4, scrap: 2, food: 1 }, combat: { hp: 66, atk: 6, def: 5, heal: 5 }, skill: { id: 'neutralize-elixir', name: '中和藥劑', desc: '調配中和藥劑，減輕同伴受到的異常狀態傷害。' }, reference: '../assets/characters/herbalist/pharmacist-stage3.png', desc: '第三階資深藥劑師：掌握煉金法陣、稀有藥材萃取與高階藥瓶封裝。' },
+  { id: 'advherbalist', name: '進階藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚗️', attackType: 'poison', production: { dust: 2, food: 1, leather: 1 }, combat: { hp: 45, atk: 4, def: 3, heal: 3 }, skill: { id: 'herbalist-tonic', name: '藥草調劑', desc: '投擲藥草調劑，治療最虛弱的同伴。' }, reference: '../assets/characters/herbalist/pharmacist-stage2.png', desc: '第二階進階藥劑師：使用銅製蒸餾器、秤量藥材、過濾提煉與製作製劑。' },
+  { id: 'seniorherbalist', name: '資深藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧪', attackType: 'poison', production: { dust: 4, scrap: 2, food: 1 }, combat: { hp: 66, atk: 6, def: 5, heal: 5 }, skill: { id: 'neutralize-elixir', name: '中和藥劑', desc: '調配中和藥劑，治療最虛弱同伴並減輕異常狀態傷害。' }, reference: '../assets/characters/herbalist/pharmacist-stage3.png', desc: '第三階資深藥劑師：掌握煉金法陣、稀有藥材萃取與高階藥瓶封裝。' },
   { id: 'masterherbalist', name: '煉金宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🏺', attackType: 'poison', production: { dust: 6, scrap: 3, food: 3 }, combat: { hp: 103, atk: 10, def: 7, heal: 9 }, skill: { id: 'grand-elixir', name: '大師萬靈藥', desc: '以終極配方煉成大師萬靈藥，治療同伴並強化後續支援能力。' }, reference: '../assets/characters/herbalist/pharmacist-stage4.png', desc: '第四階菁英煉金宗師：大師器具、稀有藥材與大師煉金工房集大成。' },
   { id: 'blacksmith', name: '鍛造師', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🔨', attackType: 'physical', production: { scrap: 1, iron: 1 }, combat: { hp: 38, atk: 4, def: 3 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage1.png', desc: '第一階基礎鍛造師：加熱鐵材、敲打成形、冷卻淬火並整理成品。' },
-  { id: 'advblacksmith', name: '進階鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚒️', attackType: 'physical', production: { scrap: 2, iron: 1, ore: 1 }, combat: { hp: 48, atk: 5, def: 4, heal: 2 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage2.png', desc: '第二階進階鍛造師：改良爐灶、風箱裝置、精製鐵砧與淬火檢查。' },
-  { id: 'seniorblacksmith', name: '資深鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🏭', attackType: 'physical', production: { scrap: 4, iron: 3, ore: 1 }, combat: { hp: 70, atk: 7, def: 6, heal: 4 }, skill: { id: 'tempered-edge', name: '淬煉鋒刃', desc: '為同伴的武器淬火，提升下一次近戰打擊的穩定傷害。' }, reference: '../assets/characters/blacksmith/blacksmith-stage3.png', desc: '第三階資深鍛造師：雙風爐、多功能砧台、選材鍛打與品質檢查。' },
-  { id: 'legendblacksmith', name: '大師神匠', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⚜️', attackType: 'physical', production: { scrap: 6, ore: 3, essence: 1 }, combat: { hp: 106, atk: 12, def: 9, heal: 7 }, skill: { id: 'master-smelt', name: '神匠熔鑄', desc: '熔鑄星銀與龍炎素材，強化家園裝備並短暫提升同伴守護。' }, reference: '../assets/characters/blacksmith/blacksmith-stage4.png', desc: '第四階菁英大師神匠：大師裝束、神匠坩堝、稀有素材與終極鍛造工房。' },
+  { id: 'advblacksmith', name: '進階鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚒️', attackType: 'physical', production: { scrap: 2, iron: 1, ore: 1 }, combat: { hp: 48, atk: 5, def: 4 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage2.png', desc: '第二階進階鍛造師：改良爐灶、風箱裝置、精製鐵砧與淬火檢查。' },
+  { id: 'seniorblacksmith', name: '資深鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🏭', attackType: 'physical', production: { scrap: 4, iron: 3, ore: 1 }, combat: { hp: 70, atk: 7, def: 6 }, skill: { id: 'tempered-edge', name: '淬煉鋒刃', desc: '為同伴的武器淬火，提升下一次近戰打擊的穩定傷害。' }, reference: '../assets/characters/blacksmith/blacksmith-stage3.png', desc: '第三階資深鍛造師：雙風爐、多功能砧台、選材鍛打與品質檢查。' },
+  { id: 'legendblacksmith', name: '大師神匠', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⚜️', attackType: 'physical', production: { scrap: 6, ore: 3, essence: 1 }, combat: { hp: 106, atk: 12, def: 9 }, skill: { id: 'master-smelt', name: '神匠熔鑄', desc: '熔鑄星銀與龍炎素材，強化家園裝備並短暫提升同伴守護。' }, reference: '../assets/characters/blacksmith/blacksmith-stage4.png', desc: '第四階菁英大師神匠：大師裝束、神匠坩堝、稀有素材與終極鍛造工房。' },
   { id: 'seniorfarmer', name: '熟練農夫', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌾', attackType: 'physical', production: { food: 5 }, combat: { hp: 42, atk: 4, def: 3 }, skill: null, reference: '../assets/characters/workers/senior-workers.png' },
   { id: 'seniorminer', name: '資深礦工', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍⛏️', attackType: 'physical', production: { stone: 5, iron: 3 }, combat: { hp: 62, atk: 5, def: 5 }, skill: null, reference: '../assets/characters/workers/senior-workers.png' },
   { id: 'seniorlumber', name: '專業伐木者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌲', attackType: 'physical', production: { wood: 7 }, combat: { hp: 69, atk: 7, def: 4 }, skill: null, reference: '../assets/characters/workers/senior-workers.png' },
   { id: 'elitefarmer', name: '精英農夫', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌾', attackType: 'physical', production: { food: 8 }, combat: { hp: 66, atk: 6, def: 5 }, skill: null, reference: '../assets/characters/workers/elite-workers.png', desc: '第三階家園支援：精製鋤頭、精密剪刀與高級農作物，食物產出比熟練農夫更穩定。' },
   { id: 'eliteminer', name: '精英礦工', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍⛏️', attackType: 'physical', production: { stone: 7, iron: 3 }, combat: { hp: 84, atk: 7, def: 7 }, skill: null, reference: '../assets/characters/workers/elite-workers.png', desc: '第三階家園支援：精製十字鎬、地質錘與探樣包，礦石產出與坑道防守更熟練。' },
   { id: 'elitelumber', name: '精英伐木者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧑‍🌲', attackType: 'physical', production: { wood: 12 }, combat: { hp: 99, atk: 11, def: 7 }, skill: null, reference: '../assets/characters/workers/elite-workers.png', desc: '第三階家園支援：精製雙刃斧、劈柴鎚與伐木繩索，木材供給與前排支援兼顧。' },
-  { id: 'masterfarmer', name: '農耕宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🌾', attackType: 'physical', production: { food: 15, dust: 2 }, combat: { hp: 103, atk: 9, def: 7, heal: 4 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師鐮刀、精工鋤頭與豐饒作物，以生產為主、戰鬥僅作輕微支援。' },
-  { id: 'masterminer', name: '礦脈宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⛏️', attackType: 'physical', production: { stone: 10, iron: 4, ore: 2 }, combat: { hp: 109, atk: 9, def: 9, heal: 4 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師鎬錘、精工岩錘與珍稀礦石，資源穩定度高但不做為主力戰鬥角色。' },
-  { id: 'masterlumber', name: '森林宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🪓', attackType: 'physical', production: { wood: 15, leather: 2 }, combat: { hp: 106, atk: 10, def: 7, heal: 4 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師伐木斧、精工劈柴鏈與高級鋸具，木材與皮革供給穩定。' },
+  { id: 'masterfarmer', name: '農耕宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🌾', attackType: 'physical', production: { food: 15, dust: 2 }, combat: { hp: 103, atk: 9, def: 7 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師鐮刀、精工鋤頭與豐饒作物，以生產為主、戰鬥僅作輕微支援。' },
+  { id: 'masterminer', name: '礦脈宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⛏️', attackType: 'physical', production: { stone: 10, iron: 4, ore: 2 }, combat: { hp: 109, atk: 9, def: 9 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師鎬錘、精工岩錘與珍稀礦石，資源穩定度高但不做為主力戰鬥角色。' },
+  { id: 'masterlumber', name: '森林宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🪓', attackType: 'physical', production: { wood: 15, leather: 2 }, combat: { hp: 106, atk: 10, def: 7 }, skill: null, reference: '../assets/characters/workers/legend-workers.png', desc: '第四階菁英家園支援：大師伐木斧、精工劈柴鏈與高級鋸具，木材與皮革供給穩定。' },
   { id: 'amin', name: '木槍村衛・阿民', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🗡️', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 38, atk: 4, def: 4 }, skill: { id: 'village-spear', name: '木槍刺擊', desc: '守住村莊入口，以木槍刺擊逼近的小怪。' }, reference: '../assets/characters/npc-friends/amin.png', line: '村衛守門系', desc: '平凡但負責的村莊守衛，擅長穩定前排防守。' },
   { id: 'taku', name: '石彈牧童・小拓', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🐑', attackType: 'pierce', production: { food: 1, leather: 1 }, combat: { hp: 32, atk: 5, def: 2 }, skill: { id: 'stone-sling', name: '石彈投擲', desc: '以彈弓射出石子，先擊退靠近羊群的小害獸。' }, reference: '../assets/characters/npc-friends/taku.png', line: '放牧遠投系', desc: '膽小但努力的鄉下少年，用石彈保護羊群與村莊日常。' },
   { id: 'aton', name: '鈍刀拾荒者・阿銅', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🧺', attackType: 'physical', production: { scrap: 1 }, combat: { hp: 34, atk: 5, def: 2 }, skill: { id: 'dull-knife-slash', name: '鈍刀揮砍', desc: '用破舊短刀近身防衛，側身閃避後再尋找回收物。' }, reference: '../assets/characters/npc-friends/aton.png', line: '拾荒機動系', desc: '在城鎮與荒野之間收集廢棄物，機動閃避與雜物回收為主。' },
-  { id: 'maru', name: '鍋蓋守衛・小圓', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🍳', attackType: 'physical', production: { food: 1 }, combat: { hp: 36, atk: 3, def: 4, heal: 2 }, skill: { id: 'pot-lid-block', name: '鍋蓋格擋', desc: '舉起鍋蓋擋住襲擊，並用木匙輕擊提醒同伴退後。' }, reference: '../assets/characters/npc-friends/maru.png', line: '麵店防守系', desc: '麵包店少女，握著鍋蓋保護同伴、補給食物與平凡日常。' },
+  { id: 'maru', name: '鍋蓋守衛・小圓', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🍳', attackType: 'physical', production: { food: 1 }, combat: { hp: 36, atk: 3, def: 4 }, skill: { id: 'pot-lid-block', name: '鍋蓋格擋', desc: '舉起鍋蓋擋住襲擊，並用木匙輕擊提醒同伴退後。' }, reference: '../assets/characters/npc-friends/maru.png', line: '麵店防守系', desc: '麵包店少女，握著鍋蓋保護同伴、補給食物與平凡日常。' },
   { id: 'aegi', name: '舊弓獵戶・阿枝', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🏹', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 34, atk: 6, def: 2 }, skill: { id: 'old-bow-shot', name: '舊弓射擊', desc: '用舊木弓射出有限箭矢，專注擊退林間小動物與威脅。' }, reference: '../assets/characters/npc-friends/aegi.png', line: '山林狩獵系', desc: '熟悉山林的平凡獵戶，以舊弓、陷阱與巡視守護村莊外圍。' },
   { id: 'mick', name: '草叉農夫・麥克', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🌾', attackType: 'physical', production: { food: 3 }, combat: { hp: 33, atk: 3, def: 2 }, skill: { id: 'pitchfork-thrust', name: '草叉突刺', desc: '持草叉守護田地，驅趕前來啃食作物的害蟲與小怪。' }, reference: '../assets/characters/npc-friends/mick.png', line: '田間防守系', desc: '守護田地的普通農夫，耕作、搬運與田間防守都很穩定。' },
   { id: 'gateguard', name: '城門見習守衛', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🗡️', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 38, atk: 4, def: 4 }, skill: { id: 'apprentice-guard-thrust', name: '長矛刺擊', desc: '以見習長矛刺擊逼近的目標，木盾只用於基礎防禦姿態。' }, reference: '../assets/characters/recruit-apprentices/gate-guard.png', line: '城門守備系', desc: '普通卡池初階守衛：負責城門巡邏、木盾防守與基礎警戒，尚未學會職業被動。' },
@@ -367,46 +376,46 @@ const JOBS = [
   { id: 'magicapprentice', name: '初階魔法學徒', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '📖', attackType: 'fire', production: { dust: 1, food: 1 }, combat: { hp: 32, atk: 5, def: 2 }, skill: { id: 'apprentice-spark', name: '火花彈', desc: '揮動木杖釋出基礎火花彈，只會最簡易的元素感應與護盾姿態。' }, reference: '../assets/characters/recruit-apprentices/magic-apprentice.png', line: '初階法術系', desc: '普通卡池初階法師：在村莊服務中學習基礎元素、簡易支援與照明，尚未獲得專屬被動。' },
   { id: 'kaelo', name: '風切槍士・凱洛', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🔱', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 48, atk: 8, def: 4 }, skill: { id: 'gale-thrust', name: '疾風突刺', desc: '化風為勢，以長槍貫穿前排敵人，並用迴旋槍勢掃開周圍敵陣。' }, reference: '../assets/characters/npc-friends/kaelo.png', line: '疾風槍騎系', desc: '可靠的前線旅伴，擅長突進、穿刺與機動壓制。' },
   { id: 'mikan', name: '赤晶拳姬・蜜柑', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🥊', attackType: 'fire', production: { iron: 1 }, combat: { hp: 52, atk: 9, def: 3 }, skill: { id: 'crystal-combo', name: '赤晶連拳', desc: '以赤晶拳套連打近戰目標，拳心晶核爆裂時造成短暫爆發。' }, reference: '../assets/characters/npc-friends/mikan.png', line: '赤晶格鬥系', desc: '開朗好勝的熱血拳手，近戰連擊與晶核爆發並存。' },
-  { id: 'ruka', name: '星燈守衛・魯卡', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 62, atk: 6, def: 7, heal: 4 }, skill: { id: 'star-lamp-bulwark', name: '星燈護幕', desc: '展開星光護盾減輕同伴傷害，並以引星重錘震擊前排敵人。' }, reference: '../assets/characters/npc-friends/ruka.png', line: '星燈守護系', desc: '穩重的前線守衛，用燈火與盾牌照亮隊伍的夜間旅途。' },
+  { id: 'ruka', name: '星燈守衛・魯卡', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 62, atk: 6, def: 7 }, skill: { id: 'star-lamp-bulwark', name: '星燈護幕', desc: '展開星光護盾減輕同伴傷害，並以引星重錘震擊前排敵人。' }, reference: '../assets/characters/npc-friends/ruka.png', line: '星燈守護系', desc: '穩重的前線守衛，用燈火與盾牌照亮隊伍的夜間旅途。' },
   { id: 'lumi', name: '晨露藥師・露米', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '💧', attackType: 'holy', production: { food: 1, dust: 1 }, combat: { hp: 44, atk: 5, def: 3, heal: 7 }, skill: { id: 'morning-dew-heal', name: '晨露治癒', desc: '投擲草藥與晨露治療最虛弱的同伴，藤蔓護盾可短暫保護隊伍。' }, reference: '../assets/characters/npc-friends/lumi.png', line: '晨露藥草系', desc: '溫柔的藥草支援者，擅長治療、淨化與隊伍續航。' },
   { id: 'karl', name: '裂風投斧手・卡爾', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🪓', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 55, atk: 9, def: 4 }, skill: { id: 'whirl-axe', name: '迴旋飛斧', desc: '投出迴旋飛斧攻擊遠距目標，裂風連投可削弱敵方防禦。' }, reference: '../assets/characters/npc-friends/karl.png', line: '裂風遠投系', desc: '山之子般的機動戰士，近遠皆可，兼具破甲與閃避。' },
-  { id: 'shiori', name: '紙鳶符使・晴織', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🎏', attackType: 'dark', production: { wood: 1, dust: 1 }, combat: { hp: 46, atk: 8, def: 3, heal: 3 }, skill: { id: 'shadow-kite-talisman', name: '縛影符', desc: '以紙鳶與符索束縛敵人，朱印封陣可干擾敵方走位並支援同伴。' }, reference: '../assets/characters/npc-friends/shiori.png', line: '紙符控場系', desc: '符術與紙鳶並用的支援輸出，擅長封鎖、連段與輔助攻勢。' },
-  { id: 'dongdong', name: '雷鳴鼓手・咚咚', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🥁', attackType: 'lightning', production: { food: 1, dust: 1 }, combat: { hp: 50, atk: 7, def: 4, heal: 3 }, skill: { id: 'thunder-drum-wave', name: '雷鼓震波', desc: '擂動雷鼓產生震波壓制敵人，回音護陣可為同伴提供節奏支援。' }, reference: '../assets/characters/npc-friends/dongdong.png', line: '雷鼓支援系', desc: '以鼓聲鼓舞隊伍的支援戰士，雷電範圍打擊與干擾並存。' },
+  { id: 'shiori', name: '紙鳶符使・晴織', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🎏', attackType: 'dark', production: { wood: 1, dust: 1 }, combat: { hp: 46, atk: 8, def: 3 }, skill: { id: 'shadow-kite-talisman', name: '縛影符', desc: '以紙鳶與符索束縛敵人，朱印封陣可干擾敵方走位並支援同伴。' }, reference: '../assets/characters/npc-friends/shiori.png', line: '紙符控場系', desc: '符術與紙鳶並用的支援輸出，擅長封鎖、連段與輔助攻勢。' },
+  { id: 'dongdong', name: '雷鳴鼓手・咚咚', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🥁', attackType: 'lightning', production: { food: 1, dust: 1 }, combat: { hp: 50, atk: 7, def: 4 }, skill: { id: 'thunder-drum-wave', name: '雷鼓震波', desc: '擂動雷鼓產生震波壓制敵人，回音護陣可為同伴提供節奏支援。' }, reference: '../assets/characters/npc-friends/dongdong.png', line: '雷鼓支援系', desc: '以鼓聲鼓舞隊伍的支援戰士，雷電範圍打擊與干擾並存。' },
   { id: 'lunadrakepriest', name: '星輝龍騎祭司', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🐉', attackType: 'holy', production: { food: 1, dust: 1 }, combat: { hp: 46, atk: 5, def: 3, heal: 8 }, skill: { id: 'luna-drake-heal', name: '星輝治癒', desc: '以月輪杖喚醒龍騎祝福，治療虛弱同伴並展開靈魂護盾支援前排。' }, reference: '../assets/characters/npc-friends/luna-drake-priest.png', line: '龍騎聖職系', desc: '騎乘星藍神龍的魔法支援者，擅長治癒祝福、元素護盾與空中施法。' },
   { id: 'batranger', name: '暗影蝠翼遊俠', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🦇', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 52, atk: 9, def: 3 }, skill: { id: 'shadow-bat-slash', name: '月影連斬', desc: '藉蝠翼隱匿突襲，雙刃與弩箭接續壓制前排目標，追蹤潰散獵物。' }, reference: '../assets/characters/npc-friends/shadow-bat-ranger.png', line: '蝠翼暗殺系', desc: '夜行敏捷的遠程遊俠，擅長匿跡突襲、空中射擊與高速探索。' },
-  { id: 'tideclockalchemist', name: '潮汐星鐘鍊金師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⏳', attackType: 'water', production: { dust: 1, food: 1 }, combat: { hp: 48, atk: 7, def: 3, heal: 3 }, skill: { id: 'tide-clock-bottle', name: '潮汐爆瓶', desc: '投出潮汐藥瓶造成水流衝擊，星鐘減速可干擾敵方節奏並保護隊友。' }, reference: '../assets/characters/npc-friends/tide-clock-alchemist.png', line: '星鐘藥劑系', desc: '騎乘蝠鱝的鍊金師，擅長藥劑控場、水流操作、飛行採集與時間減速。' },
-  { id: 'hearn', name: '曜鋼壁衛・赫恩', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 90, atk: 10, def: 9, heal: 4 }, skill: { id: 'steel-wall', name: '曜鋼壁壘', desc: '展開鋼鐵壁壘減輕同伴傷害，盾擊震波壓制前排近身敵人。' }, reference: '../assets/characters/npc-friends/hearn.png', line: '曜鋼守衛系', desc: '屹立於眾人之前的堅盾守衛，擅長反擊、防守與隊友保護。' },
+  { id: 'tideclockalchemist', name: '潮汐星鐘鍊金師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⏳', attackType: 'water', production: { dust: 1, food: 1 }, combat: { hp: 48, atk: 7, def: 3 }, skill: { id: 'tide-clock-bottle', name: '潮汐爆瓶', desc: '投出潮汐藥瓶造成水流衝擊，星鐘減速可干擾敵方節奏並保護隊友。' }, reference: '../assets/characters/npc-friends/tide-clock-alchemist.png', line: '星鐘藥劑系', desc: '騎乘蝠鱝的鍊金師，擅長藥劑控場、水流操作、飛行採集與時間減速。' },
+  { id: 'hearn', name: '曜鋼壁衛・赫恩', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 90, atk: 10, def: 9 }, skill: { id: 'steel-wall', name: '曜鋼壁壘', desc: '展開鋼鐵壁壘減輕同伴傷害，盾擊震波壓制前排近身敵人。' }, reference: '../assets/characters/npc-friends/hearn.png', line: '曜鋼守衛系', desc: '屹立於眾人之前的堅盾守衛，擅長反擊、防守與隊友保護。' },
   { id: 'xiya', name: '霜羽弩狙・希雅', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '❄️', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 82, atk: 14, def: 5 }, skill: { id: 'frost-feather-bolt', name: '霜羽連弩', desc: '連發霜羽弩箭標記弱點，穿甲狙擊可擊退遠距目標。' }, reference: '../assets/characters/npc-friends/xiya.png', line: '霜羽狙擊系', desc: '雪嶺巡視的遠程精準輸出，機動換位與弱點標記並存。' },
   { id: 'vera', name: '赤月刃舞・薇菈', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🗡️', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 84, atk: 14, def: 6 }, skill: { id: 'red-moon-quad-slash', name: '赤月四連斬', desc: '在赤月映照下打出四段刃擊，殘影突進後接落葉穿心。' }, reference: '../assets/characters/npc-friends/vera.png', line: '赤月劍舞系', desc: '高速近戰與連段輸出型菁英，閃避反擊和刃舞壓制為主。' },
-  { id: 'roen', name: '星環術士・洛恩', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🔭', attackType: 'dark', production: { dust: 1, ore: 1 }, combat: { hp: 78, atk: 12, def: 5, heal: 3 }, skill: { id: 'star-orbit-bolt', name: '星環飛彈', desc: '以星軌導引飛彈攻擊敵人，重力束縛與星幕屏障支援同伴。' }, reference: '../assets/characters/npc-friends/roen.png', line: '星環控場系', desc: '觀測星象的遠程術士，擅長控場、屏障與隊友協同施法。' },
+  { id: 'roen', name: '星環術士・洛恩', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🔭', attackType: 'dark', production: { dust: 1, ore: 1 }, combat: { hp: 78, atk: 12, def: 5 }, skill: { id: 'star-orbit-bolt', name: '星環飛彈', desc: '以星軌導引飛彈攻擊敵人，重力束縛與星幕屏障支援同伴。' }, reference: '../assets/characters/npc-friends/roen.png', line: '星環控場系', desc: '觀測星象的遠程術士，擅長控場、屏障與隊友協同施法。' },
   { id: 'maren', name: '白藤戰療師・瑪蓮', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '💚', attackType: 'holy', production: { food: 1, dust: 1 }, combat: { hp: 80, atk: 8, def: 6, heal: 8 }, skill: { id: 'white-vine-heal', name: '白藤癒光', desc: '投擲藥草與白藤光芒治療隊友，綠葉護幕保護戰地同伴。' }, reference: '../assets/characters/npc-friends/maren.png', line: '白藤治療系', desc: '戰地醫療與團隊支援菁英，擅長治療、淨化與穩定續航。' },
-  { id: 'frostthundersaint', name: '霜雷天穹劍聖', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⚔️', attackType: 'lightning', production: { leather: 1, iron: 1 }, combat: { hp: 88, atk: 14, def: 6, heal: 2 }, skill: { id: 'frost-thunder-slash', name: '霜雷拔斬', desc: '寒霜與雷電纏繞天雷劍，霸體突進斬穿前排，坐騎覺醒後再接雷獄奔襲。' }, reference: '../assets/characters/npc-friends/frost-thunder-sword-saint.png', line: '霜雷騎劍系', desc: '近戰爆發型菁英騎士，擅長霜雷連擊、雷霆斬殺與坐騎衝鋒。' },
-  { id: 'crimsonembercannon', name: '赤月炎獄星砲師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🔥', attackType: 'fire', production: { iron: 1, wood: 1 }, combat: { hp: 82, atk: 15, def: 5, heal: 2 }, skill: { id: 'crimson-moon-barrage', name: '赤月連砲', desc: '以星核巨砲連續轟擊前排目標，炎獄彗星與熔核散射可壓制群體敵人。' }, reference: '../assets/characters/npc-friends/crimson-ember-cannon-mage.png', line: '炎獄砲擊系', desc: '騎乘炎龍的遠程砲擊菁英，擅長範圍壓制、空中砲戰與熔岩護甲。' },
-  { id: 'chaosannihilation', name: '混沌天穹滅界神將', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🐲', attackType: 'physical', production: { leather: 1, ore: 1 }, combat: { hp: 108, atk: 17, def: 8, heal: 2 }, skill: { id: 'chaos-sky-annihilate', name: '滅界星骸戟', desc: '星骸重戟劃開次元裂隙，重力鎮壓前排目標，星龍降世後再接天穹崩裂衝擊。' }, reference: '../assets/characters/npc-friends/chaos-annihilation-general.png', line: '星龍滅界系', desc: '騎乘星龍的近戰傳說騎士，擅長重力操控、次元斬裂、空中突襲與騎乘衝鋒。' },
-  { id: 'eclipseempress', name: '永夜月蝕終焉女帝', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🌙', attackType: 'dark', production: { dust: 1, essence: 1 }, combat: { hp: 100, atk: 15, def: 6, heal: 5 }, skill: { id: 'eternal-moon-eclipse', name: '月蝕終焉鐮', desc: '鐮刃劃出月蝕封印，時間減速與星界囚籠壓制敵群，九尾天焰護衛同伴。' }, reference: '../assets/characters/npc-friends/eclipse-end-empress.png', line: '月蝕星界系', desc: '騎乘黑星鳥的魔法傳說女王，擅長時間凍結、星界召喚、月蝕降臨與暗屬性控場。' },
+  { id: 'frostthundersaint', name: '霜雷天穹劍聖', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '⚔️', attackType: 'lightning', production: { leather: 1, iron: 1 }, combat: { hp: 88, atk: 14, def: 6 }, skill: { id: 'frost-thunder-slash', name: '霜雷拔斬', desc: '寒霜與雷電纏繞天雷劍，霸體突進斬穿前排，坐騎覺醒後再接雷獄奔襲。' }, reference: '../assets/characters/npc-friends/frost-thunder-sword-saint.png', line: '霜雷騎劍系', desc: '近戰爆發型菁英騎士，擅長霜雷連擊、雷霆斬殺與坐騎衝鋒。' },
+  { id: 'crimsonembercannon', name: '赤月炎獄星砲師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🔥', attackType: 'fire', production: { iron: 1, wood: 1 }, combat: { hp: 82, atk: 15, def: 5 }, skill: { id: 'crimson-moon-barrage', name: '赤月連砲', desc: '以星核巨砲連續轟擊前排目標，炎獄彗星與熔核散射可壓制群體敵人。' }, reference: '../assets/characters/npc-friends/crimson-ember-cannon-mage.png', line: '炎獄砲擊系', desc: '騎乘炎龍的遠程砲擊菁英，擅長範圍壓制、空中砲戰與熔岩護甲。' },
+  { id: 'chaosannihilation', name: '混沌天穹滅界神將', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🐲', attackType: 'physical', production: { leather: 1, ore: 1 }, combat: { hp: 108, atk: 17, def: 8 }, skill: { id: 'chaos-sky-annihilate', name: '滅界星骸戟', desc: '星骸重戟劃開次元裂隙，重力鎮壓前排目標，星龍降世後再接天穹崩裂衝擊。' }, reference: '../assets/characters/npc-friends/chaos-annihilation-general.png', line: '星龍滅界系', desc: '騎乘星龍的近戰傳說騎士，擅長重力操控、次元斬裂、空中突襲與騎乘衝鋒。' },
+  { id: 'eclipseempress', name: '永夜月蝕終焉女帝', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🌙', attackType: 'dark', production: { dust: 1, essence: 1 }, combat: { hp: 100, atk: 15, def: 6 }, skill: { id: 'eternal-moon-eclipse', name: '月蝕終焉鐮', desc: '鐮刃劃出月蝕封印，時間減速與星界囚籠壓制敵群，九尾天焰護衛同伴。' }, reference: '../assets/characters/npc-friends/eclipse-end-empress.png', line: '月蝕星界系', desc: '騎乘黑星鳥的魔法傳說女王，擅長時間凍結、星界召喚、月蝕降臨與暗屬性控場。' },
   { id: 'saif', name: '夜隕星弩・賽芙', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🌟', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 58, atk: 10, def: 4 }, skill: { id: 'starfall-bolt', name: '星隕貫穿', desc: '鎖定目標射出星隕重弩，彗尾連射可壓制遠距離敵人。' }, reference: '../assets/characters/npc-friends/saif.png', line: '夜隕狙擊系', desc: '以流星與星圖為主題的遠距稀有同伴，專注精準射擊與機動換位。' },
-  { id: 'eleora', name: '黎明誓盾・艾蕾雅', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 64, atk: 6, def: 7, heal: 4 }, skill: { id: 'dawn-oath-shield', name: '誓約反照', desc: '展開晨星壁壘掩護隊友，蓄勢反擊可彈開強敵攻勢並守住黎明防線。' }, reference: '../assets/characters/npc-friends/eleora.png', line: '黎明誓盾系', desc: '以誓盾、反擊與隊友掩護為主的稀有守衛，擅長前排防守與陣線穩定。' },
-  { id: 'mimiprincess', name: '蜜蜜公主', type: 'special', pool: 'special', poolWeight: 1, rarity: 'secret', unlockStage: 0, icon: '🐻', attackType: 'dark', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'bat-missile', name: '蝙蝠魔彈', desc: '召喚蝙蝠射出暗屬性魔彈，並以詛咒護罩減輕同伴傷害。' }, reference: '../assets/characters/special/mimi-princess.png', desc: '低機率現身的小熊公主；外觀華麗，戰鬥數值以支援與干擾為主，避免大世界過強。' },
+  { id: 'eleora', name: '黎明誓盾・艾蕾雅', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 64, atk: 6, def: 7 }, skill: { id: 'dawn-oath-shield', name: '誓約反照', desc: '展開晨星壁壘掩護隊友，蓄勢反擊可彈開強敵攻勢並守住黎明防線。' }, reference: '../assets/characters/npc-friends/eleora.png', line: '黎明誓盾系', desc: '以誓盾、反擊與隊友掩護為主的稀有守衛，擅長前排防守與陣線穩定。' },
+  { id: 'mimiprincess', name: '蜜蜜公主', type: 'special', pool: 'special', poolWeight: 1, rarity: 'secret', unlockStage: 0, icon: '🐻', attackType: 'dark', production: {}, combat: { hp: 115, atk: 18, def: 8 }, skill: { id: 'bat-missile', name: '蝙蝠魔彈', desc: '召喚蝙蝠射出暗屬性魔彈，並以詛咒護罩減輕同伴傷害。' }, reference: '../assets/characters/special/mimi-princess.png', desc: '低機率現身的小熊公主；外觀華麗，戰鬥數值以支援與干擾為主，避免大世界過強。' },
   { id: 'traveler', name: '見習旅人', type: 'protagonist', icon: '🧭', attackType: 'physical', production: {}, combat: { hp: 35, atk: 5, def: 3 }, skill: null, desc: '玩家開場初始狀態：尚未取得職業盔甲與同伴，先完成指引任務熟悉操作。' },
   { id: 'knight', name: '聖盾戰士', type: 'hero', icon: '🛡️', attackType: 'physical', reference: '../assets/characters/knight/knight-stage4.png', production: {}, combat: { hp: 190, atk: 18, def: 15 }, skill: { id: 'shield-wall', name: '聖盾守護', desc: '展開金色護盾結界，2 回合受到傷害降低 35%' } },
   { id: 'archer', name: '森林神射手', type: 'hero', icon: '🏹', attackType: 'pierce', reference: '../assets/characters/archer/archer-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 6 }, skill: { id: 'focus-shot', name: '穿透箭', desc: '射出貫穿箭矢，優先攻擊血量最低的怪物' } },
   { id: 'mage', name: '秘法術士', type: 'hero', icon: '🔮', attackType: 'fire', reference: '../assets/characters/mage/mage-stage4.png', production: {}, combat: { hp: 95, atk: 29, def: 4 }, skill: { id: 'flame-wave', name: '元素波動', desc: '召喚冰霜、火焰或雷電元素，對所有怪物造成少量範圍傷害', vfxConfig: { elementColor: 'fire', castType: 'magic_circle', deliveryType: 'ground_zone', hitEffect: 'shockwave', hits: 3, hitInterval: 0.08 } } },
   { id: 'priest', name: '神聖祭司', type: 'hero', icon: '✚', attackType: 'holy', reference: '../assets/characters/priest/priest-stage4.png', production: {}, combat: { hp: 115, atk: 11, def: 8, heal: 10 }, skill: { id: 'heal-aura', name: '祝福光環', desc: '展開治療與增益光環，治療最虛弱的駐守單位' } },
   { id: 'rogue', name: '暗影遊俠', type: 'hero', icon: '🗡️', attackType: 'poison', reference: '../assets/characters/rogue/rogue-stage4.png', production: {}, combat: { hp: 100, atk: 23, def: 7 }, skill: { id: 'critical-edge', name: '十字斬', desc: '35% 機率造成 1.8 倍暗影雙刀傷害' } },
-  { id: 'summoner', name: '四靈神使', type: 'hero', icon: '🪄', attackType: 'water', reference: '../assets/characters/summoner/summoner-stage4.png', production: {}, combat: { hp: 115, atk: 18, def: 8, heal: 6 }, skill: { id: 'spirit-contract', name: '四靈神使契約', desc: '召喚水、火、大地與風之精靈夥伴，以結界與元素共鳴支援隊伍。' } },
+  { id: 'summoner', name: '四靈神使', type: 'hero', icon: '🪄', attackType: 'water', reference: '../assets/characters/summoner/summoner-stage4.png', production: {}, combat: { hp: 115, atk: 18, def: 8 }, skill: { id: 'spirit-contract', name: '四靈神使契約', desc: '召喚水、火、大地與風之精靈夥伴，以結界與元素共鳴支援隊伍。' } },
   { id: 'shadowblade', name: '影刃刺客', type: 'hero', icon: '🗡️', attackType: 'poison', reference: '../assets/characters/shadowblade/shadowblade-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 7 }, skill: { id: 'shadow-assassinate', name: '影遁瞬殺', desc: '藉煙幕、毒刃與瞬步接近目標，雙刃造成高爆發傷害。' } },
   { id: 'berserker', name: '聖誓狂戰士', type: 'hero', icon: '⚔️', attackType: 'fire', reference: '../assets/characters/berserker/berserker-stage4.png', production: {}, combat: { hp: 210, atk: 23, def: 10 }, skill: { id: 'berserker-roar', name: '怒火狂暴', desc: '以聖誓與烈焰進入無畏狂暴，提升旋風斬、跳斬與前線壓制力。' } },
   { id: 'beastrider', name: '皇家馴獸騎兵', type: 'hero', icon: '🐎', attackType: 'pierce', reference: '../assets/characters/beastrider/beastrider-stage4.png', production: {}, combat: { hp: 150, atk: 22, def: 9 }, skill: { id: 'beast-charge', name: '皇家陣型衝鋒', desc: '與獅鷲夥伴一同衝鋒，以騎槍、空中突擊與守護屏障壓制敵陣。' } },
-  { id: 'angelknight', name: '聖光天使騎士', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '👼', attackType: 'holy', production: {}, combat: { hp: 170, atk: 15, def: 12, heal: 7 }, skill: { id: 'holy-judgement', name: '聖光審判', desc: '展開羽翼聖盾，以聖光審判減傷並制裁前排敵人。' }, line: '聖光守護系', reference: '../assets/characters/legend/holy-angel-knight.jpg', desc: '守護光明與淨化的天使騎士，金色羽翼與聖杖結界是她最醒目的特徵；三轉後納入常駐傳說池。' },
+  { id: 'angelknight', name: '聖光天使騎士', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '👼', attackType: 'holy', production: {}, combat: { hp: 170, atk: 15, def: 12 }, skill: { id: 'holy-judgement', name: '聖光審判', desc: '展開羽翼聖盾，以聖光審判減傷並制裁前排敵人。' }, line: '聖光守護系', reference: '../assets/characters/legend/holy-angel-knight.jpg', desc: '守護光明與淨化的天使騎士，金色羽翼與聖杖結界是她最醒目的特徵；三轉後納入常駐傳說池。' },
   { id: 'radiantgiver', name: '光輝賜予者', type: 'npc', pool: 'ultra-recruit', tierRarity: 'ultra', rarity: 'ultra', unlockStage: 3, icon: '🌟', attackType: 'holy', production: {}, combat: { hp: 115, atk: 10, def: 7, heal: 12 }, skill: { id: 'sacred-heal', name: '聖域治療', desc: '治療最虛弱同伴，並給予守護聖盾與群體光環增益。' }, line: '光輝支援系', reference: '../assets/characters/legend/radiant-giver.png', desc: '以光芒守護希望的支援者，擅長持續治療、團體增益與團隊守護；三轉後納入常駐傳說池。' },
   { id: 'earthwalker', name: '憾地行者', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🗿', attackType: 'physical', production: {}, combat: { hp: 225, atk: 18, def: 16 }, skill: { id: 'earth-quake', name: '碎岩重擊', desc: '巨鎚撼地，召喚岩柱與岩壁守護前線，束縛並壓制敵人。' }, line: '大地守護系', reference: '../assets/characters/legend/earth-walker.png', story: '以大地為盾的前排戰場控制者，高耐久、範圍打擊與岩壁守護是他的核心定位；規劃於後續四轉常駐池開放。' },
-  { id: 'waltzgunner', name: '華爾滋槍舞者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🎭', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 62, atk: 10, def: 5, heal: 2 }, skill: { id: 'waltz-open', name: '華麗開場', desc: '舞步接續雙槍連射，在迴旋與側跳間打出華爾滋式連續彈幕。' }, line: '舞踏射擊系', reference: '../assets/characters/legend/waltz-gunner.png', story: '靈活的雙槍舞者，舞步、換彈與槍術銜接；目前做為稀有常駐同伴加入卡池。' },
+  { id: 'waltzgunner', name: '華爾滋槍舞者', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🎭', attackType: 'pierce', production: { leather: 1 }, combat: { hp: 62, atk: 10, def: 5 }, skill: { id: 'waltz-open', name: '華麗開場', desc: '舞步接續雙槍連射，在迴旋與側跳間打出華爾滋式連續彈幕。' }, line: '舞踏射擊系', reference: '../assets/characters/legend/waltz-gunner.png', story: '靈活的雙槍舞者，舞步、換彈與槍術銜接；目前做為稀有常駐同伴加入卡池。' },
   { id: 'doomgiver', name: '厄影賜予者', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '🌙', attackType: 'dark', production: {}, combat: { hp: 108, atk: 22, def: 5 }, skill: { id: 'weakening-sigil', name: '赤印弱化', desc: '布下詛咒陣印，降低防禦並施加緩速、束縛與凋零壓制。' }, line: '詛咒秘法系', reference: '../assets/characters/legend/doom-giver.png', story: '細縛敵意、招致終焉的詛咒施法者，擅長持續減益、機動詛咒與團體壓制；規劃為未來活動或限定傳說。' },
   { id: 'silveredge', name: '銀刃', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🔭', attackType: 'pierce', production: {}, combat: { hp: 108, atk: 24, def: 6 }, skill: { id: 'precision-shot', name: '精準單擊', desc: '精密瞄準後開火，配合迅速連射、跳彈與多重彈幕提供火力支援。' }, line: '機巧槍手系', reference: '../assets/characters/legend/silver-edge.png', story: '攜精密步槍與機械配件的遠攻支援者，高機動、連續壓制與單體精準輸出；規劃於後續四轉常駐池開放。' },
   { id: 'malek', name: '麥爾克', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-future', unlockStage: 4, icon: '🍺', attackType: 'holy', production: {}, combat: { hp: 132, atk: 12, def: 8, heal: 12 }, skill: { id: 'cheer-up', name: '夥伴乾杯', desc: '舉杯激勵全隊，提升攻擊並恢復同伴，泡沫與酒桶可造成範圍減速。' }, line: '酒場支援系', reference: '../assets/characters/legend/malek-brewer.png', story: '好酒相伴的團隊支援者，治療、增益、範圍傷害與豪氣魅力並存；規劃於後續四轉常駐池開放。' },
   { id: 'midnightnecromancer', name: '午夜秘儀師', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '💀', attackType: 'dark', production: {}, combat: { hp: 102, atk: 23, def: 5 }, skill: { id: 'undead-legion', name: '死者軍團', desc: '召喚骸骨軍團齊射，骨刺風暴與亡者護軍構成中線壓制。' }, line: '死靈召喚系', reference: '../assets/characters/legend/midnight-necromancer.png', story: '與死亡共舞的秘儀師，透過骨骼軍團、範圍控場與靈魂之火持續壓制敵陣；規劃為未來活動或限定傳說。' },
-  { id: 'satsuki', name: '時界幻術師・朔月', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '🌙', attackType: 'dark', production: {}, combat: { hp: 128, atk: 13, def: 7, heal: 6 }, skill: { id: 'time-freeze', name: '時隙停滯', desc: '展開時界術式減緩敵方攻擊，鏡影複寫與終砂領域可支援戰術佈陣。' }, line: '時界幻術系', reference: '../assets/characters/npc-friends/satsuki.png', story: '操控時間與鏡影的傳說支援者，擅長控場、減速與戰術保護；規劃為未來活動或限定傳說，現階段無法抽取。' },
-  { id: 'eternalbalance', name: '星界時將・永劫之衡', type: 'hero', rarity: 'mythic', preview: 'mythic', unlockDay: 999, icon: '⏳', attackType: 'dark', production: {}, combat: { hp: 150, atk: 18, def: 8, heal: 5 }, skill: { id: 'stellar-time-stop', name: '星界時停', desc: '停止時間並召喚晶體流星災厄，以無限鏡翼與月蝕領域壓制敵陣。' }, line: '時空控場系', reference: '../assets/characters/legend/eternal-balance.png', story: '在終焉彼岸仍以自己意志轉命於無限可能性的時界守護者；目前為神話未開放預覽，開放前無法抽取。' },
+  { id: 'satsuki', name: '時界幻術師・朔月', type: 'hero', rarity: 'ultra', preview: 'legend', pool: 'ultra-limited', unlockStage: 5, icon: '🌙', attackType: 'dark', production: {}, combat: { hp: 128, atk: 13, def: 7 }, skill: { id: 'time-freeze', name: '時隙停滯', desc: '展開時界術式減緩敵方攻擊，鏡影複寫與終砂領域可支援戰術佈陣。' }, line: '時界幻術系', reference: '../assets/characters/npc-friends/satsuki.png', story: '操控時間與鏡影的傳說支援者，擅長控場、減速與戰術保護；規劃為未來活動或限定傳說，現階段無法抽取。' },
+  { id: 'eternalbalance', name: '星界時將・永劫之衡', type: 'hero', rarity: 'mythic', preview: 'mythic', unlockDay: 999, icon: '⏳', attackType: 'dark', production: {}, combat: { hp: 150, atk: 18, def: 8 }, skill: { id: 'stellar-time-stop', name: '星界時停', desc: '停止時間並召喚晶體流星災厄，以無限鏡翼與月蝕領域壓制敵陣。' }, line: '時空控場系', reference: '../assets/characters/legend/eternal-balance.png', story: '在終焉彼岸仍以自己意志轉命於無限可能性的時界守護者；目前為神話未開放預覽，開放前無法抽取。' },
   { id: 'voidruler', name: '裂界齒刃・玄霄', type: 'hero', rarity: 'mythic', preview: 'mythic', unlockDay: 999, icon: '🗡️', attackType: 'pierce', production: {}, combat: { hp: 165, atk: 25, def: 8 }, skill: { id: 'black-hole-clock', name: '黑洞時鐘', desc: '以次元虛刑與時裂殘影斬裂世界，虛空新星領域可壓制群體敵人。' }, line: '裂界劍刃系', reference: '../assets/characters/legend/void-blade.png', story: '斷裂世界由之刃重連的裂界劍士；目前為神話未開放預覽，開放前無法抽取。' },
   { id: 'abyssqueen', name: '深淵女皇', type: 'event', rarity: 'eventEpic', preview: 'event', unlockDay: 999, icon: '🌊', attackType: 'water', production: {}, combat: { hp: 125, atk: 22, def: 7 }, skill: { id: 'abyss-tide', name: '潮汐淹沒', desc: '召喚海渦、幽鰭群舞與深海壓境，以領域水流和觸手束縛改變戰場。' }, line: '深海活動系', reference: '../assets/characters/event/abyss-queen.png', story: '萬海之下皆歸於寂的深淵女皇；目前為活動限定預覽，活動開放前無法抽取。' }
 ];
@@ -892,8 +901,8 @@ const RECIPES = [
 ];
 
 const MILESTONES = [
-  { id: 'first-produce', name: '第一筆生產', icon: '🌾', desc: '家園一開始是空地；先用初始材料放置一座生產建築，並指派主角或同伴工作，觀察資源如何增加。', hint: '操作：點任意「＋空地」→ 選擇🌾農田或其他生產建築；再點該建築卡片，在「指派工作者」下拉選主角或同伴。入夜前若需要守城，可先解除生產指派、改為駐守防守，守城結束後再回去工作。', reward: { food: 10, wood: 10, stone: 5 }, target: 1, progress: s => Object.values(s.buildings).filter(b => b.worker && b.plot).length, check: s => Object.values(s.buildings).some(b => b.worker && b.plot) },
-  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：先打開背包或同伴詳情，把初始鐵劍與皮革護甲裝備給主角；若主角剛被指派到農田或伐木場等生產建築，請先解除生產指派並改為「駐守防守」。守城結束後再重新指派回生產，卡片鑲嵌會在下一條引導說明。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', target: 1, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 1 },
+  { id: 'first-produce', name: '第一筆生產', icon: '🌾', desc: '家園一開始是空地；先用初始材料放置一座生產建築，並指派主角或同伴工作，觀察資源如何增加。', hint: '操作：點任意「＋空地」→ 選擇🌾農田或其他生產建築；再點該建築卡片，在「指派工作者」下拉選主角或同伴。指派過一次就永久算達成；入夜前可放心把工人調去駐守防守，守城結束後再回去工作。', reward: { food: 10, wood: 10, stone: 5 }, target: 1, progress: s => (s.stats.producedOnce > 0 || Object.values(s.buildings).some(b => b.worker && b.plot)) ? 1 : 0, check: s => s.stats.producedOnce > 0 || Object.values(s.buildings).some(b => b.worker && b.plot) },
+  { id: 'first-defense', name: '第一次守城', icon: '🛡️', requires: 'first-produce', desc: '熟悉生產後，成功守住 1 個夜晚；伐木者會前來投靠，並給主角一枚轉職結晶。戰鬥職業先保留給後續主角選擇與轉職。', hint: '操作：初始鐵劍與皮革護甲會綁在新手保底同伴身上；先到「👥 同伴」確認誰帶著它們，把那個角色設為「駐守防守」；受傷的角色要先按「治療」或「休息」。守城結束後再重新指派回生產，卡片鑲嵌會在下一條引導說明。', reward: { food: 20, wood: 20, stone: 10, essence: 1 }, grant: ['lumberjack'], grantAdvance: 'traveler', target: 1, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 1 },
   { id: 'socket-1', name: '符文鑲嵌', icon: '🔮', requires: 'first-defense', desc: '完成 1 次卡片鑲嵌，理解卡片如何強化裝備與同伴；完成後礦工前來加入。', hint: '操作：打開「🎒背包」，找一件還有空孔的裝備並點「鑲嵌」；在相容卡片中選一張點「鑲入」。起始武器與鎧甲已各有一張相容卡片可示範。', reward: { shard: 4, coin: 30 }, grant: ['miner'], target: 1, progress: s => s.stats.socketed || 0, check: s => s.stats.socketed >= 1 },
   { id: 'refine-1', name: '裝備鍛造', icon: '⚒️', requires: 'socket-1', desc: '完成 1 次裝備強化，理解裝備強化、副屬性與打孔風險；完成後進階藥劑師前來加入。', hint: '操作：若強化礦石不足，先在家園「製作與鍛造」提煉強化礦石；再打開背包中的裝備詳情，點「強化」消耗強化礦石、鐵礦與金幣完成一次精煉。', reward: { ore: 1, scrap: 4 }, grant: ['advherbalist'], target: 1, progress: s => s.stats.refined || 0, check: s => s.stats.refined >= 1 },
   { id: 'boss-5', name: '巨人剋星', icon: '👑', requires: 'refine-1', desc: '擊退 5 波怪物或守城首領，煉金工匠會加入家園協助製作。', hint: '操作：累計守住 5 次夜晚即可；每次守城前可先派高戰力角色駐守、用生產資源升級城牆或箭塔，並把背包中的裝備與卡片配置給防守角色。', reward: { essence: 3, ore: 2, shard: 3 }, grant: ['smith'], target: 5, progress: s => s.stats.wins || 0, check: s => s.stats.wins >= 5 },
@@ -905,8 +914,8 @@ const MILESTONES = [
 const GUIDE_MILESTONE_IDS = ['first-produce', 'first-defense', 'socket-1'];
 const GUIDE_STEPS = {
   'first-produce': '引導 1/3：點一塊空地放置農田或其他生產建築，打開建築後把主角指派為工作者，等待資源開始增產。',
-  'first-defense': '引導 2/3：先把初始鐵劍與皮革護甲裝備給主角；若主角正在生產，先解除生產指派並改為駐守防守，準備完成後提早入夜。',
-  'socket-1': '引導 3/3：打開裝備與背包，把一張卡片鑲嵌到有空孔的裝備；完成這一步後，其餘任務可自由探索。'
+  'first-defense': '引導 2/3：把初始鐵劍與皮革護甲留給守城角色（新手保底同伴一開場就帶著它們）；請把「身上有裝備、狀態不是受傷」的角色設為駐守防守，若主角剛被指派去生產，先解除他的生產再改派防守，之後提早入夜。',
+  'socket-1': '引導 3/3：把初始鐵劍或多餘裝備打開背包，選一張相容卡片鑲嵌進空孔；完成這一步後，其餘任務可自由探索。'
 };
 
 function activeGuideMilestoneId() {
@@ -1185,6 +1194,12 @@ const BOSS_PROFILES = {
     home: { hp: 215, atk: 20, power: 36, dodge: 9, crit: 11, critDmg: 170 },
     world: { hp: 490, atk: 19, power: 63, dodge: 9, crit: 11, critDmg: 170 }
   },
+  'morning-wolf': {
+    tier: 'boss', name: '晨霧狼王', icon: '🐺', race: '獸型', weakness: ['holy', 'fire'],
+    trait: '新手區域的狼群首領，用物理與神聖屬性即可穩定應對。',
+    home: { hp: 120, atk: 8, power: 22, dodge: 8, crit: 10, critDmg: 150 },
+    world: { hp: 180, atk: 10, power: 34, dodge: 8, crit: 10, critDmg: 150 }
+  },
   'sun-phoenix': {
     tier: 'apocalypse', name: '日蝕神凰・曜燼', icon: '🔥', race: '飛禽', weakness: ['water', 'holy'],
     trait: '涅槃重生時胸口太陽之心會短暫現形；水流熄滅日炎，神聖可壓制蝕影。',
@@ -1305,7 +1320,7 @@ const SIEGE_WARN_STAMINA = 20;
 const SIEGE_PREPARE_SECONDS = 20;
 
 const ZONE_ENCOUNTERS = {
-  'morning-town': { races: ['獸型', '蟲族'], loot: { food: 4, wood: 3, coin: 5 }, boss: { profile: null, name: '晨霧狼王', icon: '🐺', race: '獸型', weakness: ['holy', 'fire'], trait: '新手區域的狼群首領，用物理與神聖屬性即可穩定應對。' }, elite: 'morning-dew-beetle' },
+  'morning-town': { races: ['獸型', '蟲族'], loot: { food: 4, wood: 3, coin: 5 }, boss: { profile: 'morning-wolf' }, elite: 'morning-dew-beetle' },
   'golden-plains': { races: ['巨人', '飛禽', '獸型', '不死', '蟲族'], loot: { food: 5, wood: 3, leather: 2, coin: 5 }, boss: { profile: 'wheat-warden' }, elite: 'plains-rook' },
   'frost-peak': { races: ['獸型', '巨人', '不死'], loot: { stone: 3, leather: 2, dust: 2, coin: 4 }, boss: { profile: 'frost-wolf' }, elite: 'rime-ogre' },
   'mist-marsh': { races: ['獸型', '不死', '人形'], loot: { dust: 2, leather: 2, food: 2, coin: 4 }, boss: { profile: 'poison-toad' }, elite: 'bog-stalker' },
@@ -1363,63 +1378,86 @@ WORLD_ZONES.forEach((zone, index) => {
 });
 
 const FINAL_ZONE_IDS = ['eclipse-sanctum', 'abyss-horizon'];
+WORLD_ZONES.forEach(zone => {
+  if (!FINAL_ZONE_IDS.includes(zone.id)) zone.bossLevel = Math.min(zone.bossLevel, zone.minLevel + 3);
+});
 
-if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('fresh') === '1') {
-  try {
-    localStorage.removeItem(SAVE_KEY);
-    localStorage.removeItem(SAVE_BACKUP_KEY);
-  } catch (e) { console.warn('清除新開場存檔失敗。', e); }
-}
+// 必須早於 loadState()／normalizeState() 執行，否則讀檔會踩 TDZ 而整份存檔被重置。
+const EQUIP_SLOTS = [
+  { id: 'weapon', name: '武器', icon: '⚔️' },
+  { id: 'shield', name: '盾牌', icon: '🛡️' },
+  { id: 'armor', name: '鎧甲', icon: '🧥' },
+  { id: 'headgear', name: '頭飾', icon: '🎩' },
+  { id: 'garment', name: '披風', icon: '🧣' },
+  { id: 'boots', name: '靴子', icon: '👢' },
+  { id: 'trinket', name: '飾品', icon: '💍' },
+  { id: 'accessory', name: '第二飾品', icon: '🔗' }
+];
 
-let state = loadState();
+// 真正的存檔載入延後到檔案尾端的 bootState()：
+// normalizeState() 會用到 POSITIONS／EQUIP_SLOTS 等模組常數，
+// 若在這裡就呼叫 loadState()，常數還在 TDZ，讀檔會丟錯並被預設存檔覆寫（進度全失）。
+let state = null;
 let activeModal = null;
 let pendingSelectCreate = false;
 let cloudBackupTimer = null;
-settleOfflineProgress();
-if (typeof window !== 'undefined' && window.cloudSave?.init) {
-  window.cloudSave.init().catch(() => {});
-}
 
-if (typeof location !== 'undefined') {
-  const previewParams = new URLSearchParams(location.search);
-  if (previewParams.get('mode') === 'world') {
-    state.worldMode = 'world';
-    state.page = 'world';
-    if (previewParams.get('worldTab')) state.selectedWorldTab = previewParams.get('worldTab');
-    if (previewParams.get('assign') === 'world') state.roster.forEach(h => {
-      Object.values(state.buildings).forEach(b => { if (b.worker === h.uid) b.worker = null; });
-      h.assignment = 'world';
-    });
-    if (previewParams.get('worldStart') === '1') {
-      state.phase = 'day';
-      state.timeLeft = 30;
-      state.pendingWorldStart = true;
+function bootState() {
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('fresh') === '1') {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(SAVE_BACKUP_KEY);
+    } catch (e) { console.warn('清除新開場存檔失敗。', e); }
+  }
+
+  state = loadState();
+  repairMilestoneGrants();
+  settleOfflineProgress();
+  if (typeof window !== 'undefined' && window.cloudSave?.init) {
+    window.cloudSave.init().catch(() => {});
+  }
+
+  if (typeof location !== 'undefined') {
+    const previewParams = new URLSearchParams(location.search);
+    if (previewParams.get('mode') === 'world') {
+      state.worldMode = 'world';
+      state.page = 'world';
+      if (previewParams.get('worldTab')) state.selectedWorldTab = previewParams.get('worldTab');
+      if (previewParams.get('assign') === 'world') state.roster.forEach(h => {
+        Object.values(state.buildings).forEach(b => { if (b.worker === h.uid) b.worker = null; });
+        h.assignment = 'world';
+      });
+      if (previewParams.get('worldStart') === '1') {
+        state.phase = 'day';
+        state.timeLeft = 30;
+        state.pendingWorldStart = true;
+      }
     }
   }
-}
 
-/* 來自精緻登入／選角原型的角色對接：?hero=<jobId>&fresh=1 會把主角直接設定為選定職業 */
-const entryParams = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
-const entryBranchIds = ['knight', 'archer', 'mage', 'priest', 'rogue', 'summoner', 'shadowblade', 'berserker', 'beastrider'];
-const entryJob = JOBS.find(job => job.id === entryParams.get('hero') && entryBranchIds.includes(job.id));
-if (entryJob) {
-  const entryHero = seedProtagonist(state);
-  if (entryHero) {
-    entryHero.job = entryJob.id;
-    entryHero.branch = entryJob.id;
-    entryHero.advanceStage = 4;
-    entryHero.level = Math.max(entryHero.level, 10);
-    entryHero.name = state.playerName || entryJob.name;
-    entryHero.icon = entryJob.icon;
-    entryHero.type = entryJob.type;
-    entryHero.attackType = entryJob.attackType;
-    entryHero.position = defaultPosition(entryJob.id);
-    entryHero.assignment = 'idle';
-    entryHero.injured = false;
-    refreshJobBase(entryHero);
-    state.selectedHero = entryHero.uid;
-    state.introDone = true;
-    saveState();
+  /* 來自精緻登入／選角原型的角色對接：?hero=<jobId>&fresh=1 會把主角直接設定為選定職業 */
+  const entryParams = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  const entryBranchIds = ['knight', 'archer', 'mage', 'priest', 'rogue', 'summoner', 'shadowblade', 'berserker', 'beastrider'];
+  const entryJob = JOBS.find(job => job.id === entryParams.get('hero') && entryBranchIds.includes(job.id));
+  if (entryJob) {
+    const entryHero = seedProtagonist(state);
+    if (entryHero) {
+      entryHero.job = entryJob.id;
+      entryHero.branch = entryJob.id;
+      entryHero.advanceStage = 4;
+      entryHero.level = Math.max(entryHero.level, 10);
+      entryHero.name = state.playerName || entryJob.name;
+      entryHero.icon = entryJob.icon;
+      entryHero.type = entryJob.type;
+      entryHero.attackType = entryJob.attackType;
+      entryHero.position = defaultPosition(entryJob.id);
+      entryHero.assignment = 'idle';
+      entryHero.injured = false;
+      refreshJobBase(entryHero);
+      state.selectedHero = entryHero.uid;
+      state.introDone = true;
+      saveState();
+    }
   }
 }
 
@@ -1464,7 +1502,7 @@ function defaultState() {
     advancement: { traveler: 0, knight: 0, archer: 0, mage: 0, priest: 0, rogue: 0, smith: 0 },
     market: { day: 0, listings: [] },
     potions: { hp: 3, sp: 2 },
-    stats: { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {}, finalBosses: {}, bossKills: 0, statusApplied: 0, decomposes: 0 },
+    stats: { wins: 0, socketed: 0, refined: 0, worldWins: 0, worldDefeats: 0, clearedZones: {}, finalBosses: {}, bossKills: 0, statusApplied: 0, decomposes: 0, producedOnce: 0 },
     endingDone: false,
     milestones: { claimed: {} },
     worldQuests: {},
@@ -1487,7 +1525,10 @@ function loadState() {
       const saved = JSON.parse(raw);
       return normalizeState(saved);
     }
-  } catch (e) { console.warn('主存檔讀取失敗，嘗試還原備份。', e); }
+  } catch (e) {
+    try { const raw = localStorage.getItem(SAVE_KEY); if (raw) localStorage.setItem(SAVE_RESCUE_KEY, raw); } catch (_) { /* 容量不足時放棄救援副本 */ }
+    console.warn('主存檔讀取失敗，已保留救援副本，嘗試還原備份。', e);
+  }
 
   try {
     const backup = localStorage.getItem(SAVE_BACKUP_KEY);
@@ -1495,7 +1536,10 @@ function loadState() {
       const saved = JSON.parse(backup);
       return normalizeState(saved);
     }
-  } catch (e) { console.warn('備份存檔讀取失敗。', e); }
+  } catch (e) {
+    try { const raw = localStorage.getItem(SAVE_BACKUP_KEY); if (raw) localStorage.setItem(SAVE_RESCUE_KEY, raw); } catch (_) { /* 同上 */ }
+    console.warn('備份存檔讀取失敗，已保留救援副本。', e);
+  }
 
   const s = defaultState();
   seedState(s);
@@ -1511,7 +1555,9 @@ function normalizeState(s) {
     'postNight', 'settings', 'staminaReminderSnoozed', 'admin', 'resources', 'roster', 'equipment',
     'socketCards', 'buildings', 'defense', 'facilities', 'enemy', 'worldMode', 'world', 'zoneReputation',
     'advancement', 'market', 'potions', 'stats', 'endingDone', 'milestones', 'worldQuests', 'homeReward', 'offlineReport', 'outposts',
-    'log', 'selectedHero', 'playerName', 'introDone', 'selectedTab', 'selectedWorldTab', 'page', 'ui', 'battle', 'lastSeen'
+    'log', 'selectedHero', 'playerName', 'introDone', 'selectedTab', 'selectedWorldTab', 'page', 'ui', 'battle', 'lastSeen',
+    // reserveRoster 之前不在白名單裡 → 存檔正規化時整批候補同伴被刪掉（抽到的治療角色一重載就消失）。
+    'reserveRoster'
   ]);
   Object.keys(s).forEach(key => { if (!allowedTopLevelStateKeys.has(key)) delete s[key]; });
   const nonNegativeInt = value => {
@@ -1683,7 +1729,7 @@ function normalizeState(s) {
   ]);
   Object.keys(s.world).forEach(key => { if (!allowedWorldKeys.has(key)) delete s.world[key]; });
   s.stats = s.stats && typeof s.stats === 'object' ? s.stats : {};
-  const validStatKeys = new Set(['wins', 'socketed', 'refined', 'worldWins', 'worldDefeats', 'bossKills', 'punched', 'statusApplied', 'decomposes', 'clearedZones', 'finalBosses']);
+  const validStatKeys = new Set(['wins', 'socketed', 'refined', 'worldWins', 'worldDefeats', 'bossKills', 'punched', 'statusApplied', 'decomposes', 'producedOnce', 'clearedZones', 'finalBosses']);
   Object.keys(s.stats).forEach(key => {
     if (!validStatKeys.has(key)) delete s.stats[key];
     else if (key !== 'clearedZones' && key !== 'finalBosses') s.stats[key] = nonNegativeInt(s.stats[key]);
@@ -1913,9 +1959,15 @@ function normalizeState(s) {
   const fallbackJob = JOBS.find(job => job.id === 'farmer') || JOBS[0];
   const allowedHeroKeys = new Set([
     'uid', 'job', 'rarity', 'name', 'icon', 'type', 'level', 'exp', 'advanceStage', 'injured', 'position',
-    'attackType', 'draft', 'branch', 'isPlayer', 'rarityMult', 'assignment', 'jobBase', 'worldSkillCooldown', 'starter'
+    'attackType', 'draft', 'branch', 'isPlayer', 'rarityMult', 'assignment', 'jobBase', 'worldSkillCooldown', 'starter',
+    // 手動移到候補的角色要記住，否則名額一空就被自動召回，「騰名額」等於白做。
+    'manualReserve'
   ]);
   const usedRosterUids = globalUidUsed;
+  // 候補名單先併回 roster 一起跑正規化，避免候補角色長期不受檢查（名額外但已入隊）
+  if (!Array.isArray(s.reserveRoster)) s.reserveRoster = [];
+  s.roster = [...(Array.isArray(s.roster) ? s.roster : []), ...s.reserveRoster];
+  s.reserveRoster = [];
   s.roster.forEach(h => {
     if (!h || typeof h !== 'object') return;
     const job = JOBS.find(candidate => candidate.id === h.job) || fallbackJob;
@@ -1926,11 +1978,11 @@ function normalizeState(s) {
     h.type = job.type;
     h.level = Math.max(1, Math.round(Number(h.level) || 1));
     h.exp = nonNegativeInt(h.exp);
-    let expThreshold = h.level * 20;
+    let expThreshold = expNextThreshold(h);
     while (h.exp >= expThreshold) {
       h.exp -= expThreshold;
       h.level += 1;
-      expThreshold = h.level * 20;
+      expThreshold = expNextThreshold(h);
     }
     h.advanceStage = Math.max(0, Math.min(4, Math.round(Number(h.advanceStage) || 0)));
     h.injured = Boolean(h.injured);
@@ -1957,7 +2009,16 @@ function normalizeState(s) {
   const savedRosterCap = Math.max(2, 2 + Math.round(Number(s.defense.barracks?.level) || 1) * 2);
   const savedPlayerHero = s.roster.find(h => h.isPlayer) || null;
   const savedOtherHeroes = s.roster.filter(h => !h.isPlayer);
-  s.roster = [...(savedPlayerHero ? [savedPlayerHero] : []), ...savedOtherHeroes].slice(0, savedRosterCap);
+  // 以前這裡會把超出名額的同伴直接砍掉，導致里程碑送的同伴（如進階藥劑師）重載後人間蒸發。
+  // 名額只限制「抽卡」，不該吃掉已經入隊的角色；超額只留健康檢查警告。
+  s.roster = [...(savedPlayerHero ? [savedPlayerHero] : []), ...savedOtherHeroes];
+  // 名額只限制「同時在隊」；超額的同伴進候補名單，不人間蒸發，名額一空出就自動召回。
+  if (s.roster.length > savedRosterCap) {
+    const overflow = s.roster.slice(savedRosterCap);
+    s.roster = s.roster.slice(0, savedRosterCap);
+    s.reserveRoster = overflow.map(h => ({ ...h, assignment: 'idle', injured: Boolean(h.injured) }));
+    console.warn(`同伴名額 ${savedRosterCap} 已滿，${overflow.map(h => h.name).join('、')} 轉入候補名單`);
+  }
   let playerMarked = false;
   s.roster.forEach(h => {
     if (h.isPlayer && playerMarked) h.isPlayer = false;
@@ -2050,6 +2111,7 @@ function normalizeState(s) {
     s.socketCards.push({ ...SOCKET_POOL[0], uid: s.uid++, level: 1, boundEquip: null });
     s.socketCards.push({ ...SOCKET_POOL[2], uid: s.uid++, level: 1, boundEquip: null });
   }
+  ensureStarterLoadout(s, s.roster.find(hero => hero.starter));
   return s;
 }
 
@@ -2460,6 +2522,87 @@ function heroById(uid) { return state.roster.find(h => h.uid === Number(uid)); }
 function equipById(uid) { return state.equipment.find(e => e.uid === Number(uid)); }
 function cardById(uid) { return state.socketCards.find(c => c.uid === Number(uid)); }
 function rosterCap() { return 2 + state.defense.barracks.level * 2; }
+// 名額空出（升兵營、有人離隊）時，把候補名單的同伴自動補進隊伍
+function recallReserve(explicit = false) {
+  if (!Array.isArray(state.reserveRoster)) state.reserveRoster = [];
+  const recalled = [];
+  while (state.reserveRoster.length && state.roster.length < rosterCap()) {
+    // 預設只補「因名額滿而入候補」的人；手動移到候補的要玩家自己按召回（explicit=true）。
+    const index = explicit
+      ? 0
+      : state.reserveRoster.findIndex(hero => !hero.manualReserve);
+    if (index < 0) break;
+    const [hero] = state.reserveRoster.splice(index, 1);
+    hero.assignment = 'idle';
+    hero.manualReserve = false;
+    state.roster.push(hero);
+    recalled.push(hero);
+  }
+  if (recalled.length) pushLog(`候補名單：${recalled.map(h => h.name).join('、')} 回到隊伍（名額 ${state.roster.length}/${rosterCap()}）。`);
+  return recalled;
+}
+// 原本完全沒有「讓同伴離隊」的路徑：名額 6/6 卡住時，連抽到的治療角色都換不進來，
+// 候補召回按鈕卻寫「等其他同伴離隊」——一個不存在的功能。這裡補上移到候補。
+function moveHeroToReserve(heroId) {
+  const hero = state.roster.find(h => h.uid === Number(heroId));
+  if (!hero) return;
+  if (hero.isPlayer) { addLog('主角不能移到候補。'); render(); return; }
+  if (state.roster.length <= 1) { addLog('隊伍至少要有 1 人。'); render(); return; }
+  detachHeroFromOutposts(hero.uid);
+  Object.entries(state.buildings || {}).forEach(([id, b]) => { if (b.worker === hero.uid) b.worker = null; });
+  hero.assignment = 'idle';
+  state.roster = state.roster.filter(h => h.uid !== hero.uid);
+  state.reserveRoster = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+  hero.manualReserve = true;
+  state.reserveRoster.push(hero);
+  addLog(`${hero.name} 移到候補名單（名額 ${state.roster.length}/${rosterCap()}）；抽到的新同伴可用名冊「召回候補」補進隊伍，手動移出的角色不會被自動召回。`);
+  closeModal();
+  afterChange();
+}
+
+// 舊版曾把超額同伴 slice 掉（v503 前的存檔 bug），已領取的里程碑獎勵同伴會永久消失：
+// 例如「裝備鍛造」送的進階藥劑師一旦被砍，隊伍就再也不會有治療角。開場補發一次。
+function repairMilestoneGrants() {
+  if (!state || !state.milestones) return 0;
+  const owned = new Set([...(state.roster || []), ...(Array.isArray(state.reserveRoster) ? state.reserveRoster : [])].map(h => h.job));
+  const missing = [];
+  MILESTONES.forEach(milestone => {
+    if (!state.milestones.claimed?.[milestone.id]) return;
+    (milestone.grant || []).forEach(jobId => { if (!owned.has(jobId) && !missing.includes(jobId)) missing.push(jobId); });
+  });
+  const repaired = [];
+  missing.forEach(jobId => {
+    const hero = grantCompanion(jobId);
+    if (!hero) return;
+    if (state.roster.length > rosterCap()) {
+      state.roster = state.roster.filter(h => h.uid !== hero.uid);
+      state.reserveRoster = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+      hero.assignment = 'idle';
+      hero.manualReserve = true;
+      state.reserveRoster.push(hero);
+    }
+    repaired.push(hero.name);
+  });
+  if (repaired.length) pushLog(`補發里程碑同伴：${repaired.join('、')}（先前存檔未保留，現已補回；名額滿時會先待在候補名單）。`);
+  return repaired.length;
+}
+
+// 候補名單原本只能「召回第一位」，玩家想指定的藥劑師常常排在後面 → 改成可指定對象召回。
+function recallReserveHero(heroId) {
+  if (!Array.isArray(state.reserveRoster)) return false;
+  if (state.roster.length >= rosterCap()) { addLog(`同伴名額已滿（${state.roster.length}/${rosterCap()}）：先在同伴詳情按「移至候補」騰出名額。`); render(); return false; }
+  const index = state.reserveRoster.findIndex(h => h.uid === Number(heroId));
+  if (index < 0) return false;
+  const [hero] = state.reserveRoster.splice(index, 1);
+  hero.assignment = 'idle';
+  hero.manualReserve = false;
+  state.roster.push(hero);
+  addLog(`候補名單：${hero.name} 回到隊伍（名額 ${state.roster.length}/${rosterCap()}）。`);
+  refreshRelatedModal();
+  afterChange();
+  return true;
+}
+
 function grantCompanion(jobId) {
   const job = JOBS.find(j => j.id === jobId);
   if (!job || state.roster.some(h => h.job === jobId)) return null;
@@ -2475,6 +2618,7 @@ function grantCompanion(jobId) {
   } else {
     companion.assignment = 'idle';
   }
+  // 劇情／里程碑同伴照樣入隊（名額只限制抽卡與同時在隊上限；重載後超額會移到候補名單保留）
   state.roster.push(companion);
   return companion;
 }
@@ -2514,6 +2658,47 @@ function combatRoleMult(hero) {
 
 function heroSkill(hero) {
   return hero?.jobBase?.skill || hero?.skill || null;
+}
+
+function heroSkillProfile(hero) {
+  const skill = heroSkill(hero);
+  const attackType = hero?.jobBase?.attackType || hero?.attackType || '';
+  const text = `${skill?.name || ''} ${skill?.desc || ''} ${attackType}`;
+  if (/治癒|治療|癒|祝福光環|恢復|萬靈/.test(text)) return 'heal';
+  if (/盾|守護|壁壘|結界|屏障|護幕|護盾|守備|護壁/.test(text)) return 'shield';
+  if (/召喚|契約|精靈|軍團/.test(text)) return 'summon';
+  if (/波動|所有|全體|群體|風暴|暴雪|潮汐|海域|星骸|星環|雷霆|雷獄|旋風|連砲|砲擊|領域|地震|大地|流星|彗星|星界/.test(text)) return 'aoe';
+  return 'attack';
+}
+
+function healerConsistencyCheck() {
+  const entries = JOBS.map(job => {
+    const hero = { jobBase: job, job: job.id, skill: job.skill, attackType: job.attackType || '' };
+    const profile = heroSkillProfile(hero);
+    const heal = Number(job.combat?.heal || 0);
+    return {
+      id: job.id,
+      name: job.name,
+      type: job.type,
+      rarity: job.rarity || job.tierRarity || '',
+      profile,
+      heal,
+      healSkill: profile === 'heal',
+      healStat: heal > 0
+    };
+  });
+  const healSkillWithoutHealStat = entries.filter(entry => entry.healSkill && !entry.healStat);
+  const healStatWithoutSkill = entries.filter(entry => entry.healStat && !entry.healSkill);
+  return {
+    total: entries.length,
+    healSkillCount: entries.filter(entry => entry.healSkill).length,
+    healStatCount: entries.filter(entry => entry.healStat).length,
+    healSkillWithoutHealStat,
+    healStatWithoutSkill,
+    inconsistencies: healSkillWithoutHealStat,
+    statOnlySupports: healStatWithoutSkill,
+    entries
+  };
 }
 
 function heroStats(hero) {
@@ -2793,28 +2978,32 @@ function combatCoveragePreview() {
 function recoveryReadinessPreview() {
   const injured = state.roster.filter(hero => hero.injured);
   const available = state.roster.filter(hero => !hero.injured);
-  const healers = available.filter(hero => (heroStats(hero).heal || 0) > 0);
-  const assignedHealers = [...defenders(), ...worldDefenders()].filter(hero => (heroStats(hero).heal || 0) > 0);
+  const healers = available.filter(hero => heroSkillProfile(hero) === 'heal');
+  const healStatOnly = available.filter(hero => (heroStats(hero).heal || 0) > 0 && heroSkillProfile(hero) !== 'heal');
+  const assignedHealers = [...defenders(), ...worldDefenders()].filter(hero => heroSkillProfile(hero) === 'heal');
   const potionRecipe = RECIPES.find(recipe => recipe.id === 'potion') || EQUIP_CRAFT.find(recipe => recipe.id === 'potion');
   const potionCost = potionRecipe ? recipeCostState(potionRecipe.cost) : resourceCostState({});
   const healersByAssignment = healers.map(hero => ({
     uid: hero.uid,
     name: hero.name,
     assignment: hero.assignment || 'idle',
-    heal: heroStats(hero).heal || 0
+    heal: heroStats(hero).heal || 0,
+    skillProfile: heroSkillProfile(hero)
   }));
   const risks = [];
-  if (injured.length && (state.potions?.hp || 0) <= 0 && assignedHealers.length === 0) risks.push('已有同伴受傷，但現役編制沒有治療者且沒有治療藥水');
+  if (injured.length && (state.potions?.hp || 0) <= 0 && assignedHealers.length === 0) risks.push('已有同伴受傷，但現役編制沒有治療技能同伴且沒有治療藥水');
   if ((state.potions?.hp || 0) <= 0 && !potionCost.enough) risks.push('治療藥水不足，且目前材料無法調配治療藥水');
   if (available.length < 2) risks.push('可戰鬥同伴不足，受傷後補位空間有限');
-  if (assignedHealers.length === 0 && healers.length > 0) risks.push('有治療同伴但尚未排入守城或遠征編制');
+  if (assignedHealers.length === 0 && healers.length > 0) risks.push('有治療技能同伴但尚未排入守城或遠征編制');
+  if (healStatOnly.length > 0) risks.push('有同伴具備治療數值但主技能不是治療，不應視為穩定補師');
   const recommendations = [];
-  if (injured.length && assignedHealers.length === 0 && (state.potions?.hp || 0) <= 0) recommendations.push('出戰前補上治療同伴或保留治療藥水');
+  if (injured.length && assignedHealers.length === 0 && (state.potions?.hp || 0) <= 0) recommendations.push('出戰前補上治療技能同伴或保留治療藥水');
   if ((state.potions?.hp || 0) <= 0 && potionCost.enough) recommendations.push('材料足夠時可調配治療藥水');
-  if (assignedHealers.length === 0 && healers.length > 0) recommendations.push('將治療同伴納入現役編制，減少連戰耗損');
+  if (assignedHealers.length === 0 && healers.length > 0) recommendations.push('將治療技能同伴納入現役編制，減少連戰耗損');
+  if (healStatOnly.length > 0) recommendations.push('實戰補血優先看治療技能與藥水，不要只看治療數值');
   if (!risks.length) recommendations.push('目前恢復資源與治療來源大致足夠');
-  const text = `恢復預覽：受傷 ${injured.length}｜可用紅藥 ${state.potions?.hp || 0}、藍藥 ${state.potions?.sp || 0}｜現役治療 ${assignedHealers.length}｜備用治療 ${healers.length}｜藥水配方${potionCost.enough ? '材料足夠' : '材料不足'}${risks.length ? `｜風險：${risks.join('、')}` : '｜續戰大致穩定'}`;
-  return { injuredCount: injured.length, injuredNames: injured.map(hero => hero.name), availableCount: available.length, healerCount: healers.length, assignedHealerCount: assignedHealers.length, healers: healersByAssignment, potionHp: state.potions?.hp || 0, potionSp: state.potions?.sp || 0, potionCost, risks, recommendations, text };
+  const text = `恢復預覽：受傷 ${injured.length}｜可用紅藥 ${state.potions?.hp || 0}、藍藥 ${state.potions?.sp || 0}｜現役治療技能 ${assignedHealers.length}｜備用治療技能 ${healers.length}｜治療數值但非治療技 ${healStatOnly.length}｜藥水配方${potionCost.enough ? '材料足夠' : '材料不足'}${risks.length ? `｜風險：${risks.join('、')}` : '｜續戰大致穩定'}`;
+  return { injuredCount: injured.length, injuredNames: injured.map(hero => hero.name), availableCount: available.length, healerCount: healers.length, assignedHealerCount: assignedHealers.length, healStatOnlyCount: healStatOnly.length, healers: healersByAssignment, potionHp: state.potions?.hp || 0, potionSp: state.potions?.sp || 0, potionCost, risks, recommendations, text };
 }
 
 function assignmentIntegrityPreview() {
@@ -2888,14 +3077,22 @@ function workerTickEstimate(buildingId, hero) {
   };
 }
 
+// 建築卡片的「生產 X/tick」要和預估同一個算法，否則會出現「0/tick」但預估 1/tick 的矛盾。
+function buildingWorkerTickText(buildingId, hero) {
+  if (!hero) return '空閒：本輪不生產';
+  const bd = BUILDINGS[buildingId];
+  const est = workerTickEstimate(buildingId, hero);
+  return resourceText(bd.resource, est.amount);
+}
+
 function gainExp(hero, amount) {
   if (!hero) return;
   hero.exp = (hero.exp || 0) + amount;
-  let threshold = hero.level * 20;
+  let threshold = expNextThreshold(hero);
   while (hero.exp >= threshold) {
     hero.exp -= threshold;
     hero.level += 1;
-    threshold = hero.level * 20;
+    threshold = expNextThreshold(hero);
     addLog(`${hero.icon} ${hero.name} 升到 ${hero.level} 級！`);
   }
 }
@@ -2925,6 +3122,17 @@ function starterCombatJobs() {
     .filter(job => job && job.tierRarity === 'rare' && job.skill);
 }
 
+function ensureStarterLoadout(owner, companion) {
+  if (!companion) return;
+  owner.equipment = Array.isArray(owner.equipment) ? owner.equipment : [];
+  if (owner.equipment.some(eq => Number(eq.boundHero) === Number(companion.uid))) return;
+  const weapon = makeEquipment('iron-sword', owner.uid++, owner);
+  const armor = makeEquipment('leather-armor', owner.uid++, owner);
+  weapon.boundHero = companion.uid;
+  armor.boundHero = companion.uid;
+  owner.equipment.push(weapon, armor);
+}
+
 function grantStarterCompanion(owner = state) {
   if (owner.roster.some(hero => hero.starter)) return null;
   const pool = starterCombatJobs();
@@ -2935,6 +3143,7 @@ function grantStarterCompanion(owner = state) {
   companion.assignment = 'idle';
   companion.position = defaultPosition(job.id);
   owner.roster.push(companion);
+  ensureStarterLoadout(owner, companion);
   return companion;
 }
 
@@ -2945,7 +3154,7 @@ function branchPromotionCost() {
 function expToReachLevel(hero, targetLevel) {
   if (!targetLevel || hero.level >= targetLevel) return 0;
   let needed = 0;
-  for (let level = hero.level; level < targetLevel; level += 1) needed += level * 20;
+  for (let level = hero.level; level < targetLevel; level += 1) needed += expNextThreshold(level);
   return Math.max(0, needed - (hero.exp || 0));
 }
 
@@ -2976,7 +3185,7 @@ function promotionState(hero) {
     levelEnough,
     materialEnough,
     exp: hero.exp || 0,
-    expThreshold: hero.level * 20,
+    expThreshold: expNextThreshold(hero),
     expToPromote,
     ready: info.canPromote && levelEnough && materialEnough && resource.enough,
     hint: reasons.length ? reasons.join('；') : '材料充足'
@@ -3052,7 +3261,7 @@ function openAdminJobChoice() {
 }
 
 function expBarHtml(hero) {
-  const threshold = hero.level * 20;
+  const threshold = expNextThreshold(hero);
   const exp = hero.exp || 0;
   const pct = Math.max(0, Math.min(100, Math.round(exp / threshold * 100)));
   return `<div class="exp-bar" title="EXP ${exp}/${threshold}"><span class="exp-label">Lv.${hero.level} · EXP ${exp}/${threshold}</span><i style="width:${pct}%"></i></div>`;
@@ -3096,17 +3305,6 @@ const POSITIONS = {
   tower: { name: '箭塔', icon: '🏹', order: 1 },
   back: { name: '後排', icon: '✨', order: 2 }
 };
-
-const EQUIP_SLOTS = [
-  { id: 'weapon', name: '武器', icon: '⚔️' },
-  { id: 'shield', name: '盾牌', icon: '🛡️' },
-  { id: 'armor', name: '鎧甲', icon: '🧥' },
-  { id: 'headgear', name: '頭飾', icon: '🎩' },
-  { id: 'garment', name: '披風', icon: '🧣' },
-  { id: 'boots', name: '靴子', icon: '👢' },
-  { id: 'trinket', name: '飾品', icon: '💍' },
-  { id: 'accessory', name: '第二飾品', icon: '🔗' }
-];
 
 function defaultPosition(job) {
   if (job === 'knight' || job === 'berserker' || job === 'beastrider') return 'front';
@@ -3294,8 +3492,11 @@ function worldSquadPreview(zoneArg) {
     const attackType = hero.attackType || hero.jobBase?.attackType || '';
     const counter = zone.boss.weakness.includes(attackType);
     const taunting = defenderTaunting(projected);
-    const healer = (stats.heal || 0) > 0;
+    const skillProfile = heroSkillProfile(projected);
+    const healerSkill = skillProfile === 'heal';
+    const healerStat = Number(stats.heal || 0) > 0;
     const role = defenderRole(projected);
+    const dps = role !== 'worker' && (Number(stats.atk || 0) > 0 || skillProfile === 'aoe' || skillProfile === 'attack');
     return {
       uid: hero.uid,
       name: hero.name,
@@ -3304,27 +3505,45 @@ function worldSquadPreview(zoneArg) {
       position,
       role,
       taunting,
-      healer,
+      healer: healerSkill,
+      healerSkill,
+      healerStat,
+      skillProfile,
+      dps,
       counter,
       stats,
       power,
-      text: `遠征預覽：${hero.icon}${hero.name}｜${role === 'worker' ? '工人後備' : '戰鬥型'}｜${taunting ? '前排嘲諷' : '非嘲諷'}｜${healer ? '可治療' : '無治療'}｜${counter ? '克制首領弱點' : '未克制弱點'}｜戰力 ${power}`
+      text: `遠征預覽：${hero.icon}${hero.name}｜${role === 'worker' ? '工人後備' : '戰鬥型'}｜${taunting ? '前排嘲諷' : '非嘲諷'}｜${healerSkill ? '治療技能' : healerStat ? '治療數值・非治療技' : '無治療'}｜${counter ? '克制首領弱點' : '未克制弱點'}｜戰力 ${power}`
     };
   });
   const totalPower = items.reduce((sum, item) => sum + item.power, 0);
   const avgLevel = squad.length ? Math.max(1, Math.round(squad.reduce((sum, hero) => sum + (hero.level || 1), 0) / squad.length)) : 0;
   const counters = items.filter(item => item.counter).length;
   const tauntCount = items.filter(item => item.taunting).length;
-  const healerCount = items.filter(item => item.healer).length;
+  const healSkillCount = items.filter(item => item.healerSkill).length;
+  const healStatOnlyCount = items.filter(item => item.healerStat && !item.healerSkill).length;
+  const healerCount = healSkillCount;
+  const dpsCount = items.filter(item => item.dps).length;
   const levelGap = Math.max(0, zone.minLevel - avgLevel);
   const risks = [];
+  const roleAlerts = [];
   if (!squad.length) risks.push('尚未指派大世界探索角色');
-  if (squad.length && tauntCount === 0) risks.push('沒有前排嘲諷，友方可能承受集中火力');
-  if (squad.length && healerCount === 0) risks.push('沒有治療角色，長戰續航較吃緊');
+  if (squad.length && tauntCount === 0) {
+    risks.push('沒有前排嘲諷：首領反擊與小怪仇恨可能集中到非坦位');
+    roleAlerts.push('missing-taunt');
+  }
+  if (squad.length && healSkillCount === 0) {
+    risks.push('沒有實際治療技能：長戰續航主要依靠藥水，壓線時可能補不住');
+    roleAlerts.push('missing-heal-skill');
+  }
+  if (squad.length && dpsCount === 0) {
+    risks.push('輸出不足：戰鬥時間拉長會累積首領階段反擊與小怪壓力');
+    roleAlerts.push('missing-dps');
+  }
   if (levelGap > 0) risks.push(`平均等級低於建議 ${levelGap} 級`);
   if (squad.length && counters === 0) risks.push('目前隊伍沒有對應首領弱點的攻擊屬性');
-  const text = `遠征隊預覽：${items.length} 人｜總戰力 ${totalPower}｜平均 Lv.${avgLevel}｜對策 ${counters}｜前排 ${tauntCount}｜治療 ${healerCount}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致完整'}`;
-  return { zone: zone.id, squad: items, totalPower, avgLevel, counters, tauntCount, healerCount, levelGap, missing: squad.length === 0, risks, text };
+  const text = `遠征隊預覽：${items.length} 人｜總戰力 ${totalPower}｜平均 Lv.${avgLevel}｜對策 ${counters}｜前排 ${tauntCount}｜治療技 ${healSkillCount}｜輸出 ${dpsCount}${risks.length ? `｜風險：${risks.join('、')}` : '｜編制大致完整'}`;
+  return { zone: zone.id, squad: items, totalPower, avgLevel, counters, tauntCount, healerCount, healSkillCount, healStatOnlyCount, dpsCount, levelGap, missing: squad.length === 0, roleAlerts, risks, text };
 }
 
 function worldExpeditionPreview(zoneArg, isBoss = false) {
@@ -3353,6 +3572,17 @@ function worldExpeditionPreview(zoneArg, isBoss = false) {
   const firstClear = !state.stats.clearedZones?.[zone.id];
   const estimatedRepFavor = (isBoss ? 25 : 8) + (firstClear ? 20 : 0);
   const expGain = worldExpGain(zone, isBoss);
+  const squadTaunts = squad.filter(hero => defenderTaunting({ ...hero, assignment: 'world' })).length;
+  const squadHealSkills = squad.filter(hero => heroSkillProfile({ ...hero, assignment: 'world' }) === 'heal').length;
+  const squadDps = squad.filter(hero => defenderRole(hero) !== 'worker' && (Number(heroStats(hero).atk || 0) > 0 || ['aoe', 'attack'].includes(heroSkillProfile(hero)))).length;
+  const roleReadiness = {
+    tauntCount: squadTaunts,
+    healSkillCount: squadHealSkills,
+    dpsCount: squadDps,
+    missingTaunt: squad.length > 0 && squadTaunts === 0,
+    missingHealSkill: squad.length > 0 && squadHealSkills === 0,
+    missingDps: squad.length > 0 && squadDps === 0
+  };
   const risks = [];
   if (!squad.length) risks.push('尚未指派大世界探索角色');
   if (!staminaEnough) risks.push(`體力不足：需要 ${staminaCost}，目前 ${state.stamina}`);
@@ -3360,10 +3590,16 @@ function worldExpeditionPreview(zoneArg, isBoss = false) {
   if (inWorld) risks.push('目前已有大世界戰鬥或索敵進行中');
   if (isBoss && !defenders().length) risks.push('首領戰需要先派家園防守角色');
   if (companions.length > companionCap) risks.push(`隨隊同伴 ${companions.length} 超過上限 ${companionCap}`);
+  if (roleReadiness.missingTaunt) risks.push('遠征隊缺少嘲諷前排，非坦位可能被集中攻擊');
+  if (roleReadiness.missingHealSkill) risks.push('遠征隊缺少治療技能同伴，長戰需保留藥水');
+  if (roleReadiness.missingDps) risks.push('遠征隊輸出不足，可能拖長首領階段壓力');
   const recommendations = [];
   if (!squad.length) recommendations.push('先指派主角或同伴加入遠征小隊');
   if (!staminaEnough) recommendations.push('等待體力回復，或先整理背包、製作配方');
   if (isBoss && !defenders().length) recommendations.push('先配置守城角色再挑戰首領');
+  if (roleReadiness.missingTaunt) recommendations.push('編入前排守衛或騎士，讓嘲諷單位先承擔仇恨');
+  if (roleReadiness.missingHealSkill) recommendations.push('編入治療技能同伴，並保留治療藥水應對壓線回合');
+  if (roleReadiness.missingDps) recommendations.push('補足輸出角色，避免戰鬥時間過長而累積首領階段反擊');
   if (firstClear) recommendations.push('首次攻略額外結晶 1、卡片碎片 2');
   const lootText = resourceEntriesText(estimated, { sep: '、' });
   const text = `遠征補給預覽：${zone.name}｜${isBoss ? '首領' : '野外'}｜體力 ${staminaCost}（剩餘 ${state.stamina}）｜EXP +${expGain}／人｜預估素材：${lootText}｜隨隊同伴 ${companions.length}/${companionCap}｜聲望貢獻約 ${estimatedRepFavor}｜冷卻 ${cooldown} 秒${risks.length ? `｜風險：${risks.join('、')}` : '｜補給大致就緒'}`;
@@ -3384,6 +3620,7 @@ function worldExpeditionPreview(zoneArg, isBoss = false) {
     repFavor: estimatedRepFavor,
     reputation: repBonus,
     globalDiscount: globalBonus.craftDiscount,
+    roleReadiness,
     risks,
     recommendations,
     text
@@ -3974,9 +4211,17 @@ function combatReportAnalysis(report) {
     causes.push('承傷高於輸出');
     recommendations.push('強化前排防禦、血量或嘲諷覆蓋');
   }
+  // 隊伍裡明明有藥劑師、但本晚沒人受傷時，戰報原本照樣寫「補上治療角色」，玩家會以為補師沒作用。
+  const squadUnits = state.battle?.defenders || state.world?.defenders || [];
+  const squadHealers = squadUnits.filter(unit => unit.skillProfile === 'heal' || /heal|tonic|elixir|potion/i.test(String(unit.skill?.id || ''))).length;
   if (heal < taken * 0.6 && taken > 10) {
-    causes.push('治療不足以覆蓋承傷');
-    recommendations.push('補上治療角色或保留治療藥水');
+    if (squadHealers > 0 && heal === 0) {
+      causes.push('有治療角色但本晚治療量 0（承傷太輕，沒人需要補）');
+      recommendations.push('想把治療換成輸出也可以；承傷變高時記得把藥劑師放回守城');
+    } else {
+      causes.push('治療不足以覆蓋承傷');
+      recommendations.push('補上治療角色或保留治療藥水');
+    }
   }
   if (attacks > 0 && missRate >= 0.2) {
     causes.push('命中落差偏高');
@@ -4032,14 +4277,21 @@ function siegeThreat(wave) {
   const w = Math.max(1, Math.round(Number(wave) || 1));
   const late = Math.max(0, w - SIEGE_MID_WAVE + 1);
   const tier = w <= 4 ? 'tutorial' : w <= 8 ? 'mid' : 'late';
+  // 實機試玩：原本 day5/day6 就算四人守城（含 Lv.8 主角）也必敗，
+  // 因為怪物數量與 HP 長得比玩家的養成快。這裡把曲線壓到「練一練就守得住」。
+  // 實機試玩到第 30 天：6 人守軍戰力 478 對敵 153，後期幾乎躺著守 → 第 25 天後再慢慢加壓，
+  // 讓「建城／換裝／補治療」在後期仍然有意義，但不至於一下打回連敗。
+  const deep = Math.max(0, w - 25);
   return {
     wave: w,
     tier,
-    enemyCount: Math.min(3 + w + Math.floor(late / 2), 12),
-    hpScale: 1 + w * 0.16 + late * 0.07,
-    combatScale: 1 + w * 0.12 + late * 0.05,
-    reinforcementCount: Math.min(2 + Math.floor(w / 3) + Math.floor(late / 3), 6),
-    reinforcementScale: 1 + w * 0.12 + late * 0.05
+    // 第 25 天後敵人也會慢慢變多（上限 10），否則後期永遠是 8 隻、越打越沒壓力。
+    enemyCount: Math.min(2 + Math.ceil(w * 0.5), Math.min(10, 8 + Math.floor(deep / 5))),
+    hpScale: (1 + w * 0.035 + late * 0.012) * (1 + deep * 0.02),
+    combatScale: (0.55 + w * 0.035 + late * 0.012) * (1 + deep * 0.015),
+    bodyHpMult: tier === 'tutorial' ? 1.1 : tier === 'mid' ? 1.2 : 1.3,
+    reinforcementCount: Math.min(1 + Math.floor(w / 4) + Math.floor(late / 4), 4),
+    reinforcementScale: 0.8 + w * 0.06 + late * 0.03
   };
 }
 
@@ -4235,7 +4487,8 @@ function zoneLockReasonText(targetZone) {
 }
 
 function worldExpGain(zone, isBoss = false) {
-  return 3 + Math.floor((zone?.minLevel || 1) / 10) + (isBoss ? 4 : 0);
+  const base = isEarlyRegularZone(zone) ? 7 : 3;
+  return base + Math.floor((zone?.minLevel || 1) / 10) + (isBoss ? 4 : 0);
 }
 
 function targetEnemy() {
@@ -4527,6 +4780,105 @@ function partyLevel() {
   return Math.max(1, Math.round(heroes.reduce((sum, h) => sum + (h.level || 1), 0) / heroes.length));
 }
 
+// 大世界兩顆按鈕停用時，說清楚「卡在哪一步」，避免玩家按了沒反應。
+// 「提早入夜」停用時也要說原因，避免新手只看到灰掉的按鈕。
+function earlyNightBlocker() {
+  if (state.postNight) return { key: 'post-night', text: '夜晚剛結束，先按「☀️ 迎接早晨」進入新的一天。' };
+  if (state.phase !== 'day') return { key: 'night', text: '現在已經是夜晚，直接等攻城或按準備畫面的「立即守城」。' };
+  if (state.world.mode === 'combat') return { key: 'combat', text: '遭遇戰進行中，打完這一場才能入夜。' };
+  if (state.world.mode === 'roam') return { key: 'roam', text: '野外巡邏中，小隊回來後才能入夜。' };
+  if (defensePower() <= 0) {
+    const assigned = state.roster.filter(h => h.assignment === 'defense');
+    const injuredNow = assigned.filter(h => h.injured);
+    if (assigned.length && injuredNow.length === assigned.length) {
+      return { key: 'injured', text: `守城角色受傷（${injuredNow.map(h => h.name).join('、')}）：先到「👥 同伴」按「休息」治療，或改派其他同伴駐守。` };
+    }
+    const injuredAll = state.roster.filter(h => h.injured);
+    if (injuredAll.length) {
+      return { key: 'injured-idle', text: `目前沒有可守城的角色：${injuredAll.map(h => h.name).join('、')} 受傷中，先到「👥 同伴」按「治療」或「休息」，再把有裝備的角色設為「駐守防守」。` };
+    }
+    return { key: 'no-defense', text: '尚無守城戰力：到「👥 同伴」把角色設為「駐守防守」，或先建哨塔。' };
+  }
+  return null;
+}
+
+// 入夜前完全看不到今晚會來多少、打不打得過，只能被打爆才知道。這裡給一個明碼預估。
+function siegeEnemyPowerEstimate(wave) {
+  const threat = siegeThreat(wave);
+  const pool = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
+  const avgPower = pool.length ? pool.reduce((sum, m) => sum + m.power, 0) / pool.length : 30;
+  return Math.round(avgPower * threat.combatScale * threat.enemyCount);
+}
+function nightSiegeForecast() {
+  const wave = Math.max(1, Number(state.day) || 1);
+  const threat = siegeThreat(wave);
+  const enemyPower = siegeEnemyPowerEstimate(wave);
+  const power = defensePower();
+  const ratio = enemyPower > 0 ? power / enemyPower : 1;
+  const verdict = ratio >= 1.1 ? '守得住' : ratio >= 0.8 ? '勉強' : '偏弱';
+  const tip = ratio >= 0.8 ? '' : '：可再派人「駐守防守」、建哨塔／城牆，或先撐過今晚再補';
+  // 每 5 晚是首領波，但畫面上完全看不出來，玩家會以為只是普通一晚，被打爆才發現。
+  const bossNote = wave % 5 === 0 ? '｜⚠️ 首領波：本晚會有守城首領，建議先補治療角色、城牆與嘲諷前排' : '';
+  // 戰報治療量一直是 0，玩家卻不知道是「隊伍裡根本沒有治療角」。
+  const healers = defenders().filter(h => heroSkillProfile(h) === 'heal').length;
+  // 玩家看到「治療 0」卻不知道治療角從哪來：進階藥劑師是引導任務「裝備鍛造」的固定獎勵。
+  const hasHerbalist = [...state.roster, ...(state.reserveRoster || [])].some(h => JOBS.find(j => j.id === h.job)?.skill && heroSkillProfile(h) === 'heal');
+  const refineClaimed = Boolean(state.milestones?.claimed?.['refine-1']);
+  const healSource = !hasHerbalist && !refineClaimed ? '（免費取得：完成引導任務「裝備鍛造」強化一次裝備，會送進階藥劑師）' : '';
+  const healNote = healers
+    ? ''
+    : hasHerbalist
+      ? '｜💧 守軍裡沒有治療角色：把藥劑師類型同伴設「駐守防守」，戰報才會有治療量'
+      : `｜💧 目前守軍沒有治療角色：戰報治療量會是 0，續戰只能靠藥水與休養${healSource}`;
+  return { text: `🌙 今晚預估：${threat.enemyCount} 隻怪・敵總戰力約 ${enemyPower}｜我方守軍戰力 ${power}（${verdict}）${tip}${bossNote}${healNote}`, ratio, isBossWave: wave % 5 === 0, healers };
+}
+
+// 主力全在遠征時，夜晚守城只剩工人；這件事原本完全沒提示，玩家會莫名被打爆倉庫。
+function earlyNightWarning() {
+  if (earlyNightBlocker()) return null;
+  const away = worldDefenders();
+  if (!away.length) return null;
+  const names = away.map(h => h.name).join('、');
+  return `⚠️ 遠征中 ${away.length} 人（${names}）不會回防：今晚守軍戰力只有 ${defensePower()}。想穩一點，先讓主力改「駐守防守」，或讓工人換成有裝備的戰鬥角色。`;
+}
+
+function worldStartBlocker() {
+  const w = state.world;
+  if (state.postNight) return { key: 'post-night', text: '夜晚剛結束：先按上方「☀️ 迎接早晨」進入新的一天，才能再出發。' };
+  if (state.phase !== 'day') return { key: 'night', text: '現在是夜晚攻城的時段：白天才能出發探索。' };
+  if (w.mode === 'combat') return { key: 'combat', text: '遭遇戰正在進行：等這一場打完再出發。' };
+  if (w.mode === 'roam') return { key: 'roam', text: '野外巡邏中：怪物會自動接戰，清空或撤退後才能挑戰首領。' };
+  if (w.cooldown > 0) return { key: 'cooldown', text: `整頓中：還要 ${w.cooldown} 秒才能再出發。` };
+  if (!worldDefenders().length) return { key: 'no-squad', text: '遠征隊沒有成員：先到左側同伴卡按「大世界探索」派人。' };
+  if (state.stamina < 15) return { key: 'stamina', text: `體力不足（目前 ${state.stamina}）：野外要 15、首領要 25，等回復或先迎接早晨。` };
+  return null;
+}
+
+function worldBossBlocker() {
+  const base = worldStartBlocker();
+  if (base) return base;
+  if (!defenders().length) return { key: 'no-defense', text: '首領戰需要家園掩護：先派 1 人「駐守防守」再挑戰首領。' };
+  if (state.stamina < 25) return { key: 'stamina-boss', text: `體力不足（目前 ${state.stamina}）：首領戰要 25 體力，野外 15 尚可出發。` };
+  return null;
+}
+
+// 兼容舊呼叫點：任一按鈕被擋就算被擋。
+function worldActionBlocker() {
+  return worldStartBlocker() || worldBossBlocker();
+}
+
+function worldActionHintText() {
+  const zone = currentZone();
+  const squad = worldDefenders();
+  const startBlocker = worldStartBlocker();
+  const bossBlocker = worldBossBlocker();
+  const boss = zone.boss ? `${zone.boss.name}（Lv.${zone.bossLevel}）` : '區域首領';
+  if (startBlocker) return `⛔ 無法出發：${startBlocker.text}`;
+  const ready = `✅ 可出發：${zone.name}｜遠征 ${squad.length} 人・總戰力 ${worldPower()}｜野外 15 體力`;
+  if (bossBlocker) return `${ready}｜⛔ 首領暫停：${bossBlocker.text}`;
+  return `${ready}｜首領 25 體力，本區首領 ${boss}`;
+}
+
 function worldReadinessHtml() {
   const squad = worldDefenders();
   const home = defenders();
@@ -4544,7 +4896,7 @@ function worldReadinessHtml() {
   const chips = [
     `<span class="chip">遠征 ${squad.length} 人｜總戰力 ${preview.totalPower}｜平均 Lv.${preview.avgLevel}</span>`,
     `<span class="chip">家園駐守 ${home.length} 人${home.length ? '' : '（首領戰需要）'}</span>`,
-    `<span class="chip">隨隊同伴 ${companionCount}/${companionCap}（${protagonistStageLabel(companionCap)}）</span>`,
+    `<span class="chip">隨隊同伴 ${companionCount}/${companionCap}（主角${protagonistStageLabel(protagonistStage())}＋保底 1 名）</span>`,
     `<span class="chip">首領對策 ${preview.counters}｜前排 ${preview.tauntCount}｜治療 ${preview.healerCount}</span>`,
     `<span class="chip">${levelText}</span>`
   ];
@@ -4568,6 +4920,7 @@ function snapshotDefender(hero) {
     healer: Number(stats.heal || 0) > 0,
     attackType: hero.jobBase.attackType || 'physical',
     skill: hero.jobBase.skill || null,
+    skillProfile: heroSkillProfile(hero),
     hp: stats.hp,
     maxHp: stats.hp,
     atk: stats.atk,
@@ -4622,13 +4975,14 @@ function roWorldSnapshotMessage() {
   const player = {
     ...playerBase,
     exp: hero?.exp || 0,
-    expNext: hero ? hero.level * 20 : 20,
+    expNext: hero ? expNextThreshold(hero) : 20,
     level: hero?.level || playerBase.level || 1,
     advanceStage: Number(hero?.advanceStage ?? playerBase?.advanceStage ?? 0),
     spriteUrl: heroSpriteSheet(hero || playerBase),
     aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
     moveSpeed: 3.1,
     skill: defender?.skill || null,
+    skillProfile: defender?.skillProfile || (hero ? heroSkillProfile(hero) : null),
     skillCooldown: defender?.skillCooldown || 0,
     potions: { ...state.potions }
   };
@@ -4657,6 +5011,7 @@ function roWorldSnapshotMessage() {
       position: defender.position,
       shieldTurns: defender.shieldTurns || 0,
       skill: defender.skill || null,
+      skillProfile: defender.skillProfile || (partyHero ? heroSkillProfile(partyHero) : null),
       skillCooldown: defender.skillCooldown || 0,
       spriteUrl: partyHero ? heroSpriteSheet(partyHero) : '',
       statuses: statusList(defender).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })),
@@ -4718,7 +5073,7 @@ function roDefenseSnapshotMessage() {
     role: defenderRole(defender || hero || { job: 'traveler' }),
     taunting: defenderTaunting(defender || hero || { job: 'traveler' }),
     exp: hero?.exp || 0,
-    expNext: hero ? hero.level * 20 : 20,
+    expNext: hero ? expNextThreshold(hero) : 20,
     level: hero?.level || playerBase.level || 1,
     advanceStage: Number(hero?.advanceStage ?? playerBase?.advanceStage ?? 0),
     spriteUrl: heroSpriteSheet(hero || playerBase),
@@ -4774,6 +5129,7 @@ function roDefenseSnapshotMessage() {
       position: defender.position,
       shieldTurns: defender.shieldTurns || 0,
       skill: defender.skill || null,
+      skillProfile: defender.skillProfile || (hero ? heroSkillProfile(hero) : null),
       skillCooldown: defender.skillCooldown || 0,
       spriteUrl: hero ? heroSpriteSheet(hero) : '',
       statuses: statusList(defender).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })),
@@ -4784,7 +5140,8 @@ function roDefenseSnapshotMessage() {
   return {
     type: 'ro:snapshot',
     battle: 'defense',
-    active: state.page === 'home' && Boolean(state.enemy) && aliveDefenderList.length > 0,
+    // 夜晚攻城不該因為玩家切到別的頁面就停擺（以前會卡死：沒有任何按鈕能推進戰鬥）
+    active: Boolean(state.enemy) && aliveDefenderList.length > 0,
     zone: { id: 'home-siege', name: '城牆守備' },
     player,
     party,
@@ -4888,9 +5245,10 @@ function handleWorldRoMessage(data) {
     if (enemy && !enemy.roRewarded) {
       enemy.roRewarded = true;
       enemy.hp = 0;
-      const hero = worldDefenders()[0] || heroById(w.defenders[0]?.uid);
+      // 擊殺 EXP 原本只給隊列第一人，導致主力越練越強、同伴永遠停在原地（蜜柑 Lv.4 卡整場）。
       const exp = Math.max(2, Math.round(enemy.level * 1.6 + (enemy.boss ? 18 : enemy.elite ? 8 : 0)));
-      if (hero) gainExp(hero, exp);
+      const squad = worldDefenders().length ? worldDefenders() : [heroById(w.defenders[0]?.uid)].filter(Boolean);
+      squad.forEach((hero, index) => gainExp(hero, index === 0 ? exp : Math.max(1, Math.round(exp * 0.7))));
     }
     if (w.enemies.length && w.enemies.every(item => item.hp <= 0)) {
       w.lootPending = true;
@@ -4929,6 +5287,7 @@ function handleWorldRoMessage(data) {
     w.combatReport = w.combatReport || emptyCombatReport();
     if (data.type === 'ro:playerStatus') {
       addReportStat(w.combatReport, 'statuses', Array.isArray(data.statuses) ? data.statuses.length : 1);
+      if (Number(data.heal) > 0) addReportStat(w.combatReport, 'heal', Number(data.heal));
     } else {
       addReportStat(w.combatReport, 'taken', Number(data.amount) || 0);
       if (data.miss) addReportStat(w.combatReport, 'misses', 1);
@@ -4984,7 +5343,7 @@ function handleDefenseRoMessage(data) {
     return;
   }
   if (data.type === 'ro:combatState') return;
-  if (!state.enemy) return;
+  if (data.type !== 'ro:playerDamage' && data.type !== 'ro:playerStatus' && !state.enemy) return;
 
   if (data.type === 'ro:bossPhase') {
     const enemy = [state.enemy?.units || [], state.world?.enemies || []]
@@ -5030,35 +5389,20 @@ function handleDefenseRoMessage(data) {
     afterChange();
     return;
   }
-  if (data.type === 'ro:playerStatus') {
-    // 各防守者定期回報的 HP / SP：只寫回主程式狀態，不觸發畫面刷新與結算（死亡與刷新走 playerDamage）。
+  if (data.type === 'ro:playerDamage' || data.type === 'ro:playerStatus') {
+    const defenderList = state.battle?.defenders || [];
     state.battle = state.battle || {};
     state.battle.combatReport = state.battle.combatReport || emptyCombatReport();
-    if (Array.isArray(data.statuses) && data.statuses.length) addReportStat(state.battle.combatReport, 'statuses', data.statuses.length);
-    const defenderList = state.battle?.defenders || [];
-    const defender = defenderList.find(d => String(d.uid) === String(data.uid));
-    if (defender) {
-      const nextHp = Number(data.hp ?? defender.hp);
-      const nextSp = Number(data.sp ?? defender.sp);
-      defender.hp = Math.max(0, Number.isFinite(nextHp) ? nextHp : defender.hp);
-      defender.sp = Math.max(0, Number.isFinite(nextSp) ? nextSp : defender.sp);
-      if (Number.isFinite(Number(data.maxHp))) defender.maxHp = Math.max(1, Number(data.maxHp));
-      if (Number.isFinite(Number(data.maxSp))) defender.maxSp = Math.max(1, Number(data.maxSp));
-      defender.dead = defender.hp <= 0;
-      if (Number.isFinite(Number(data.shieldTurns))) defender.shieldTurns = Math.max(0, Math.round(Number(data.shieldTurns)));
-      if (Number.isFinite(Number(data.skillCooldown))) defender.skillCooldown = Math.max(0, Math.round(Number(data.skillCooldown)));
-      if (Array.isArray(data.statuses)) defender.statuses = normalizeStatuses({ statuses: data.statuses });
+    if (data.type === 'ro:playerStatus') {
+      addReportStat(state.battle.combatReport, 'statuses', Array.isArray(data.statuses) ? data.statuses.length : 1);
+      if (Number(data.heal) > 0) addReportStat(state.battle.combatReport, 'heal', Number(data.heal));
+      if (Boolean(data.taunted)) addReportStat(state.battle.combatReport, 'taunted', 1);
+    } else {
+      addReportStat(state.battle.combatReport, 'taken', Number(data.amount) || 0);
+      if (data.miss) addReportStat(state.battle.combatReport, 'misses', 1);
+      if (Number(data.heal) > 0) addReportStat(state.battle.combatReport, 'heal', Number(data.heal));
+      if (Boolean(data.taunted)) addReportStat(state.battle.combatReport, 'taunted', 1);
     }
-    return;
-  }
-  if (data.type === 'ro:playerDamage') {
-    const defenderList = state.battle?.defenders || [];
-    state.battle = state.battle || {};
-    state.battle.combatReport = state.battle.combatReport || emptyCombatReport();
-    addReportStat(state.battle.combatReport, 'taken', Number(data.amount) || 0);
-    if (data.miss) addReportStat(state.battle.combatReport, 'misses', 1);
-    if (Number(data.heal) > 0) addReportStat(state.battle.combatReport, 'heal', Number(data.heal));
-    if (Boolean(data.taunted)) addReportStat(state.battle.combatReport, 'taunted', 1);
     // 依 uid 對應到被攻擊的那名防守者（主角或同伴），把各自 HP 寫回主程式；
     // 僅在沒有帶 uid（舊版 iframe）時才退回首位存活防守者。
     const defender = defenderList.find(d => String(d.uid) === String(data.uid))
@@ -5379,7 +5723,7 @@ function productionTick() {
     const def = BUILDINGS[buildingId];
     const hero = heroById(building.worker);
     if (!building.plot || !hero || hero.assignment !== buildingId) return;
-    const before = { level: hero.level, exp: hero.exp, threshold: hero.level * 20 };
+    const before = { level: hero.level, exp: hero.exp, threshold: expNextThreshold(hero) };
     const prod = productionOf(hero, def.resource);
     const amount = prod > 0 ? Math.max(1, Math.round((def.base + building.level) * 0.35 + prod * (1 + building.level * 0.12))) : Math.max(1, Math.round(def.base * 0.15));
     state.resources[def.resource] = (state.resources[def.resource] || 0) + amount;
@@ -5392,7 +5736,7 @@ function productionTick() {
       beforeLevel: before.level,
       exp: hero.exp,
       expGain: 1,
-      threshold: hero.level * 20,
+      threshold: expNextThreshold(hero),
       leveledUp: hero.level > before.level
     });
   });
@@ -5402,7 +5746,7 @@ function productionTick() {
     const hero = heroById(record?.worker);
     const amount = outpostProduction(zone, record, hero);
     if (!resource || !hero || hero.assignment !== 'outpost' || hero.injured || amount <= 0) return;
-    const before = { level: hero.level, exp: hero.exp, threshold: hero.level * 20 };
+    const before = { level: hero.level, exp: hero.exp, threshold: expNextThreshold(hero) };
     state.resources[resource] = (state.resources[resource] || 0) + amount;
     reward.resources[resource] = (reward.resources[resource] || 0) + amount;
     gainExp(hero, 1);
@@ -5413,7 +5757,7 @@ function productionTick() {
       beforeLevel: before.level,
       exp: hero.exp,
       expGain: 1,
-      threshold: hero.level * 20,
+      threshold: expNextThreshold(hero),
       leveledUp: hero.level > before.level
     });
   });
@@ -5459,11 +5803,12 @@ function startNight() {
   state.prepareLeft = 0;
   const wave = state.day;
   const threat = siegeThreat(wave);
-  const count = threat.enemyCount;
+  // 首領波（每 5 晚）除了首領本身更硬，還會擠滿小怪 → 早期幾乎必敗。首領波減 2 隻小怪。
+  const count = Math.max(4, threat.enemyCount - (wave % 5 === 0 ? 2 : 0));
   const hpScale = threat.hpScale;
   const combatScale = threat.combatScale;
-  const bossHpMult = 2.15;
-  const bossCombatMult = 1.08;
+  const bossHpMult = 1.75;
+  const bossCombatMult = 1.0;
   const available = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
   const siegeBossPool = ['siege-rhino', 'siege-octopus', 'boss'].map(id => MONSTERS.find(m => m.id === id));
   const units = [];
@@ -5477,8 +5822,8 @@ function startNight() {
       icon: template.icon,
       race: template.race,
       weakness: [...template.weakness],
-      hp: Math.round(template.hp * (isBoss ? bossHpMult : 1.72) * hpScale),
-      maxHp: Math.round(template.hp * (isBoss ? bossHpMult : 1.72) * hpScale),
+      hp: Math.round(template.hp * (isBoss ? bossHpMult : (threat.bodyHpMult || 1.72)) * hpScale),
+      maxHp: Math.round(template.hp * (isBoss ? bossHpMult : (threat.bodyHpMult || 1.72)) * hpScale),
       atk: Math.round(template.atk * combatScale * (isBoss ? bossCombatMult : 1)),
       power: Math.round(template.power * combatScale * (isBoss ? bossCombatMult : 1)),
       dodge: template.dodge ?? 5,
@@ -5514,6 +5859,10 @@ function startNight() {
   state.battle = { defenders: [], combatReport: emptyCombatReport() };
   state.phase = 'night';
   state.timeLeft = 18;
+  if (state.page !== 'home') {
+    state.page = 'home';
+    addLog('怪物兵臨城下：已自動切回家園城牆畫面，請確認守軍編制。');
+  }
   addLog(`第 ${wave} 晚：${count} 隻怪物接近家園！`);
 }
 
@@ -5527,7 +5876,7 @@ function spawnNightReinforcement() {
   const units = state.enemy.units.filter(u => u.hp > 0);
   for (let i = 0; i < count; i += 1) {
     const template = available[Math.floor(Math.random() * available.length)];
-    const hp = Math.round(template.hp * 1.25 * scale);
+    const hp = Math.round(template.hp * 1.1 * scale);
     units.push({
       id: template.id,
       name: template.name,
@@ -5778,7 +6127,7 @@ function clearBattleFeedback() {
 function settleNight(win) {
   const wave = state.day;
   const isBoss = wave % 5 === 0;
-  const beforeMembers = defenders().map(h => ({ uid: h.uid, name: h.name, level: h.level, exp: h.exp, threshold: h.level * 20 }));
+  const beforeMembers = defenders().map(h => ({ uid: h.uid, name: h.name, level: h.level, exp: h.exp, threshold: expNextThreshold(h) }));
   const reward = {
     source: 'defense',
     win,
@@ -5819,14 +6168,14 @@ function settleNight(win) {
     defenders().forEach(h => gainExp(h, 6));
     reward.expGain = 6;
     reward.members = defenders().map(h => {
-      const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: h.level * 20 };
+      const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: expNextThreshold(h) };
       return {
         name: h.name,
         level: h.level,
         beforeLevel: before.level,
         exp: h.exp,
         expGain: 6,
-        threshold: h.level * 20,
+        threshold: expNextThreshold(h),
         leveledUp: h.level > before.level
       };
     });
@@ -5862,7 +6211,13 @@ function finalizeMorning() {
   state.day += 1;
   state.timeLeft = 45;
   state.stamina = 100;
+  // 連敗時倉庫會被砍兩成，若食物歸零就沒辦法付治療費 → 每天早上給一份保底補給。
+  const relief = 8 + Math.min(12, state.day);
+  state.resources.food = Math.min(120, (state.resources.food || 0) + relief);
+  state.resources.wood = Math.min(120, (state.resources.wood || 0) + Math.round(relief * 0.5));
+  addLog(`早晨補給：村民送來 🌾 食物 ${relief}、🌲 木材 ${Math.round(relief * 0.5)}。`);
   state.staminaReminderSnoozed = false;
+  recallReserve();
   afterChange();
 }
 
@@ -5905,6 +6260,8 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   if (!spendStamina(isBoss ? 25 : 15, isBoss ? '首領挑戰' : '野外探索')) return false;
 
   const scale = Math.max(0.7, 0.8 + zone.minLevel * 0.035 + state.day * 0.02);
+  const earlyZone = isEarlyRegularZone(zone);
+  const levelCeiling = earlyZone ? zone.minLevel + 3 : zone.maxLevel;
   const zoneNormalPool = ZONE_NORMAL_POOL[zone.id] || [];
   const preferred = MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss' && (zoneNormalPool.includes(m.id) || (!zoneNormalPool.length && zone.enemyRaces.includes(m.race))));
   const available = preferred.length ? preferred : MONSTERS.filter(m => !m.siegeBoss && m.id !== 'boss');
@@ -5915,7 +6272,7 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   for (let i = 0; i < count; i += 1) {
     const template = available[Math.floor(Math.random() * available.length)];
     const elite = !isBoss && Math.random() < 0.25;
-    const monsterLevel = zone.minLevel + Math.floor(Math.random() * Math.max(1, zone.maxLevel - zone.minLevel + 1));
+    const monsterLevel = zone.minLevel + Math.floor(Math.random() * Math.max(1, levelCeiling - zone.minLevel + 1));
     const levelScale = scale * (1 + (monsterLevel - zone.minLevel) * 0.03);
     const eliteHpScale = levelScale * (elite ? 1.28 : 1);
     const eliteAtkScale = levelScale * (elite ? 1.12 : 1);
@@ -5975,12 +6332,15 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
 
   if (isBoss) {
     const apocalypse = zone.boss.tier === 'apocalypse';
+    const earlyBoss = earlyZone && !apocalypse;
     const bossScale = apocalypse
       ? Math.max(1.35, 1.35 + zone.minLevel * 0.045 + state.day * 0.025)
-      : Math.max(1.25, 1 + zone.minLevel * 0.05 + state.day * 0.03);
+      : earlyBoss
+        ? Math.max(1.05, 0.98 + zone.minLevel * 0.02 + state.day * 0.01)
+        : Math.max(1.25, 1 + zone.minLevel * 0.05 + state.day * 0.03);
     const bossProfile = zone.boss.profile ? BOSS_PROFILES[zone.boss.profile]?.world : null;
-    const bossHpMult = apocalypse ? 1.15 : 1.12;
-    const bossCombatMult = 1.05;
+    const bossHpMult = apocalypse ? 1.15 : earlyBoss ? 1.0 : 1.12;
+    const bossCombatMult = earlyBoss ? 1.0 : 1.05;
     enemies.unshift({
       id: 'zone-boss',
       name: zone.boss.name,
@@ -6037,9 +6397,9 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   w.lastDamage = 0;
   w.lastDefenderDamage = 0;
   w.report = isBoss
-    ? `已遭遇${zone.boss.name}（Lv.${zone.bossLevel}）與隨從；家園防守支援 +${Math.round(homeSupport * 100)}%，點選首領或隨從開始戰鬥。`
-    : `已在${zone.name}（${zone.level}）遭遇 ${enemies.length} 隻${zone.enemyRaces.join('／')}怪物，點選怪物開始戰鬥。`;
-  addLog(isBoss ? `區域首領戰：${zone.name} ${zone.boss.name}（Lv.${zone.bossLevel}）。` : `大世界探索：${zone.name}（${zone.level}），${enemies.length} 隻${zone.enemyRaces.join('／')}怪物等待點選。`);
+    ? `已遭遇${zone.boss.name}（Lv.${zone.bossLevel}）與隨從；家園防守支援 +${Math.round(homeSupport * 100)}%，小隊自動接戰中。`
+    : `已在${zone.name}（${zone.level}）遭遇 ${enemies.length} 隻${zone.enemyRaces.join('／')}怪物，小隊自動索敵接戰中。`;
+  addLog(isBoss ? `區域首領戰：${zone.name} ${zone.boss.name}（Lv.${zone.bossLevel}）。` : `大世界探索：${zone.name}（${zone.level}），${enemies.length} 隻${zone.enemyRaces.join('／')}怪物等待接戰。`);
   afterChange();
   if (autoEngage && enemies.length) beginWorldCombat(enemies[0].eid);
 }
@@ -6267,7 +6627,7 @@ function settleWorld(win) {
     : w.enemies.some(enemy => enemy.miniBoss) ? '菁英小王' : '一般野外怪物';
   const staminaCost = w.isBoss ? 25 : 15;
   const homeSupport = Math.round((w.homeSupport || 0) * 100);
-  const beforeMembers = squad.map(h => ({ uid: h.uid, level: h.level, exp: h.exp, threshold: h.level * 20 }));
+  const beforeMembers = squad.map(h => ({ uid: h.uid, level: h.level, exp: h.exp, threshold: expNextThreshold(h) }));
 
   if (win) {
     state.stats.worldWins += 1;
@@ -6325,14 +6685,14 @@ function settleWorld(win) {
     squad.forEach(h => gainExp(h, expGain));
     loot.expGain = expGain;
     loot.members = squad.map(h => {
-      const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: h.level * 20 };
+      const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: expNextThreshold(h) };
       return {
         name: h.name,
         level: h.level,
         beforeLevel: before.level,
         exp: h.exp,
         expGain,
-        threshold: h.level * 20,
+        threshold: expNextThreshold(h),
         leveledUp: h.level > before.level
       };
     });
@@ -6391,9 +6751,14 @@ function settleWorld(win) {
     w.lastLoot = loot;
     const lootText = resourceEntriesText(loot.resources);
     clampResources();
-    w.report = eventBoss ? `遠征小隊擊退活動首領 ${eventBoss.name}，已帶回試戰獎勵。` : `遠征小隊擊退${zone.name}的野外怪物，已帶回區域材料。`;
+    const bossName = w.isBoss ? (zone.boss?.name || zoneName) : '';
+    w.report = eventBoss
+      ? `遠征小隊擊退活動首領 ${eventBoss.name}，已帶回試戰獎勵。`
+      : w.isBoss
+        ? `首領討伐成功：擊退 ${bossName}（Lv.${zone.bossLevel || zone.level}）！收穫 ${lootText}${loot.bonuses.length ? `｜${loot.bonuses.join('、')}` : ''}`
+        : `遠征小隊擊退${zone.name}的野外怪物，已帶回區域材料。`;
     w.cooldown = 4;
-    addLog(`大世界遭遇戰勝利：${zoneName}，區域收穫 ${lootText}，小隊 EXP +${expGain}。`);
+    addLog(w.isBoss ? `區域首領討伐成功：${zone.name} ${bossName}（Lv.${zone.bossLevel || zone.level}），區域收穫 ${lootText}，小隊 EXP +${expGain}。` : `大世界遭遇戰勝利：${zoneName}，區域收穫 ${lootText}，小隊 EXP +${expGain}。`);
   } else {
     state.stats.worldDefeats += 1;
     w.defenders.filter(d => d.dead).forEach(d => {
@@ -6413,12 +6778,14 @@ function settleWorld(win) {
       injured: w.defenders.filter(d => d.dead).length,
       members: squad.map(h => {
         const defender = w.defenders.find(d => d.uid === h.uid);
-        return { name: h.name, level: h.level, exp: h.exp, threshold: h.level * 20, dead: Boolean(defender?.dead) };
+        return { name: h.name, level: h.level, exp: h.exp, threshold: expNextThreshold(h), dead: Boolean(defender?.dead) };
       })
     };
-    w.report = '遠征小隊撤退，受傷角色需要治療。';
+    w.report = w.isBoss
+      ? `首領戰失利：${zone.boss?.name || zoneName}（Lv.${zone.bossLevel || zone.level}）仍據守 ${zone.name}，小隊撤回家園休養。`
+      : '遠征小隊撤退，受傷角色需要治療。';
     w.cooldown = 6;
-    addLog('大世界遭遇戰失敗，小隊撤回家園休養。');
+    addLog(w.isBoss ? `區域首領討伐失敗：${zone.name} ${zone.boss?.name || zoneName} 未擊破，小隊撤回家園。` : '大世界遭遇戰失敗，小隊撤回家園休養。');
   }
 
   w.active = false;
@@ -6559,6 +6926,10 @@ function upgradeDefense(type) {
   if (type === 'wall') { d.maxHp += 40; d.hp += 40; }
   if (type === 'tower') d.power += 8;
   addLog(`${type === 'wall' ? '城牆' : type === 'tower' ? '箭塔' : '兵營'}升到 ${d.level} 級。`);
+  if (type === 'barracks' && Array.isArray(state.reserveRoster) && state.reserveRoster.length) {
+    addLog(`兵營擴編：同伴名額提升到 ${rosterCap()} 名。`);
+    recallReserve();
+  }
   afterChange();
 }
 
@@ -6712,18 +7083,31 @@ function releaseOutpost(zoneId) {
 
 function assignHero(heroId, assignment, buildingId) {
   const hero = heroById(heroId);
-  if (!hero || hero.injured) return;
+  if (!hero) return;
+  if (hero.injured) {
+    // 以前受傷角色按「駐守防守」完全沒反應也沒說明，玩家會以為按鈕壞了。
+    addLog(`${hero.name} 目前受傷，先按「休息」（免費休養）或「治療」恢復後才能指派。`);
+    render();
+    return;
+  }
   detachHeroFromOutposts(hero.uid);
   if (assignment === 'world' && !canJoinWorld(hero)) {
     const cap = worldCompanionCap();
-    addLog(`大世界隨隊同伴上限 ${cap} 名（${protagonistStageLabel(worldCompanionCap())}）；提升轉職階段後才能再帶同伴。`);
+    // 這裡原本把「同伴上限」當成轉職階段去查標籤，未轉職時會顯示成「一轉」，容易誤導。
+    addLog(`大世界隨隊同伴上限 ${cap} 名（目前 ${protagonistStageLabel(protagonistStage())}）；提升轉職階段後才能再帶同伴。`);
     render();
     return;
   }
   Object.entries(state.buildings).forEach(([id, b]) => { if (b.worker === hero.uid) b.worker = null; });
   hero.assignment = assignment;
   if (assignment === 'defense' || assignment === 'world') hero.position = hero.position || defaultPosition(hero.job);
-  if (buildingId) state.buildings[buildingId].worker = hero.uid;
+  if (buildingId) {
+    state.buildings[buildingId].worker = hero.uid;
+    // 里程碑要「達成過就算」，否則把工人調去守城會讓第一筆生產退回未達成，後面的引導全部卡住。
+    if (BUILDINGS[buildingId] && BUILDINGS[buildingId].kind === 'production') {
+      state.stats.producedOnce = Math.max(1, Number(state.stats.producedOnce) || 0);
+    }
+  }
   afterChange();
 }
 
@@ -7735,7 +8119,8 @@ function recruit(count = 1) {
   const summonCount = count === 10 ? 10 : 1;
   const coinCost = summonCount === 10 ? SUMMON_TEN_COST : SUMMON_SINGLE_COST;
   const staminaCost = summonCount === 10 ? SUMMON_TEN_STAMINA : SUMMON_SINGLE_STAMINA;
-  if (state.roster.length >= rosterCap()) { addLog(`同伴名額已滿 ${state.roster.length}/${rosterCap()}，升級兵營可增加名額。`); render(); return; }
+  // 名額滿就完全不能抽卡的結果：玩家卡在 6/6 時永遠抽不到治療角色，也換不掉爛工人。
+  // 改成新同伴先進候補名單（不會消失、不會超額），兵營擴編後自動歸隊。
   const recruitPool = availableRecruitJobs();
   if (!recruitPool.length) { addLog('目前沒有可召喚的家園支援角色；戰鬥職業池後續等級解鎖。'); afterChange(); return; }
   if (state.resources.coin < coinCost) { addLog('金幣不足，無法召喚。'); render(); return; }
@@ -7744,11 +8129,12 @@ function recruit(count = 1) {
 
   const rarityOrder = Object.keys(RARITIES);
   const results = [];
+  let reserved = false;
   for (let draw = 0; draw < summonCount; draw += 1) {
     const job = weightedRecruitJob(recruitPool);
     const rarityId = job.tierRarity || job.rarity || rollRarity();
-    const owned = state.roster.some(h => h.job === job.id);
-    const duplicate = owned || state.roster.length >= rosterCap();
+    const owned = [...state.roster, ...(state.reserveRoster || [])].some(h => h.job === job.id);
+    const duplicate = owned;
     const typeLabel = job.type === 'special' ? '特殊召喚角色' : job.type === 'final' ? '最終職業' : job.type === 'hero' ? '戰鬥英雄' : '家園支援 NPC';
     let hero = null;
     let prodText = '無生產加成';
@@ -7761,8 +8147,17 @@ function recruit(count = 1) {
       state.resources.essence += bonusEssence;
     } else {
       hero = makeCharacter(job.id, rarityId, state);
-      state.roster.push(hero);
+      const goesReserve = state.roster.length >= rosterCap();
+      if (goesReserve) {
+        state.reserveRoster = state.reserveRoster || [];
+        hero.assignment = 'idle';
+        state.reserveRoster.push(hero);
+      } else {
+        state.roster.push(hero);
+      }
+      reserved = reserved || goesReserve;
       prodText = Object.entries(job.production || {}).map(([k, v]) => resourceText(k, Math.max(1, Math.round(v * hero.rarityMult)), '+')).join('、') || '無生產加成';
+      if (goesReserve) prodText += `（名額已滿 → 候補名單，目前 ${state.reserveRoster.length} 人）`;
     }
     results.push({
       jobId: job.id,
@@ -7927,7 +8322,10 @@ function healHero(heroId) {
   if (state.resources.food < 10) { addLog('治療需要 10 食物。'); render(); return; }
   state.resources.food -= 10;
   hero.injured = false;
+  addLog(`治療完成：${hero.name} 已恢復，可以重新指派。`);
   afterChange();
+  // 治療是從同伴名單彈窗按的，彈窗不重畫會一直顯示「受傷」，玩家會以為沒生效。
+  refreshRelatedModal();
 }
 
 function refineEquipment(equipId) {
@@ -8116,9 +8514,26 @@ function nextStepsTrackerHtml() {
   const promotionHint = protagonist?.isPlayer && protagonist.job === 'traveler'
     ? (promotionState(protagonist).ready ? '主角已滿足轉職條件：打開同伴詳情或點「進階」選擇分支。' : '')
     : '';
-  return `<div class="panel-note">${mainGoalText}${promotionHint ? `｜${promotionHint}` : ''}</div><div class="panel-note">可領里程碑 ${claimableMilestones}；可領世界任務 ${claimableQuests}；進行中世界任務 ${incompleteQuests}。${staminaText}</div><div class="panel-note">${offlineText}</div><div class="panel-note">${growth.text}${growth.recommendations.length ? `｜${growth.recommendations.join('、')}` : ''}</div><div class="panel-note">${investment.text}${investment.recommendations.length ? `｜${investment.recommendations.join('、')}` : ''}</div><div class="panel-note">${archive.text}${archive.recommendations.length ? `｜${archive.recommendations.join('、')}` : ''}</div><div class="panel-note">${pacing.text}${pacing.recommendations.length ? `｜${pacing.recommendations.join('、')}` : ''}</div><div class="panel-note">${squadLoadout.text}${squadLoadout.recommendations.length ? `｜${squadLoadout.recommendations.join('、')}` : ''}</div><div class="panel-note">${coverage.text}${coverage.recommendations.length ? `｜${coverage.recommendations.join('、')}` : ''}</div><div class="panel-note">${recovery.text}${recovery.recommendations.length ? `｜${recovery.recommendations.join('、')}` : ''}</div><div class="panel-note">${assignment.text}${assignment.recommendations.length ? `｜${assignment.recommendations.join('、')}` : ''}</div><div class="panel-note">${material.text}${material.recommendations.length ? `｜${material.recommendations.join('、')}` : ''}</div><div class="panel-note">${stock.text}${stock.recommendations.length ? `｜${stock.recommendations.join('、')}` : ''}</div><div class="panel-note">${zoneRec.text}${zoneRec.recommendations.length ? `｜${zoneRec.recommendations.join('、')}` : ''}</div>`;
+  // 13 段「…預覽」全部攤在左欄，玩家的下一步反而被埋掉；改成上方只留 3 行，其餘收進可折疊的內部分析。
+  const focusRisks = (recovery.risks || []).slice(0, 2);
+  const focusLine = `${assignment.text}${focusRisks.length ? `｜⚠️ 續戰風險：${focusRisks.join('、')}` : ''}`;
+  const detailBlocks = [
+    `<div class="panel-note">${offlineText}</div>`,
+    `<div class="panel-note">${growth.text}${growth.recommendations.length ? `｜${growth.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${investment.text}${investment.recommendations.length ? `｜${investment.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${archive.text}${archive.recommendations.length ? `｜${archive.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${pacing.text}${pacing.recommendations.length ? `｜${pacing.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${squadLoadout.text}${squadLoadout.recommendations.length ? `｜${squadLoadout.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${coverage.text}${coverage.recommendations.length ? `｜${coverage.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${recovery.text}${recovery.recommendations.length ? `｜${recovery.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${assignment.text}${assignment.recommendations.length ? `｜${assignment.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${material.text}${material.recommendations.length ? `｜${material.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${stock.text}${stock.recommendations.length ? `｜${stock.recommendations.join('、')}` : ''}</div>`,
+    `<div class="panel-note">${zoneRec.text}${zoneRec.recommendations.length ? `｜${zoneRec.recommendations.join('、')}` : ''}</div>`,
+  ].join('');
+  const summaryHtml = `<div class="panel-note">${mainGoalText}${promotionHint ? `｜${promotionHint}` : ''}</div><div class="panel-note">可領里程碑 ${claimableMilestones}；可領世界任務 ${claimableQuests}；進行中世界任務 ${incompleteQuests}。${staminaText}</div><div class="panel-note">${focusLine}</div>`;
+  return `${summaryHtml}<details class="tracker-detail" ${state.ui?.trackerDetailOpen ? 'open' : ''}><summary>📊 內部分析報告（${detailBlocks ? 12 : 0} 段，點開查看）</summary>${detailBlocks}</details>`;
 }
-
 function renderWorldQuests() {
   const cards = WORLD_QUESTS.map(quest => {
     const claimed = Boolean(state.worldQuests[quest.id]);
@@ -8357,10 +8772,10 @@ function renderGacha() {
   const full = state.roster.length >= rosterCap();
   const poorSingle = state.resources.coin < SUMMON_SINGLE_COST || state.stamina < SUMMON_SINGLE_STAMINA;
   const poorTen = state.resources.coin < SUMMON_TEN_COST || state.stamina < SUMMON_TEN_STAMINA;
-  const disabledSingle = full || poorSingle;
-  const disabledTen = full || poorTen;
-  const reasonSingle = full ? `同伴名額已滿 ${state.roster.length}/${rosterCap()}` : poorSingle ? '單次召喚金幣或體力不足' : '單次召喚';
-  const reasonTen = full ? `同伴名額已滿 ${state.roster.length}/${rosterCap()}` : poorTen ? '十連召喚金幣或體力不足' : '十連召喚｜金幣 9 折';
+  const disabledSingle = poorSingle;
+  const disabledTen = poorTen;
+  const reasonSingle = poorSingle ? '單次召喚金幣或體力不足' : full ? `單次召喚（名額已滿 → 新同伴進候補 ${state.reserveRoster?.length || 0} 人）` : '單次召喚';
+  const reasonTen = poorTen ? '十連召喚金幣或體力不足' : full ? `十連召喚｜金幣 9 折（名額已滿 → 新同伴進候補）` : '十連召喚｜金幣 9 折';
 
   box.innerHTML = `
     <section class="gacha-hero">
@@ -8371,8 +8786,8 @@ function renderGacha() {
       </div>
       <div class="gacha-status"><span>同伴 ${state.roster.length}/${rosterCap()}</span><span>金幣 ${Math.floor(state.resources.coin)}</span><span>體力 ${state.stamina}</span></div>
       <div class="summon-button-row">
-        <button class="primary ritual-summon-btn" data-action="recruit" ${disabledSingle ? 'disabled' : ''}>${disabledSingle ? reasonSingle : `✦ 單次召喚｜${SUMMON_SINGLE_COST} 金幣・${SUMMON_SINGLE_STAMINA} 體力`}</button>
-        <button class="secondary ritual-summon-btn" data-action="recruit-ten" ${disabledTen ? 'disabled' : ''}>${disabledTen ? reasonTen : `✦ 十連召喚｜${SUMMON_TEN_COST} 金幣・${SUMMON_TEN_STAMINA} 體力（9 折）`}</button>
+        <button class="primary ritual-summon-btn" data-action="recruit" ${disabledSingle ? 'disabled' : ''}>${disabledSingle ? reasonSingle : `✦ 單次召喚｜${SUMMON_SINGLE_COST} 金幣・${SUMMON_SINGLE_STAMINA} 體力`}${full && !disabledSingle ? '（名額已滿→候補）' : ''}</button>
+        <button class="secondary ritual-summon-btn" data-action="recruit-ten" ${disabledTen ? 'disabled' : ''}>${disabledTen ? reasonTen : `✦ 十連召喚｜${SUMMON_TEN_COST} 金幣・${SUMMON_TEN_STAMINA} 體力（9 折）`}${full && !disabledTen ? '（名額已滿→候補）' : ''}</button>
       </div>
       <div class="effect-preview-row ritual-preview-panel">
         <span class="muted">完整開卡流程測試：集結 → 撕裂 → 卡片揭示；不消耗資源、不加入隊伍、不寫入存檔。</span>
@@ -8529,7 +8944,7 @@ function renderBuildings() {
     const b = homeBuildingState(occupant.id);
     const hero = occupant.kind === 'production' ? heroById(b.worker) : null;
     let meta = '';
-    if (occupant.kind === 'production') meta = hero ? `生產 ${productionDisplay(hero, BUILDINGS[occupant.id].resource)}/tick` : '尚未指派';
+    if (occupant.kind === 'production') meta = hero ? `生產 ${buildingWorkerTickText(occupant.id, hero)}/tick` : '尚未指派';
     else if (occupant.id === 'wall') meta = `耐久 ${Math.max(0, Math.round(b.hp))}/${b.maxHp}`;
     else if (occupant.id === 'tower') meta = `戰力 ${b.power}`;
     else if (occupant.id === 'barracks') meta = `名額 ${rosterCap()}｜戰力 +${(b.level - 1) * 5}%`;
@@ -8629,6 +9044,8 @@ function renderBuildings() {
   if (craftBox?.addEventListener) craftBox.addEventListener('toggle', () => { state.ui.homeCraftOpen = craftBox.open; saveState(); });
   const questBox = typeof list.querySelector === 'function' ? list.querySelector('.home-quest') : null;
   if (questBox?.addEventListener) questBox.addEventListener('toggle', () => { state.ui.homeQuestOpen = questBox.open; saveState(); });
+  const trackerBox = typeof list.querySelector === 'function' ? list.querySelector('.tracker-detail') : null;
+  if (trackerBox?.addEventListener) trackerBox.addEventListener('toggle', () => { state.ui.trackerDetailOpen = trackerBox.open; saveState(); });
 }
 
 function openPlaceModal(plotId) {
@@ -8671,7 +9088,7 @@ function openBuildingModal(buildingId) {
   const preview = homeUpgradePreview(def);
   const upgradeDisabled = upgrade.disabled ? 'disabled' : '';
   let meta = '';
-  if (def.kind === 'production') meta = hero ? `生產 ${productionDisplay(hero, BUILDINGS[def.id].resource)}/tick` : '尚未指派主角或同伴。';
+  if (def.kind === 'production') meta = hero ? `生產 ${buildingWorkerTickText(def.id, hero)}/tick` : '尚未指派主角或同伴。';
   else if (def.id === 'wall') meta = `耐久 ${Math.max(0, Math.round(b.hp))}/${b.maxHp}`;
   else if (def.id === 'tower') meta = `戰力 ${b.power}；未放置時不提供塔戰力。`;
   else if (def.id === 'barracks') meta = `同伴名額 ${rosterCap()}；英雄戰力 +${(b.level - 1) * 5}%。`;
@@ -8766,17 +9183,38 @@ function renderBattle() {
   if (staminaNo) staminaNo.textContent = state.stamina;
   const earlyNight = document.getElementById('earlyNight');
   if (earlyNight) earlyNight.disabled = state.phase !== 'day' || state.postNight || state.world.mode !== 'idle' || defensePower() <= 0;
+  const earlyNightHint = document.getElementById('earlyNightHint');
+  if (earlyNightHint) {
+    const blocker = earlyNightBlocker();
+    const warning = blocker ? null : earlyNightWarning();
+    const forecast = blocker ? null : nightSiegeForecast();
+    const lines = [];
+    if (blocker) lines.push(`⛔ 還不能入夜：${blocker.text}`);
+    if (warning) lines.push(warning);
+    if (forecast) lines.push(forecast.text);
+    earlyNightHint.innerHTML = lines.join('<br>');
+    earlyNightHint.classList.toggle('hidden', !lines.length);
+    earlyNightHint.classList.toggle('blocked', Boolean(blocker));
+    earlyNightHint.classList.toggle('partial', !blocker && Boolean(warning || (forecast && forecast.ratio < 0.8)));
+    if (earlyNight) earlyNight.title = blocker ? blocker.text : (warning || (forecast ? forecast.text : '進入夜晚守城'));
+  }
   const morningBtn = document.getElementById('morningBtn');
   if (morningBtn) morningBtn.classList.toggle('hidden', !state.postNight);
   const worldStart = document.getElementById('worldStart');
   if (worldStart) {
     worldStart.disabled = state.phase !== 'day' || !worldDefenders().length || world.mode !== 'idle' || world.cooldown > 0 || state.stamina < 15;
-    worldStart.textContent = world.mode === 'combat' ? '遭遇戰進行中' : world.mode === 'roam' ? '點選怪物開始戰鬥' : world.cooldown > 0 ? `整頓中（${world.cooldown} 秒）` : '探索野外（15 體力）';
+    worldStart.textContent = world.mode === 'combat' ? '遭遇戰進行中' : world.mode === 'roam' ? '自動索敵中' : world.cooldown > 0 ? `整頓中（${world.cooldown} 秒）` : '探索野外（15 體力）';
   }
   const worldBoss = document.getElementById('worldBoss');
   if (worldBoss) {
     worldBoss.disabled = state.phase !== 'day' || !worldDefenders().length || !defenders().length || world.mode !== 'idle' || world.cooldown > 0 || state.stamina < 25;
     worldBoss.textContent = defenders().length ? '挑戰區域首領（25 體力）' : '首領需先派家園防守角色';
+  }
+  const worldHint = document.getElementById('worldActionHint');
+  if (worldHint) {
+    worldHint.textContent = worldActionHintText();
+    worldHint.classList.toggle('blocked', Boolean(worldStartBlocker()));
+    worldHint.classList.toggle('partial', !worldStartBlocker() && Boolean(worldBossBlocker()));
   }
 
   const homeUnits = document.getElementById('units');
@@ -9334,10 +9772,12 @@ function heroCard(h) {
   const bound = state.equipment.filter(e => e.boundHero === h.uid).map(e => e.name).join('、') || '無裝備';
   const setText = activeSetBonuses(h).map(b => `${EQUIP_SETS[b.setId].name}：${b.desc}`).join('；') || '無套裝共鳴';
   const setSummary = equippedSetSummary(h);
-  const positionButtons = h.assignment === 'defense'
-    ? Object.entries(POSITIONS).map(([p, pos]) => `<button data-action="position" data-id="${h.uid}" data-position="${p}">${pos.icon} ${pos.name}</button>`).join('')
+  // 站位同時影響守城與大世界（前排 -10% 承傷、後排給脆皮），所以兩種指派都要能調。
+  const canSetPosition = h.assignment === 'defense' || h.assignment === 'world';
+  const positionButtons = canSetPosition
+    ? Object.entries(POSITIONS).map(([p, pos]) => `<button data-action="position" data-id="${h.uid}" data-position="${p}" ${h.position === p ? 'class="active"' : ''}>${pos.icon} ${pos.name}</button>`).join('')
     : '';
-  const positionText = h.assignment === 'defense' && h.position ? ` · ${POSITIONS[h.position].name}` : '';
+  const positionText = canSetPosition && h.position ? ` · ${POSITIONS[h.position].name}` : '';
   const promoteButton = info.canPromote ? `<button data-action="promote-hero" data-id="${h.uid}" ${promotion.ready ? '' : 'disabled'}>晉升${info.nextName}（Lv.${info.nextLevel}｜結晶 ${material}/1｜${resourceEntriesText(promotion.cost, { sep: ' / ' })}｜${promotion.hint}）</button>` : '';
   const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `剋${race} +${Math.round(value * 100)}%`).join('、');
   const attackLabel = attackTypeLabel(h.attackType || h.jobBase.attackType);
@@ -9350,11 +9790,17 @@ function heroCard(h) {
   const assignedOutpostZoneDef = assignedOutpostZone ? zoneById(assignedOutpostZone) : null;
   const occupyDisabled = h.injured || (h.assignment === 'outpost' && assignedOutpostZone === zone.id);
   const occupyButton = outpostUnlocked(zone) ? `<button data-action="occupy-outpost" data-id="${h.uid}" ${occupyDisabled ? 'disabled' : ''}>佔領目前採集點</button>` : '';
+  // 同行人數上限是隱形規則：按鈕停用卻沒說原因，玩家只會覺得壞掉。
+  const worldCap = worldCompanionCap();
+  const worldLockText = worldLocked ? `大世界探索（同行已滿 ${worldCompanions().length}/${worldCap}）` : '大世界探索';
+  const worldLockTitle = worldLocked
+    ? `大世界同行上限：主角 + ${worldCap} 名同伴（每次轉職 +1）。先讓一位同伴「休息」再換人上陣。`
+    : `可加入遠征：主角 + ${worldCap} 名同伴（目前 ${worldCompanions().length}/${worldCap}）`;
   const actions = `
-    <button data-action="defense" data-id="${h.uid}">駐守防守</button>
-    <button data-action="world" data-id="${h.uid}" ${worldLocked ? 'disabled' : ''}>大世界探索</button>
+    <button data-action="defense" data-id="${h.uid}" ${h.injured ? 'disabled title="受傷中：先按「休息」免費休養或「治療」"' : ''}>${h.assignment === 'defense' ? '✓ 已駐守（點擊撤下）' : (h.injured ? '駐守防守（需先休養）' : '駐守防守')}</button>
+    <button data-action="world" data-id="${h.uid}" title="${worldLockTitle}" ${worldLocked ? 'disabled' : ''}>${h.assignment === 'world' ? '✓ 同行中（點擊召回）' : worldLockText}</button>
     ${occupyButton}
-    <button data-action="rest" data-id="${h.uid}">休息</button>
+    <button data-action="rest" data-id="${h.uid}" ${h.injured ? 'title="免費休養：立刻恢復，不消耗食物"' : 'disabled title="角色沒有受傷，不需要休養"'}>休息</button>
     <button data-action="detail-hero" data-id="${h.uid}">詳情</button>
     ${promoteButton}
     ${positionButtons}
@@ -9403,6 +9849,11 @@ function equipmentStatList(e) {
 
 function equipmentActionButtons(e) {
   const owner = e.boundHero ? heroById(e.boundHero) : null;
+  const selected = heroById(state.selectedHero);
+  const equipLabel = owner
+    ? `已在 ${owner.name} 身上`
+    : selected ? `裝備給 ${selected.name}` : '裝備給選中角色（先選人）';
+  const equipDisabled = Boolean(owner) || !selected;
   const dupCount = state.equipment.filter(x => x.uid !== e.uid && x.templateId === e.templateId && !x.boundHero && !x.locked).length;
   const upgrade = equipmentUpgradeState(e);
   const upgradeText = upgrade.upgradeCost ? resourceEntriesText(upgrade.upgradeCost, { sep: ' / ' }) : '已滿階';
@@ -9414,7 +9865,7 @@ function equipmentActionButtons(e) {
   const punchDisabled = !upgrade.punchable || !upgrade.punch.enough;
   const reforgeDisabled = !upgrade.reforge.enough;
   return `
-      <button data-action="equip" data-id="${e.uid}">裝備給選中角色</button>
+      <button data-action="equip" data-id="${e.uid}" ${equipDisabled ? 'disabled' : ''}>${equipLabel}</button>
       <button data-action="socket-ui" data-id="${e.uid}">鑲嵌卡片</button>
       <button data-action="punch-socket" data-id="${e.uid}" ${punchDisabled ? 'disabled' : ''}>${upgrade.punchable ? `打孔（${punchCostText}｜${upgrade.punch.hint}｜成功 ${Math.round(punchChance(e) * 100)}%｜失敗 8% 炸裂）` : '孔位已滿'}</button>
       <button data-action="refine-equipment" data-id="${e.uid}" ${refineDisabled ? 'disabled' : ''}>強化（${refineText}｜${upgrade.refine.hint}）</button>
@@ -9716,7 +10167,7 @@ function heroDetailModalHtml(h) {
     </div>
     <section class="ro-equipment-panel"><h3>裝備與卡片</h3>${equipmentSlotsHtml(h)}</section>
     ${advancementHtml(h)}
-    <div class="unit-actions">${promoteButton}<button data-close>關閉</button></div>
+    <div class="unit-actions">${promoteButton}${h.isPlayer ? '' : `<button data-action="to-reserve" data-id="${h.uid}" ${state.roster.length <= 1 ? 'disabled' : ''}>移至候補（騰出名額）</button>`}<button data-close>關閉</button></div>
   </div>`;
 }
 
@@ -9749,14 +10200,21 @@ function bagHtml() {
   const loadout = loadoutReadiness();
   const misc = ['food', 'wood', 'stone', 'iron', 'leather', 'dust', 'essence', 'ore', 'shard', 'scrap', 'coin']
     .map(k => resourceChip(k, state.resources[k] || 0)).join('');
-  const cleanupHint = `<p class="muted">整理建議：可分解裝備 ${recyclableEquip} 件；可出售卡片 ${sellableCards} 張。已裝備、已鑲嵌或已鎖定物品不會列入。</p><p class="muted">${loadout.text}</p>`;
+  const selected = heroById(state.selectedHero);
+  const ownerBanner = `<p class="bag-owner">目前選中角色：<strong>${selected ? `${selected.icon} ${selected.name}（Lv.${selected.level}）` : '未選擇'}</strong>｜「裝備給」會裝到這位角色身上；要換人請到「同伴」名單點選。</p>`;
+  const cleanupHint = `${ownerBanner}<p class="muted">「全部」含已裝備與未裝備；要專看未裝備請點「未裝備」。整理建議：可分解裝備 ${recyclableEquip} 件；可出售卡片 ${sellableCards} 張。已裝備、已鑲嵌或已鎖定物品不會列入。</p><p class="muted">${loadout.text}</p>`;
   return `${cleanupHint}<section class="bag-section"><h3>裝備</h3><div class="item-actions">${equipFilterButtons}</div><div class="card-row">${filteredEquip.map(equipmentCard).join('') || '<p class="muted">目前沒有符合篩選條件的裝備。</p>'}</div></section>
     <section class="bag-section"><h3>鑲嵌卡</h3><div class="item-actions">${cardFilterButtons}</div><div class="card-row">${filteredCards.map(socketCardHtml).join('') || '<p class="muted">目前沒有符合篩選條件的鑲嵌卡。</p>'}</div></section>
     <section class="bag-section"><h3>雜物與材料</h3><div class="bag-misc">${misc}</div></section>`;
 }
 
 function openRosterModal() {
-  openModal(`<h2>同伴名單</h2><div class="card-row">${state.roster.map(heroCard).join('')}</div><div class="unit-actions"><button data-close>關閉</button></div>`);
+  const worldCapNote = `大世界同行上限：主角 + ${worldCompanionCap()} 名同伴（目前 ${worldCompanions().length}/${worldCompanionCap()}，每次轉職 +1）；駐守防守與生產指派不受此限。`;
+  const reserve = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+  const reserveHtml = reserve.length
+    ? `<section class="bag-section"><h3>候補名單 ${reserve.length} 人（名額 ${state.roster.length}/${rosterCap()}）</h3><p class="muted">名額已滿時入隊的同伴會先待在候補，不會消失。升級兵營或用里程碑擴編後會自動回到隊伍；也可以現在手動召回（需有名額）。</p><div class="card-row">${reserve.map(h => `<article class="unit-card"><div class="unit-head"><span>${h.icon || '🙂'}</span><strong>${h.name}</strong><span class="pill">${RARITIES[h.rarity]?.name || ''}</span></div><p class="muted">Lv.${h.level}・${JOBS.find(j => j.id === h.job)?.name || h.job}</p><div class="unit-actions"><button data-action="recall-reserve" data-id="${h.uid}" ${state.roster.length >= rosterCap() ? 'disabled' : ''}>召回 ${h.name}${state.roster.length >= rosterCap() ? '（名額已滿）' : ''}</button></div></article>`).join('')}</div></section>`
+    : '';
+  openModal(`<h2>同伴名單</h2><p class="muted roster-note">${worldCapNote}</p><div class="card-row">${state.roster.map(heroCard).join('')}</div>${reserveHtml}<div class="unit-actions"><button data-close>關閉</button></div>`);
 }
 
 function openBagModal() {
@@ -9895,8 +10353,18 @@ document.addEventListener('click', (ev) => {
   if (action === 'cloud-restore') return restoreCloudSave();
   if (action === 'copy-save') return copyExportSave();
   if (action === 'reset') { if (confirm('確定要清除目前存檔並重開嗎？')) resetState(); return; }
-  if (action === 'defense') { state.selectedHero = Number(id); return assignHero(id, 'defense'); }
-  if (action === 'world') { state.selectedHero = Number(id); return assignHero(id, 'world'); }
+  if (action === 'defense') {
+    state.selectedHero = Number(id);
+    const h = heroById(id);
+    if (h && h.assignment === 'defense') { addLog(`${h.name} 已撤下守城，回到待命。`); return assignHero(id, 'idle'); }
+    return assignHero(id, 'defense');
+  }
+  if (action === 'world') {
+    state.selectedHero = Number(id);
+    const h = heroById(id);
+    if (h && h.assignment === 'world') { addLog(`${h.name} 已撤下大世界同行，回到待命。`); return assignHero(id, 'idle'); }
+    return assignHero(id, 'world');
+  }
   if (action === 'switch-page') { state.page = ['home', 'world', 'gacha'].includes(btn.dataset.page) ? btn.dataset.page : 'home'; state.worldMode = state.page === 'gacha' ? state.worldMode : state.page; return afterChange(); }
   if (action === 'world-tab') { state.selectedWorldTab = btn.dataset.wtab; return afterChange(); }
   if (action === 'claim-world-quest') return claimWorldQuest(id);
@@ -9952,6 +10420,8 @@ document.addEventListener('click', (ev) => {
       else {
         state.siegeStandby = false;
         state.prepareLeft = 0;
+        // 入夜會切換整個畫面（守城 iframe），先把還在畫面上的家園／背包彈窗收掉。
+        if (activeModal) closeModal();
         startNight();
       }
     }
@@ -10070,14 +10540,30 @@ document.addEventListener('click', (ev) => {
     const soundLabel = state.settings.soundMuted ? '背景音樂與音效：靜音' : '背景音樂與音效：開啟';
     return openModal(`<h2>系統</h2><div class="system-menu-list"><button data-action="save">手動存檔</button><button data-action="title-volume">${soundLabel}</button><button data-action="update-app">一鍵更新</button><button data-action="export-save">匯出存檔</button><button data-action="import-save">匯入存檔</button><button data-action="reset" class="danger">重開存檔</button></div>${cloudPanel}${adminPanel}<div class="unit-actions"><button data-close>關閉</button></div>`);
   }
-  if (action === 'rest') return assignHero(id, 'idle');
+  if (action === 'rest') {
+    const hero = heroById(id);
+    // 食物見底時，受傷角色原本只能花 10 食物治療，休息又沒有用 → 直接卡死。休息改為免費休養。
+    if (hero && hero.injured) {
+      hero.injured = false;
+      hero.assignment = 'idle';
+      addLog(`休養完成：${hero.name} 已恢復（免費休息，不消耗食物），可以重新指派。`);
+      afterChange();
+      refreshRelatedModal();
+      return;
+    }
+    return assignHero(id, 'idle');
+  }
   if (action === 'position') {
     const hero = heroById(id);
-    if (!hero || hero.assignment !== 'defense') return;
-    if (POSITIONS[btn.dataset.position]) hero.position = btn.dataset.position;
+    if (!hero || (hero.assignment !== 'defense' && hero.assignment !== 'world')) return;
+    if (POSITIONS[btn.dataset.position]) {
+      hero.position = btn.dataset.position;
+      addLog(`${hero.icon} ${hero.name} 站位改為${POSITIONS[hero.position].name}${hero.assignment === 'world' ? '（遠征）' : ''}。`);
+    }
     afterChange(); return;
   }
   if (action === 'heal') return healHero(id);
+  if (action === 'to-reserve') return moveHeroToReserve(id);
   if (action === 'detail-hero') { state.selectedHero = Number(id); const h = heroById(id); if (!h) return; return openModal(heroDetailModalHtml(h)); }
   if (action === 'equip') { state.selectedHero = state.selectedHero || state.roster[0]?.uid; return equipItem(id); }
   if (action === 'socket-ui') {
@@ -10100,6 +10586,15 @@ document.addEventListener('click', (ev) => {
   if (action === 'move-building') return openMoveBuildingModal(id);
   if (action === 'building-detail') return openBuildingModal(id);
   if (action === 'open-roster') return openRosterModal();
+  if (action === 'recall-reserve') {
+    if (id) return recallReserveHero(id);
+    if (state.roster.length >= rosterCap()) { addLog(`同伴名額已滿（${state.roster.length}/${rosterCap()}）：先在同伴詳情按「移至候補」騰出名額，或升級兵營。`); render(); return; }
+    const recalled = recallReserve(true);
+    if (!recalled.length) addLog('候補名單目前是空的。');
+    refreshRelatedModal();
+    render();
+    return;
+  }
   if (action === 'open-bag') return openBagModal();
   if (action === 'inspect-equip') return inspectEquipment(id);
   if (action === 'inspect-card') return inspectCard(id);
@@ -10244,13 +10739,24 @@ function openJobPreview() {
     </div>`);
 }
 
+bootState();
 render();
 openJobPreview();
+// 只在新檔（未完成開場）問名字：舊存檔若名字為空是過去讀檔失敗留下的殘檔，補問會擋住既有流程。
 if (!state.introDone) openIntroName();
 startWorldVisualLoop();
 if (state.pendingWorldStart) {
   state.pendingWorldStart = false;
   startWorldSkirmish();
+}
+
+function battleInProgress() {
+  if (!state) return false;
+  // 夜戰與大世界戰鬥共用 RO iframe，任何一邊還在打都不該被版本更新打斷。
+  if (state.phase === 'night') return true;
+  if (state.world && state.world.mode && state.world.mode !== 'idle') return true;
+  if (state.battle && (state.battle.active || state.battle.mode === 'combat')) return true;
+  return false;
 }
 
 const isSecureForPwa =
@@ -10263,7 +10769,18 @@ if (
   'serviceWorker' in navigator &&
   isSecureForPwa
 ) {
-  navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
+  // 以前只要新 SW 接手就無條件 reload：首次註冊與戰鬥中都會把玩家踢回開場，
+  // 也讓瀏覽器 E2E 中途掉訊息（__roMessages 被清空 → 等不到傷害而 timeout）。
+  const swHadController = Boolean(navigator.serviceWorker.controller);
+  const swTestMode = new URLSearchParams(location.search).get('e2ePublic') === '1';
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swTestMode) return;
+    // 首次安裝接手控制權不用重載，頁面本來就是最新的。
+    if (!swHadController) return;
+    // 戰鬥進行中先不重載，等這一輪結束後玩家自己刷新，避免斷線感。
+    if (battleInProgress()) return;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
       .catch(err => console.warn('Service worker registration failed:', err));
@@ -10279,6 +10796,7 @@ if (
   globalThis.__e2ePublicFlow = {
     get state() { return state; },
     APP_VERSION,
+    expNextThreshold,
     confirmIntroName,
     setHomePlot,
     assignHero,
@@ -10307,6 +10825,7 @@ if (
     rosterCap,
     heroStats,
     heroSkill,
+    heroSkillProfile,
     defenderTaunting,
     defenderRole,
     combatPower,
@@ -10323,6 +10842,7 @@ if (
     worldExpeditionPreview,
     growthGapPreview,
     squadLoadoutPreview,
+    recoveryReadinessPreview,
     checkMainEnding,
     finalBossDefeatCount,
     selectWorldZone,

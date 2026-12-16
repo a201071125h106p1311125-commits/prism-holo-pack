@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="../assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="home.css?v=477">
+  <link rel="stylesheet" href="home.css?v=532">
 </head>
 <body>
   <header class="topbar">
@@ -40,6 +40,7 @@
   </header>
 
   <div id="siegeWarning" class="siege-warning hidden"></div>
+  <div id="earlyNightHint" class="stat-line action-hint hidden" aria-live="polite"></div>
 
   <nav class="page-tabs" role="tablist" aria-label="主要頁面">
     <button data-action="switch-page" data-page="home" class="active">🏠 家園建設</button>
@@ -76,7 +77,7 @@
       </div>
       <div id="units" class="units"></div>
       <div id="defenseBattleFrame" class="ro-battle-frame defense-ro-frame">
-        <iframe id="defenseBattleIframe" src="ro-auto-hunt.html" title="RO 2.5D 守城戰鬥框" allow="autoplay; gamepad"></iframe>
+        <iframe id="defenseBattleIframe" src="ro-auto-hunt.html?v=532" title="RO 2.5D 守城戰鬥框" allow="autoplay; gamepad"></iframe>
       </div>
       <div id="log" class="log" aria-live="polite"></div>
     </section>
@@ -123,6 +124,7 @@
         <div id="worldLootPanel" class="loot-report" aria-live="polite"></div>
         <button id="worldStart" data-action="world-start">探索野外（15 體力）</button>
         <button id="worldBoss" data-action="world-boss">挑戰區域首領（25 體力）</button>
+        <div id="worldActionHint" class="stat-line action-hint" aria-live="polite"></div>
       </div>
     </aside>
 
@@ -137,7 +139,7 @@
       </div>
       <div id="worldUnits" class="units world-scene big-world"></div>
       <div id="roBattleFrame" class="ro-battle-frame">
-        <iframe id="roBattleIframe" src="ro-auto-hunt.html" title="RO 2.5D 自動掛機戰鬥框" allow="autoplay; gamepad"></iframe>
+        <iframe id="roBattleIframe" src="ro-auto-hunt.html?v=532" title="RO 2.5D 自動掛機戰鬥框" allow="autoplay; gamepad"></iframe>
       </div>
       <div id="worldLog" class="log" aria-live="polite"></div>
     </section>
@@ -166,8 +168,8 @@
     </div>
   </div>
 
-  <script src="firebase-config.public.js?v=477"></script>
-  <script src="cloud-save.js?v=477"></script>
-  <script src="home.js?v=477"></script>
+  <script src="firebase-config.public.js?v=532"></script>
+  <script src="cloud-save.js?v=532"></script>
+  <script src="home.js?v=532"></script>
 </body>
 </html>
