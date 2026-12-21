@@ -243,7 +243,11 @@ try {
     noPageErrors: report.pageErrors.length === 0
   };
 
-  report.outcome = Object.values(report.checks).every(Boolean)
+  // v843：CI 上沒有 prototype/firebase-config.js（不進版控、copy-web 也會刪掉），
+  // 雲端 adapter 必然不可用。這種情況只驗 UI 與降級路徑，不把「adapter 不可用」算失敗。
+  const outcomeChecks = { ...report.checks };
+  if (process.env.CI && !report.cloudAdapterAvailable) delete outcomeChecks.cloudAdapterAvailable;
+  report.outcome = Object.values(outcomeChecks).every(Boolean)
     ? report.anonymousSignInVerified ? 'verified-signed-in' : 'verified-local-with-cloud-degradation'
     : 'needs-review';
 } catch (error) {
