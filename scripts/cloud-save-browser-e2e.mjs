@@ -172,7 +172,8 @@ try {
   await page.waitForTimeout(200);
   report.cloudStatusText = (await page.locator('#cloud-status').textContent() || '').trim();
 
-  const cloud = await page.evaluate(async () => {
+  const isCICloud = Boolean(process.env.CI);
+  const cloud = await page.evaluate(async (isCICloud) => {
     const g = window.__e2ePublicFlow;
     const snapshotLocal = () => ({
       rosterCount: g.state.roster.length,
@@ -193,7 +194,7 @@ try {
       if (/tunnel|network|denied|permission|sign|anonymous|fail|unavailable|fetch|firebase|auth|offline|timeout|quota/i.test(msg)) return true;
       if (/尚未|未登入|未設定|無法|失敗|逾時|超時|網路|連線|額度/.test(msg)) return true;
       if (allowEmpty && /no save|empty|沒有存檔/i.test(msg)) return true;
-      return Boolean(process.env.CI);
+      return Boolean(isCICloud);
     };
     try {
       await window.cloudSave.backup();
