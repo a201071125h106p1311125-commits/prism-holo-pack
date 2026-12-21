@@ -3870,3 +3870,34 @@ body.home-layout #units { border-color: rgba(154, 212, 178, 0.1); }
   font-size: 9.5px;
 }
 .gacha-preview .preview-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+
+/* v840：頂部 12 顆資源 chip 只寫「520/520」，滿倉跟快空長得一樣；
+   金幣無上限卻跟有上限的排在同一個視覺層級。
+   ① 有上限的資源在 pill 底部畫 2px 容量條（綠→金）；② 滿倉加金邊與金色數值；
+   ③ 金幣改成金色實心 pill 並在左側留出組間距，把「貨幣」和「有上限的產出」分開。 */
+.resource { position: relative; overflow: hidden; padding-bottom: 5px; }
+.resource::after {
+  content: ''; position: absolute; left: 7px; right: 7px; bottom: 2.5px; height: 2px;
+  border-radius: 2px; transform-origin: left center;
+  transform: scaleX(var(--fill, 0));
+  background: linear-gradient(90deg, rgba(112, 216, 156, 0.9), rgba(112, 216, 156, 0.35));
+  transition: transform 0.24s ease;
+}
+.resource.res-food::after, .resource.res-wood::after, .resource.res-stone::after,
+.resource.res-iron::after, .resource.res-leather::after {
+  background: linear-gradient(90deg, rgba(126, 222, 150, 0.95), rgba(126, 222, 150, 0.32));
+}
+.resource.res-dust::after, .resource.res-essence::after, .resource.res-ore::after,
+.resource.res-shard::after, .resource.res-scrap::after {
+  background: linear-gradient(90deg, rgba(122, 182, 255, 0.95), rgba(122, 182, 255, 0.32));
+}
+.resource.is-full::after { background: linear-gradient(90deg, #ffd454, rgba(255, 212, 84, 0.45)); }
+.resource.is-full {
+  border-color: rgba(255, 212, 84, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 84, 0.1), 0 0 12px rgba(255, 212, 84, 0.08);
+}
+.resource.is-full b { color: #ffe6a6; }
+.resource.is-full .res-icon { filter: drop-shadow(0 0 5px rgba(255, 212, 84, 0.5)); }
+.resource.res-coin { margin-left: 7px; padding-bottom: 4px; }
+.resource.res-coin::after { display: none; }
+.resource:hover { border-color: rgba(255, 212, 84, 0.34); background: rgba(255, 255, 255, 0.06); }

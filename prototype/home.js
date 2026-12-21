@@ -15,7 +15,7 @@ const SAVE_RESCUE_KEY = 'prism-home-rescue-v1';
 // 每日快照：正式存檔每次都被覆寫，等於沒有「上一版」可回頭；
 // 這裡保留「天數最高」的那一份，玩家遇到存檔被清空（瀏覽器清理、測試覆蓋）時可以回溯。
 const SAVE_SNAPSHOT_KEY = 'prism-home-day-snapshot-v1';
-const APP_VERSION = 'prototype-839';
+const APP_VERSION = 'prototype-840';
 // 體力上限：原本 100。實測一天只夠兩次十連（40×2）加一次野外（15），
 // 玩家按完兩次十連就整整一天不能做事。160 讓「十連 ×2 + 野外 ×2」或「十連 ×3」變可行。
 const STAMINA_MAX = 160;
@@ -10959,8 +10959,15 @@ function renderGacha() {
 function resourceChip(key, value, cap = 0) {
   const icon = RESOURCE_ICONS[key] || '📦';
   const amount = Math.floor(value || 0);
-  const capText = cap > 0 && key !== 'coin' ? `/${cap}` : '';
-  return `<span class="resource res-${key}"><span class="res-icon" aria-hidden="true">${icon}</span><span class="res-copy">${RESOURCE_LABELS[key]}</span><b>${amount}${capText}</b></span>`;
+  const hasCap = cap > 0 && key !== 'coin';
+  const capText = hasCap ? `/${cap}` : '';
+  // v840：12 顆資源 chip 只寫「520/520」，滿倉跟快空看起來一樣。
+  // 在 pill 底部畫一條容量細條（2px），滿倉轉金邊＋金色數值。
+  const pct = hasCap ? Math.min(1, amount / cap) : -1;
+  const full = pct >= 0.998;
+  const style = hasCap ? ` style="--fill:${pct.toFixed(3)}"` : '';
+  const title = `${RESOURCE_LABELS[key]} ${amount}${capText}${full ? '（已滿倉，再生產會溢出）' : hasCap ? `（剩 ${cap - amount}）` : ''}`;
+  return `<span class="resource res-${key}${full ? ' is-full' : ''}"${style} title="${title}"><span class="res-icon" aria-hidden="true">${icon}</span><span class="res-copy">${RESOURCE_LABELS[key]}</span><b>${amount}${capText}</b></span>`;
 }
 
 function resourceText(key, amount, prefix = '') {
