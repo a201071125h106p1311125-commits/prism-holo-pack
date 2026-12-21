@@ -4,10 +4,12 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -20,6 +22,14 @@ jobs:
 
       - name: Install dependencies
         run: npm ci || npm install
+
+      # v841：smoke 內含 Boss 瀏覽器 E2E。先前 CI 沒有 Playwright，
+      # 這些腳本會走 skipped 分支，檢查與本地不一致（連續失敗通知）。
+      # 固定與本地相同的 1.61.1，讓 CI 真的跑瀏覽器。
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.61.1
+          npx playwright install --with-deps chromium
 
       - name: Check prototype JavaScript syntax
         run: node --check prototype/home.js
