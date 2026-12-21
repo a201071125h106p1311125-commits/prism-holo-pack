@@ -172,7 +172,8 @@ try {
   await page.waitForTimeout(200);
   report.cloudStatusText = (await page.locator('#cloud-status').textContent() || '').trim();
 
-  const isCICloud = Boolean(process.env.CI);
+  const isCICloudAtStart = Boolean(process.env.CI);
+  const isCICloud = isCICloudAtStart;
   const cloud = await page.evaluate(async (isCICloud) => {
     const g = window.__e2ePublicFlow;
     const snapshotLocal = () => ({
@@ -257,6 +258,9 @@ try {
   // 雲端 adapter 必然不可用。這種情況只驗 UI 與降級路徑，不把「adapter 不可用」算失敗。
   const outcomeChecks = { ...report.checks };
   if (process.env.CI && !report.cloudAdapterAvailable) delete outcomeChecks.cloudAdapterAvailable;
+  report.ciMode = Boolean(process.env.CI);
+  report.backupError = report.backup.error;
+  report.restoreError = report.restore.error;
   report.outcome = Object.values(outcomeChecks).every(Boolean)
     ? report.anonymousSignInVerified ? 'verified-signed-in' : 'verified-local-with-cloud-degradation'
     : 'needs-review';
