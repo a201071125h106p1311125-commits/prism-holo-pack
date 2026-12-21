@@ -5,13 +5,22 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire('/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.js');
+// v842：原本 createRequire 寫死雲主機的預裝路徑 /opt/vm/preinstall/...，
+// GitHub Actions runner 上沒有這個目錄 → require('playwright') 失敗 → 腳本走
+// skipped 分支 → smoke 的 squadSupport / checks 斷言失敗（CI 連續紅燈）。
+// 改成「專案 node_modules 優先，雲主機全域路徑後備」。
+const require = createRequire(path.join(root, 'package.json'));
 
 let chromium = null;
 try {
   ({ chromium } = require('playwright'));
-} catch {
-  chromium = null;
+} catch (projectError) {
+  try {
+    const globalRequire = createRequire('/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.js');
+    ({ chromium } = globalRequire('playwright'));
+  } catch {
+    chromium = null;
+  }
 }
 
 const MIME = {

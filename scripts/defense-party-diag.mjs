@@ -1,7 +1,11 @@
 // 夜晚守城「到底幾個人真的上場」診斷：把玩家現有存檔載入測試瀏覽器，
 // 只用公開 UI（提早入夜）開一場，逐秒讀父頁 __defenseDiag 與 RO iframe 的 __roDebug。
 import { createRequire } from 'node:module';
-const require = createRequire('/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.js');
+// v842：原本 createRequire 寫死雲主機的預裝路徑 /opt/vm/preinstall/...，
+// GitHub Actions runner 上沒有這個目錄 → require('playwright') 失敗 → 腳本走
+// skipped 分支 → smoke 的 squadSupport / checks 斷言失敗（CI 連續紅燈）。
+// 改成「專案 node_modules 優先，雲主機全域路徑後備」。
+const require = createRequire(path.join(root, 'package.json'));
 const { chromium } = require('playwright');
 import fs from 'node:fs';
 
