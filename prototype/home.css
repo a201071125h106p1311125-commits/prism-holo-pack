@@ -47,6 +47,7 @@ body {
 .action-hint.partial { border-color: rgba(255, 226, 128, 0.35); background: rgba(255, 226, 128, 0.08); color: #ffeebc; }
 .bag-owner { margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(125, 227, 255, 0.28); background: rgba(125, 227, 255, 0.08); font-size: 13px; line-height: 1.6; }
 .bag-owner strong { color: var(--gold); }
+.bag-owner-select { display: block; width: 100%; margin-top: 6px; padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(125, 227, 255, 0.34); background: rgba(10, 18, 34, 0.86); color: #eaf6ff; font-size: 13px; }
 .resource {
   --chip: rgba(255,255,255,0.08);
   display: inline-flex; align-items: center; gap: 6px;
@@ -134,6 +135,10 @@ button.danger { background: rgba(255, 107, 107, 0.16); }
 .world-terrain {
   position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit;
   background-position: center; background-size: cover; background-repeat: no-repeat;
+  /* 實玩：區域地圖用 cover 鋪滿時，地圖中央的細字被放大成滿版巨型文字，
+     直接壓在戰鬥區與戰報上，整塊變成看不懂的糊字。改成壓暗＋微模糊的氛圍底圖。 */
+  filter: saturate(.9) brightness(.42) blur(1.5px);
+  opacity: .75;
 }
 #worldUnits, #units { display: none; }
 .battlefield { position: relative; }
@@ -188,7 +193,7 @@ button.secondary { background: rgba(125, 227, 255, 0.14); border: 1px solid rgba
 button.secondary:disabled { opacity: 0.5; }
 .recruit-result-modal h2 { text-align: center; }
 .reveal-result .modal-hero h2, .reveal-result h2 { text-shadow: 0 0 18px color-mix(in srgb, var(--rarity, #ffd454) 28%, transparent); }
-.recruit-result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+.recruit-result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; width: 100%; align-self: stretch; }
 .recruit-result-card { position: relative; display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 16px; padding: 10px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 18px rgba(0, 0, 0, 0.24), 0 0 12px rgba(255, 116, 42, 0.06); }
 .recruit-result-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.14) 48%, transparent 62%); pointer-events: none; animation: result-sheen 2.8s ease-in-out infinite; }
 @keyframes result-sheen { 0%, 55% { transform: translateX(-35%); } 80%, 100% { transform: translateX(35%); } }
@@ -675,6 +680,8 @@ a:focus-visible {
 }
 .world-hud { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; position: relative; z-index: 2; }
 .world-hud h2 { margin: 0; }
+.world-hud .world-progress { font-size: 12px; color: #ffe9a8; font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+.world-hud .world-progress:empty { display: none; }
 .world-stage .log { position: relative; z-index: 3; }
 .field-decor { position: absolute; top: 64px; bottom: 190px; left: 0; right: 0; z-index: 1; pointer-events: none; }
 .field-decor span { position: absolute; opacity: 0.45; font-size: 28px; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.35)); }
@@ -1957,3 +1964,1909 @@ body.title-open #titleMenu, body.title-open #titleMenu *, body.title-open #selec
 .flip-card-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .flip-card-info p { margin: 2px 0; font-size: 12px; color: var(--muted); }
 .flip-card.flipped.pending-flip .avatar, .flip-card.flipped.pending-flip .flip-card-info { opacity: 1; filter: none; transform: none; }
+
+/* 新手十連：10 張候選卡、點選 5 張 */
+.starter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 14px 0; }
+.starter-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 12px 8px; border-radius: 14px; cursor: pointer; text-align: center;
+  border: 1px solid rgba(160, 190, 255, 0.22);
+  background: linear-gradient(160deg, rgba(30, 40, 80, 0.72), rgba(12, 18, 38, 0.86));
+  color: #e8eeff; transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.starter-card:hover { transform: translateY(-3px); border-color: rgba(190, 215, 255, 0.55); }
+.starter-card.picked { border-color: #ffd479; box-shadow: 0 0 0 2px rgba(255, 212, 121, 0.35), 0 8px 24px rgba(255, 190, 80, 0.25); }
+.starter-card.picked::after { content: '✓'; position: absolute; top: 6px; right: 8px; color: #ffd479; font-weight: 700; }
+.starter-card-icon { font-size: 26px; line-height: 1.1; }
+.starter-card strong { font-size: 13px; line-height: 1.25; }
+.starter-card-rar { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: rgba(120, 150, 220, 0.22); }
+.starter-card-note { font-size: 11px; opacity: 0.7; }
+.starter-card.rar-rare { border-color: rgba(120, 200, 255, 0.45); }
+.starter-card.rar-rare .starter-card-rar { background: rgba(90, 170, 255, 0.3); color: #cfe8ff; }
+.starter-card.rar-holo { border-color: rgba(255, 200, 120, 0.5); }
+.starter-card.rar-holo .starter-card-rar { background: rgba(255, 190, 90, 0.3); color: #ffe9bd; }
+.starter-result { margin: 8px 0 14px; padding-left: 20px; line-height: 1.7; }
+.starter-bonus { padding: 10px 14px; border-radius: 12px; background: rgba(255, 200, 110, 0.12); border: 1px solid rgba(255, 205, 120, 0.4); }
+.starter-bonus.rar-holo { background: rgba(255, 190, 80, 0.18); border-color: rgba(255, 200, 110, 0.7); }
+/* 材料不足時按鈕保留可點：直接告訴玩家缺什麼，比灰掉不回應好 */
+button.needs-material { opacity: .72; border-color: color-mix(in srgb, #ffb26a 42%, transparent); }
+button.needs-material::after { content: ' ⚠'; }
+
+/* v703：換裝顧問 / 出征名單（把一鍵代打改成顧問，換不換由玩家決定） */
+.advisor-head { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.advisor-head span { font-weight: 500; font-size: 12px; opacity: .72; }
+.advisor-lead { font-size: 12.5px; line-height: 1.65; opacity: .86; margin: 0 0 10px; }
+.advisor-row { display: grid; grid-template-columns: 1fr 1.5fr 54px 76px; align-items: center; gap: 8px;
+  padding: 7px 9px; border-radius: 10px; background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.06); margin-bottom: 6px; font-size: 12px; }
+.advisor-row.is-bad { background: rgba(255,90,90,.10); border-color: rgba(255,90,90,.22); }
+.advisor-row.is-on { background: rgba(90,200,255,.14); border-color: rgba(90,200,255,.28); }
+.advisor-who { display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
+.advisor-who em { font-style: normal; font-size: 10.5px; font-weight: 500; opacity: .62; }
+.advisor-swap { font-size: 11.5px; opacity: .92; }
+.advisor-swap i { font-style: normal; margin: 0 4px; opacity: .45; }
+.advisor-swap b { color: #ffe6a8; }
+.advisor-delta { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.advisor-delta.up { color: #7ce8b0; }
+.advisor-delta.down, .advisor-lead .down { color: #ff8a8a; }
+.advisor-warn { font-size: 12px; color: #ffb27a; background: rgba(255,150,80,.10);
+  border: 1px solid rgba(255,150,80,.22); border-radius: 10px; padding: 8px 10px; margin: 8px 0 4px; }
+.advisor-more, .advisor-empty { font-size: 11.5px; opacity: .62; margin: 4px 0; }
+.advisor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* v709 套裝圖鑑（工坊頂部） */
+.set-board { border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04);
+  border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.set-head { font-weight: 700; font-size: 13.5px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 3px; }
+.set-head span { font-weight: 500; font-size: 11.5px; opacity: .7; }
+.set-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 0; border-top: 1px dashed rgba(255,255,255,.08); }
+.set-row:first-of-type { border-top: none; }
+.set-row.is-live .set-name { color: #ffe6a8; }
+.set-name { font-size: 12.5px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.set-name em { font-style: normal; font-size: 11px; font-weight: 500; opacity: .66; }
+.set-tier { font-size: 11.5px; opacity: .78; line-height: 1.5; }
+
+/* v713 套裝洗練（詳情頁） */
+.set-reforge { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px;
+  padding: 9px 10px; border-radius: 12px; background: rgba(120,200,255,.07);
+  border: 1px solid rgba(120,200,255,.18); }
+.set-reforge .muted { font-size: 11.5px; opacity: .78; }
+.set-reforge button { font-size: 11.5px; }
+
+/* v719 套裝圖鑑：套裝技能列 */
+.set-board .set-skill { display:block; padding-top:4px; font-size:12px; color:#ffe6a8; opacity:.92; letter-spacing:.02em; }
+
+/* ===== v784 美術層：星界玻璃（只覆寫顏色／光影／字級與間距，不動版面結構） ===== */
+:root {
+  --bg2: #0a1220;
+  --panel: rgba(18, 30, 44, 0.82);
+  --panel-strong: rgba(14, 24, 36, 0.94);
+  --line: rgba(150, 205, 255, 0.16);
+  --line-gold: rgba(255, 212, 84, 0.32);
+  --text: #eef5ff;
+  --muted: #9fb4cc;
+  --green: #35d07f;
+  --gold: #ffd166;
+  --shadow-lg: 0 24px 70px rgba(2, 8, 18, 0.55);
+  --shadow-md: 0 12px 34px rgba(2, 8, 18, 0.42);
+}
+
+body {
+  background:
+    radial-gradient(1100px 620px at 12% -8%, rgba(53, 208, 127, 0.18), transparent 62%),
+    radial-gradient(900px 540px at 88% -4%, rgba(96, 158, 255, 0.20), transparent 60%),
+    radial-gradient(1200px 800px at 50% 120%, rgba(126, 92, 255, 0.18), transparent 66%),
+    linear-gradient(180deg, #0b1420 0%, var(--bg2) 46%, #070c14 100%);
+  background-attachment: fixed;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1.4px),
+    radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.6px);
+  background-size: 128px 128px, 220px 220px;
+  background-position: 0 0, 60px 80px;
+  opacity: 0.85;
+}
+.topbar, .layout, .world-layout, .gacha-page, .page-tabs { position: relative; z-index: 1; }
+
+/* 頂欄：玻璃 + 金色品牌字 */
+.topbar {
+  background: linear-gradient(180deg, rgba(10, 18, 30, 0.92), rgba(9, 15, 25, 0.72));
+  backdrop-filter: blur(16px) saturate(120%);
+  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  border-bottom: 1px solid rgba(150, 205, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.brand-mark { color: var(--gold); text-shadow: 0 0 22px rgba(255, 209, 102, 0.65), 0 0 46px rgba(255, 209, 102, 0.25); }
+.brand strong { font-size: 17px; letter-spacing: 0.06em; background: linear-gradient(120deg, #fff 10%, var(--gold) 55%, #9fe6c6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand small { color: var(--muted); letter-spacing: 0.08em; }
+.version-badge { padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(150, 205, 255, 0.18); background: rgba(150, 205, 255, 0.06); }
+
+/* 面板：厚玻璃 + 內描邊 */
+.panel {
+  background: linear-gradient(165deg, rgba(24, 38, 56, 0.86), rgba(12, 20, 32, 0.9));
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px) saturate(115%);
+  -webkit-backdrop-filter: blur(14px) saturate(115%);
+}
+.panel h2 { font-size: 17px; letter-spacing: 0.05em; }
+.panel h2::after { content: ''; display: block; height: 1px; margin-top: 8px; background: linear-gradient(90deg, var(--line-gold), rgba(150, 205, 255, 0.12), transparent); }
+.home-group h3, .home-group summary { color: var(--gold); text-shadow: 0 0 18px rgba(255, 209, 102, 0.22); }
+
+/* 分頁與按鈕：金屬斜面 + 光暈 */
+button, select, a {
+  border-radius: 12px;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+button {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(150, 205, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 14px rgba(2, 8, 18, 0.32);
+}
+button:hover:not(:disabled), a:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.08));
+  border-color: rgba(150, 205, 255, 0.34);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 24px rgba(2, 8, 18, 0.42);
+}
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: 0.45; box-shadow: none; transform: none; cursor: not-allowed; }
+button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid rgba(255, 209, 102, 0.75); outline-offset: 2px; }
+button.primary {
+  background: linear-gradient(180deg, #43e08d, #1f9e5c 60%, #157a45);
+  border-color: rgba(120, 255, 190, 0.4);
+  color: #04160d;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 26px rgba(31, 158, 92, 0.34);
+}
+button.secondary { background: linear-gradient(180deg, rgba(125, 227, 255, 0.22), rgba(125, 227, 255, 0.1)); border-color: rgba(125, 227, 255, 0.42); color: #dff5ff; }
+button.danger { background: linear-gradient(180deg, rgba(255, 107, 107, 0.28), rgba(255, 107, 107, 0.14)); border-color: rgba(255, 140, 140, 0.4); }
+.page-tabs button.active {
+  background: linear-gradient(180deg, #43e08d, #1b8f52);
+  color: #04160d;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(31, 158, 92, 0.32);
+}
+
+/* 資源 chip：玻璃 + 微光 */
+.resource {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.12), rgba(150, 205, 255, 0.05));
+  border-color: rgba(150, 205, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 16px rgba(2, 8, 18, 0.28);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 建築與列表卡：可辨識的層次 */
+.building-card, .world-field-card {
+  background: linear-gradient(160deg, rgba(30, 46, 66, 0.66), rgba(14, 22, 34, 0.72));
+  border-color: rgba(150, 205, 255, 0.14);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+.building-card:hover, .world-field-card:hover { border-color: rgba(255, 209, 102, 0.34); transform: translateY(-1px); box-shadow: 0 12px 28px rgba(2, 8, 18, 0.36); }
+.home-plot.occupied { border-radius: 16px; }
+.home-plot.occupied:hover { box-shadow: 0 14px 30px rgba(2, 8, 18, 0.4), 0 0 0 1px rgba(255, 209, 102, 0.28) inset; }
+
+/* 彈窗：更深的玻璃與頂部光帶 */
+.modal-backdrop { background: rgba(3, 8, 16, 0.7); backdrop-filter: blur(10px) saturate(115%); -webkit-backdrop-filter: blur(10px) saturate(115%); }
+.modal {
+  background: linear-gradient(170deg, rgba(22, 34, 50, 0.97), rgba(10, 17, 28, 0.98));
+  border: 1px solid rgba(150, 205, 255, 0.2);
+  border-radius: 22px;
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.modal::before {
+  content: '';
+  position: absolute;
+  left: 18px; right: 18px; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 209, 102, 0.6), transparent);
+}
+
+/* 捲軸與選字 */
+* { scrollbar-width: thin; scrollbar-color: rgba(150, 205, 255, 0.34) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(150, 205, 255, 0.42), rgba(150, 205, 255, 0.2)); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, rgba(255, 209, 102, 0.5), rgba(255, 209, 102, 0.24)); background-clip: padding-box; }
+::selection { background: rgba(255, 209, 102, 0.32); color: #fff; }
+
+/* 標題級文字 */
+.gacha-hero h2, .advisor-head, .loot-title, .world-readiness-title { letter-spacing: 0.05em; }
+.gacha-kicker { letter-spacing: 0.24em; color: rgba(255, 209, 102, 0.85); }
+
+@media (prefers-reduced-motion: reduce) {
+  button, a, .building-card, .world-field-card { transition: none; }
+  button:hover:not(:disabled), a:hover, .building-card:hover, .world-field-card:hover { transform: none; }
+}
+
+/* ===== v785 美術層續：頂欄收斂、提示區可讀性、窄螢幕版面 ===== */
+.topbar { padding: 10px 16px; gap: 10px; grid-template-columns: minmax(230px, 0.9fr) auto minmax(0, 2.2fr) auto; }
+.phase-box { padding: 8px 12px; border-radius: 12px; background: linear-gradient(160deg, rgba(30, 46, 66, 0.72), rgba(12, 20, 32, 0.78)); }
+.phase-box strong, .phase-box b { color: var(--gold); }
+.resources { gap: 6px; align-content: start; }
+.resource {
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  border-radius: 10px;
+}
+.res-top, .resource .res-label { letter-spacing: 0.02em; }
+.top-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.top-actions button { padding: 7px 11px; font-size: 13px; }
+
+/* 提示區：原本是一大坨長句直接鋪滿 1900px，讀不下去 */
+#earlyNightHint.action-hint {
+  margin: 10px 16px 0;
+  padding: 10px 14px;
+  max-height: 128px;
+  overflow: auto;
+  border-radius: 14px;
+  border-left: 3px solid rgba(255, 209, 102, 0.55);
+  background: linear-gradient(120deg, rgba(255, 209, 102, 0.06), rgba(125, 227, 255, 0.05));
+  font-size: 12.5px;
+  line-height: 1.72;
+  color: #dce8f6;
+}
+#earlyNightHint.action-hint button { margin-left: 4px; }
+#earlyNightHint.action-hint.hidden { display: none; }
+
+/* 頁籤列：貼齊內容寬度，不要整條拉滿 */
+.page-tabs { padding: 12px 16px 0; }
+.page-tabs button { min-width: 148px; border-radius: 14px 14px 0 0; }
+
+/* 面板內標題列與分隔線 */
+.banner {
+  border-radius: 14px;
+  letter-spacing: 0.06em;
+  background: linear-gradient(120deg, rgba(53, 208, 127, 0.16), rgba(125, 227, 255, 0.1));
+  border: 1px solid rgba(150, 205, 255, 0.18);
+}
+
+@media (max-width: 1560px) {
+  .layout { grid-template-columns: minmax(360px, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr); }
+  .topbar { grid-template-columns: minmax(200px, 1fr) auto minmax(0, 1.6fr) auto; }
+}
+@media (max-width: 1280px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .world-layout { grid-template-columns: 300px minmax(0, 1fr); }
+  .topbar { grid-template-columns: 1fr auto; }
+  .phase-box { order: 3; }
+  .resources { order: 4; width: 100%; }
+}
+
+/* ===== v786 美術層續：大世界側欄分頁、戰場留白、長文可讀性 ===== */
+/* 側欄 6 個分頁被 flex:1 壓成一格一格，中文字直接變直的（實測截圖）。改成可換行、不壓縮。 */
+.world-sidebar .tabs { flex-wrap: wrap; gap: 6px; }
+.world-sidebar .tabs button { flex: 0 0 auto; white-space: nowrap; padding: 6px 11px; font-size: 12.5px; border-radius: 10px; }
+.world-sidebar .tabs button.active { box-shadow: 0 8px 20px rgba(31, 158, 92, 0.3); }
+.world-sidebar > h2 { font-size: 15px; letter-spacing: 0.08em; color: #dff0ff; }
+.world-sidebar .chips { gap: 6px; }
+.world-sidebar .chip { font-size: 12px; }
+
+/* 戰場：沒遭遇戰時整塊 58vh 全空，看起來像壞掉 → 給地面網格與中央提示 */
+.world-stage {
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(96, 158, 255, 0.10), transparent 62%),
+    linear-gradient(180deg, rgba(10, 18, 30, 0.55), rgba(7, 12, 20, 0.75));
+  border-radius: 18px;
+  border: 1px solid rgba(150, 205, 255, 0.12);
+  padding: 12px 14px;
+}
+.units.big-world {
+  border-radius: 16px;
+  background-image:
+    linear-gradient(rgba(150, 205, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 205, 255, 0.055) 1px, transparent 1px);
+  background-size: 48px 48px;
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
+}
+.world-stage .log {
+  height: 118px;
+  font-size: 12.5px;
+  line-height: 1.68;
+  background: rgba(4, 9, 16, 0.55);
+  border: 1px solid rgba(150, 205, 255, 0.12);
+}
+.world-stage .log div, .world-stage .log p { padding: 1px 0; }
+
+/* 長段落：避免 1800px 一行的閱讀災難 */
+.gacha-hero p.muted, .gacha-page p.muted { max-width: 96ch; font-size: 12.5px; line-height: 1.85; }
+.panel > p.muted, #worldTabContent p.muted { max-width: 82ch; line-height: 1.8; }
+.advisor-lead, .advisor-more, .advisor-warn { max-width: 88ch; line-height: 1.8; }
+
+/* 名單卡：字距與行距放鬆，區塊之間給呼吸 */
+.unit-card, .roster-card, .hero-card { line-height: 1.72; }
+.unit-card .muted, .roster-card .muted, .hero-card .muted { font-size: 12.5px; }
+.unit-card strong, .roster-card strong { letter-spacing: 0.02em; }
+
+/* ===== v787 美術層續：日誌換行、戰場高度、提示條密度 ===== */
+.log, .log div, .log p, .log li, #worldLog, #battleLog { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+.world-stage .log { max-height: 128px; }
+.units.big-world { min-height: 44vh; }
+@media (max-height: 900px) { .units.big-world { min-height: 36vh; } }
+/* v788：上一版把它改成 flex column，結果行內的 <button> 被拉成整條滿版（截圖變成三條巨大按鈕列）。
+   提示列維持一般區塊流，只放鬆行距、把按鈕縮回原位。 */
+#earlyNightHint.action-hint { display: block; }
+#earlyNightHint.action-hint button { width: auto; flex: 0 0 auto; }
+
+/* ===== v789 美術層收尾：對比、密度、召喚台留白 ===== */
+:root { --muted: #a9bccf; }
+.panel .muted, .stat-line.muted { color: #a9bccf; }
+#earlyNightHint.action-hint { max-height: 152px; }
+.gacha-hero { padding-bottom: 6px; }
+.effect-preview-row { row-gap: 10px; }
+.summon-button-row { margin: 14px 0 6px; }
+.gacha-hero .reveal-result, .gacha-hero .modal-hero { margin-top: 8px; }
+.panel h2 { text-wrap: balance; }
+
+/* v790：提示區固定高度會把最後一行切一半，加一層淡出提示「還有更多」 */
+#earlyNightHint.action-hint { max-height: 168px; -webkit-mask-image: linear-gradient(180deg, #000 86%, rgba(0,0,0,0.15) 100%); mask-image: linear-gradient(180deg, #000 86%, rgba(0,0,0,0.15) 100%); }
+
+/* v791：大世界沒有遭遇戰時，中央是一整片死黑；補一層夜空／地平線氛圍讓留白看起來是場景，不是壞掉 */
+.world-stage { position: relative; overflow: hidden; }
+.world-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(1.6px 1.6px at 18% 22%, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(1.4px 1.4px at 72% 16%, rgba(190, 220, 255, 0.45), transparent 60%),
+    radial-gradient(1.8px 1.8px at 46% 34%, rgba(255, 240, 200, 0.4), transparent 60%),
+    radial-gradient(1.3px 1.3px at 88% 40%, rgba(255, 255, 255, 0.32), transparent 60%),
+    radial-gradient(60% 42% at 50% 100%, rgba(53, 208, 127, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(8, 14, 26, 0.2) 0%, rgba(6, 10, 18, 0.62) 72%, rgba(4, 8, 14, 0.9) 100%);
+}
+/* 注意：不要給 .world-stage 的子元素統一 z-index，會把草原裝飾（蘑菇／樹）壓到日誌上面。 */
+
+/* v793：沒有遭遇戰時中央區還是有 58vh 的死黑；縮到 30vh，真的開打時再撐開 */
+.world-stage .units.big-world { min-height: 30vh; }
+.world-stage { padding-bottom: 14px; }
+
+/* v794：右側戰場面板被 grid 的 stretch 拉到跟左側名單一樣高，下面留一大塊死黑 → 改成各自依內容高度 */
+.world-layout { align-items: start; }
+.world-stage .units.big-world { min-height: 26vh; }
+#worldPage .world-sidebar { min-height: auto; }
+
+/* v795：場景地圖偏暗、日誌塊太實 → 提亮場景、日誌改半透明浮在場景上 */
+#worldTerrain { filter: brightness(1.22) saturate(1.06); }
+.world-stage .log { background: rgba(4, 9, 16, 0.42); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); border-color: rgba(150, 205, 255, 0.16); }
+
+/* v796：同伴卡那行「戰力 1052｜進階 5/5｜血 1825｜攻 193｜…」變成一條看不到重點的長字串
+   → 拆成小數值 chip，戰力獨立金色。文字內容不變，smoke 仍然找得到「戰力」。 */
+.hero-stats-grid { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 5px; }
+.stat-chip {
+  display: inline-flex; align-items: baseline; gap: 3px;
+  padding: 1px 7px; border-radius: 7px; font-size: 11.5px; line-height: 1.7;
+  color: var(--muted); background: rgba(120, 170, 230, 0.09);
+  border: 1px solid rgba(140, 190, 240, 0.16); white-space: nowrap;
+}
+.stat-chip b { color: #dfeaf7; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-chip.stat-power { background: rgba(226, 190, 104, 0.16); border-color: rgba(232, 199, 118, 0.42); color: #f0dfb4; }
+.stat-chip.stat-power b { color: #ffe9b0; font-size: 13px; }
+.stat-chip.stat-skill { color: #bcd8ff; border-color: rgba(120, 170, 240, 0.3); }
+.stat-chip.stat-race { color: #c9b6ff; border-color: rgba(170, 140, 255, 0.32); }
+.hero-card .hero-stats-grid + .muted { margin-top: 2px; }
+
+/* v797：裝備／套裝兩行原本又長又密（7 件名字、套裝名重複三次）→ 收斂字級與行距，長清單已在 JS 截斷。 */
+.hero-card .hero-main > .muted { font-size: 12px; line-height: 1.62; }
+.hero-card .hero-main > .muted + .muted { margin-top: 1px; }
+
+/* v800：生產建築一鍵升級列（在「家園建設」標題與格子之間） */
+.build-batch-bar {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  margin: 2px 0 10px; padding: 8px 10px; border-radius: 10px;
+  background: rgba(120, 170, 230, 0.07); border: 1px solid rgba(140, 190, 240, 0.14);
+}
+.build-batch-bar .batch-levels { font-size: 12px; color: var(--muted); letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.build-batch-bar .batch-btn { font-size: 12.5px; padding: 6px 10px; white-space: nowrap; }
+.build-batch-bar .batch-cost { font-size: 11px; line-height: 1.5; }
+
+/* ===================================================================
+   v802 美術層：左欄「下一步追蹤」三行摘要分級
+   （主線／進度／風險各自有色條與底色，玩家一眼知道哪行要理）
+   =================================================================== */
+.panel-note {
+  position: relative; padding: 7px 10px 7px 12px; border-radius: 9px;
+  background: rgba(120, 170, 230, 0.06); border: 1px solid rgba(140, 190, 240, 0.1);
+  margin: 5px 0; line-height: 1.62;
+}
+.panel-note::before {
+  content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+  border-radius: 3px; background: rgba(150, 200, 255, 0.4);
+}
+.panel-note.note-goal { background: rgba(212, 176, 92, 0.12); border-color: rgba(226, 190, 104, 0.26); color: #f0e3c2; }
+.panel-note.note-goal::before { background: linear-gradient(180deg, #ffe6a8, #c9992f); }
+.panel-note.note-risk { background: rgba(198, 108, 108, 0.1); border-color: rgba(226, 138, 124, 0.22); }
+.panel-note.note-risk::before { background: linear-gradient(180deg, #ffb3a1, #b5503f); }
+.panel-note.note-progress::before { background: linear-gradient(180deg, #a8d8ff, #3f7bb5); }
+details.tracker-detail .panel-note { background: rgba(120, 170, 230, 0.04); border-color: rgba(140, 190, 240, 0.07); font-size: 12px; }
+
+/* ===================================================================
+   v803 美術層：家園格（plot）質感
+   原本每格只是一塊深色方塊＋兩行小字，看起來像待填表單。
+   改成「建築底座 + 等級徽章」：icon 有光暈底座、等級做成 pill、hover 抬升。
+   =================================================================== */
+.home-plot {
+  position: relative; overflow: hidden;
+  border-radius: 14px; border: 1px solid rgba(140, 190, 240, 0.16);
+  background:
+    radial-gradient(circle at 50% 12%, rgba(120, 170, 255, 0.16), transparent 62%),
+    linear-gradient(180deg, rgba(24, 40, 60, 0.9), rgba(12, 20, 32, 0.92));
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.home-plot.occupied:hover {
+  transform: translateY(-2px);
+  border-color: rgba(232, 199, 118, 0.5);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(232, 199, 118, 0.18) inset;
+}
+.home-plot.empty {
+  border-style: dashed; background: rgba(16, 26, 40, 0.5); color: var(--muted);
+}
+.home-plot.empty:hover { border-color: rgba(150, 205, 255, 0.42); color: #dceaf7; }
+.plot-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 9px; }
+.plot-icon {
+  width: 38px; height: 38px; display: grid; place-items: center;
+  font-size: 21px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 232, 178, 0.24), rgba(90, 130, 190, 0.12) 68%, transparent 72%);
+  box-shadow: 0 0 12px rgba(150, 200, 255, 0.16) inset, 0 0 10px rgba(120, 170, 255, 0.1);
+}
+.plot-card strong { font-size: 12.5px; letter-spacing: 0.4px; color: #e6eefa; }
+.plot-meta {
+  font-size: 10.5px; line-height: 1.45; color: var(--muted);
+  padding: 1px 7px; border-radius: 999px;
+  background: rgba(120, 170, 230, 0.1); border: 1px solid rgba(140, 190, 240, 0.14);
+  max-width: 100%; text-align: center;
+}
+
+/* v804：三欄時每格只有 ~72px 寬，「Lv.5 耐久 280/280」被拆成一字一行。
+   改兩欄讓 meta 有空間，文字改成 11px、允許兩行、行高 1.4。 */
+body.home-layout .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.plot-card { padding: 11px 8px 10px; }
+.plot-meta { font-size: 11px; line-height: 1.42; padding: 2px 8px; border-radius: 9px; text-align: center; }
+.plot-meta br { display: none; }
+
+/* 大世界日誌遇到超長一行（例如「召喚 10 次：重複…」）會被面板邊界切掉 → 強制換行 */
+.world-stage .log div, .world-stage .log p, #worldLog div {
+  white-space: normal; overflow-wrap: anywhere; word-break: break-word; max-width: 100%;
+}
+
+/* v805：空地不需要跟建築一樣高（2 欄後空地變成三層樓高的空盒子）→ 空地縮成小卡，建築維持原高 */
+body.home-layout .home-grid { align-items: start; }
+.home-plot.empty { min-height: 64px; display: grid; place-items: center; font-size: 12px; }
+
+/* ===================================================================
+   v806 美術層：召喚台
+   長段落原本是一整片灰字，沒有層次；改成「金色小標 → 標題 → 說明（限寬）→ 狀態 chip」。
+   =================================================================== */
+.gacha-hero h2 {
+  background: linear-gradient(100deg, #ffe9b6, #d8b268 55%, #f6e6c4);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  letter-spacing: 1px;
+}
+.gacha-hero .gacha-kicker {
+  display: inline-block; font-size: 10.5px; letter-spacing: 3.2px; text-transform: uppercase;
+  color: #cbb07a; opacity: 0.85; margin-bottom: 2px;
+}
+.gacha-hero p.muted { max-width: 78ch; line-height: 1.75; }
+.gacha-status { display: flex; flex-wrap: wrap; gap: 8px; }
+.gacha-status span {
+  font-size: 12px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(120, 170, 230, 0.1); border: 1px solid rgba(140, 190, 240, 0.18);
+  color: #cfe0f2;
+}
+.summon-button-row { gap: 12px; }
+.ritual-summon-btn { letter-spacing: 0.6px; }
+.summon-gap { margin: 6px 0; }
+.effect-preview-row.ritual-preview-panel {
+  margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(120, 170, 230, 0.05); border: 1px dashed rgba(140, 190, 240, 0.16);
+}
+
+/* v807：召喚台說明段置中會讓長文難讀（每行起點都在變）→ 標題與按鈕維持置中，段落強制左對齊 */
+.gacha-hero p.muted { text-align: left; margin-left: auto; margin-right: auto; }
+
+/* ===================================================================
+   v807 美術層：召喚台說明收斂
+   200 字說明把第一屏高度全吃掉 → 拆成「一句前言 + 三條重點（消耗／重複／卡池）」，
+   完整原文收進 details，資訊沒少、視線先落在按鈕上。
+   =================================================================== */
+.summon-lead { font-size: 13px; color: #cfdff0; margin: 4px 0 6px; }
+.summon-points { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 5px; max-width: 78ch; }
+.summon-points li {
+  display: flex; gap: 8px; align-items: baseline;
+  font-size: 12.5px; line-height: 1.6; color: var(--muted);
+  padding: 5px 10px; border-radius: 9px;
+  background: rgba(120, 170, 230, 0.06); border: 1px solid rgba(140, 190, 240, 0.12);
+}
+.summon-points li b {
+  flex: 0 0 auto; font-size: 11px; letter-spacing: 0.5px;
+  color: #ffe3a8; background: rgba(226, 190, 104, 0.16);
+  border: 1px solid rgba(232, 199, 118, 0.34); border-radius: 999px; padding: 1px 8px;
+}
+.summon-detail { margin: 2px 0 8px; font-size: 12px; }
+.summon-detail summary { cursor: pointer; color: #9ec4e8; list-style: none; }
+.summon-detail summary::-webkit-details-marker { display: none; }
+.summon-detail summary::before { content: '▸ '; color: #cbb07a; }
+.summon-detail[open] summary::before { content: '▾ '; }
+.summon-detail p { margin: 6px 0 0; max-width: 82ch; line-height: 1.7; }
+
+/* ===================================================================
+   v808 美術層：稀有度機率卡
+   卡片原本只有名字＋兩行灰字，看不出哪個稀有度高。改成左側稀有度色條、
+   中間大字機率、右側倍率 pill。
+   =================================================================== */
+.gacha-rarity {
+  position: relative; padding: 10px 12px 9px 16px; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(24, 38, 58, 0.92), rgba(12, 20, 32, 0.94));
+  border: 1px solid rgba(140, 190, 240, 0.16);
+}
+.gacha-rarity::before {
+  content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; border-radius: 4px;
+  background: rgba(150, 200, 255, 0.5);
+}
+.gacha-rarity .item-top strong { letter-spacing: 0.6px; }
+.rarity-chance { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 3px; }
+.rarity-chance b {
+  font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #ffffff, #b9d4ee);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.rarity-chance span { font-size: 11px; color: var(--muted); letter-spacing: 0.5px; }
+.gacha-rarity.rarity-common::before { background: linear-gradient(180deg, #cfd9e4, #7d8b99); }
+.gacha-rarity.rarity-rare::before { background: linear-gradient(180deg, #9fd2ff, #2f74c0); }
+.gacha-rarity.rarity-holo::before { background: linear-gradient(180deg, #ffe3a8, #b98f3c); box-shadow: 0 0 10px rgba(255, 214, 140, 0.5); }
+.gacha-rarity.rarity-ultra::before { background: linear-gradient(180deg, #ffe6a0, #b4762a); box-shadow: 0 0 12px rgba(255, 200, 110, 0.6); }
+.gacha-rarity.rarity-secret::before { background: linear-gradient(180deg, #d8b4ff, #6f3fb0); box-shadow: 0 0 12px rgba(190, 140, 255, 0.5); }
+.gacha-rarity.rarity-holo .rarity-chance b,
+.gacha-rarity.rarity-ultra .rarity-chance b { background-image: linear-gradient(180deg, #fff3d0, #f0c777); }
+
+/* v809：卡池角色卡原本是「整張參考圖原尺寸 + 一行字」，一張卡就吃掉 300px 高、右半全空。
+   改成橫式小卡：88px 縮圖 + 右側資訊，卡池改兩欄。 */
+.gacha-pool .card-row { grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); }
+.gacha-job { display: flex; gap: 10px; align-items: flex-start; padding: 10px; }
+.gacha-job .preview-thumb {
+  flex: 0 0 88px; width: 88px; height: 88px; object-fit: cover; object-position: top center;
+  border-radius: 10px; border: 1px solid rgba(140, 190, 240, 0.2); background: rgba(8, 14, 22, 0.6);
+}
+.gacha-job .job-copy { display: grid; gap: 3px; flex: 1 1 auto; min-width: 0; text-align: left; }
+.gacha-job .job-copy .item-top { gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.gacha-job .job-copy .muted { font-size: 11px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; }
+.rarity-chance b { display: inline-block; }
+
+/* v810：大世界待命狀態原本是一片「模糊地圖 + 一條半透明日誌」，
+   節點文字被日誌糊掉、中央又空。改成：地圖提亮、日誌變成清楚浮窗、待命時中央給駐守徽記。 */
+#worldTerrain { filter: brightness(1.4) saturate(1.12) contrast(1.04); }
+.world-stage .log {
+  background: rgba(5, 10, 18, 0.84);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+.world-stage .panel-head, .world-stage > h2 { position: relative; z-index: 4; }
+.units.world-scene:empty::after {
+  content: "待命中";
+  position: absolute;
+  left: 50%; top: 46%;
+  transform: translate(-50%, -50%);
+  padding: 14px 34px;
+  border: 1px solid rgba(150, 210, 255, 0.22);
+  border-radius: 999px;
+  background: radial-gradient(circle at 50% 50%, rgba(90, 170, 255, 0.16), rgba(6, 12, 22, 0.5));
+  color: rgba(196, 226, 255, 0.86);
+  font-size: 15px;
+  letter-spacing: 0.62em;
+  text-indent: 0.62em;
+  text-shadow: 0 0 16px rgba(120, 190, 255, 0.6);
+  box-shadow: inset 0 0 22px rgba(80, 160, 255, 0.18), 0 0 26px rgba(40, 110, 220, 0.22);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* v811：首頁右側「攻城怪物」在白天是空殼、面板又沒撐滿該列。
+   補一個純裝飾的夜襲剪影（月亮＋城垛＋霧），不改內容、不擋點擊。 */
+.battle-grid .side.enemy { position: relative; overflow: hidden; align-self: stretch; }
+.battle-grid .side.enemy > * { position: relative; z-index: 1; }
+.battle-grid .side.enemy::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 66%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 82% 18%, rgba(214, 232, 255, 0.55) 0 12px, rgba(150, 185, 245, 0.14) 13px 30px, transparent 31px),
+    radial-gradient(ellipse 60% 34% at 26% 92%, rgba(96, 70, 150, 0.34), transparent 70%),
+    radial-gradient(ellipse 52% 30% at 72% 96%, rgba(70, 52, 120, 0.3), transparent 72%),
+    linear-gradient(180deg, transparent 0%, rgba(38, 22, 58, 0.34) 42%, rgba(14, 9, 26, 0.72) 100%);
+  mask-image: linear-gradient(180deg, transparent, #000 30%);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%);
+}
+.battle-grid .side.enemy::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 26px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(10, 7, 20, 0.9), rgba(10, 7, 20, 0.98));
+  clip-path: polygon(0 100%, 0 40%, 8% 40%, 8% 0, 16% 0, 16% 40%, 26% 40%, 26% 100%, 36% 100%, 36% 40%, 44% 40%, 44% 0, 52% 0, 52% 40%, 62% 40%, 62% 100%, 72% 100%, 72% 40%, 80% 40%, 80% 0, 88% 0, 88% 40%, 100% 40%, 100% 100%);
+}
+
+/* v813：同伴名單／詳情彈窗。640px 塞「頭像＋11 行資訊＋9 顆按鈕」，字全擠在一起、
+   頭像只有 56px 讓 SVG 五官糊掉。改成寬版玻璃卡：頭像 84px、動作列自動等寬排、標題走金色漸層。 */
+.modal { background: linear-gradient(180deg, #16202e, #101825); }
+.modal:has(.hero-card) { width: min(900px, 94vw); }
+.modal h2 { letter-spacing: 0.04em; }
+.modal h2::after {
+  content: ""; display: block; height: 1px; margin-top: 8px;
+  background: linear-gradient(90deg, rgba(255, 212, 84, 0.55), rgba(255, 212, 84, 0));
+}
+.hero-card { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
+.hero-card .avatar { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+.hero-card .unit-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
+.hero-card .unit-actions button { width: 100%; justify-content: center; }
+
+/* v814：主頁籤原本是實心綠方塊（跟金藍色系不搭、也不像導航）。改成玻璃底＋金色 active 底線。 */
+.page-tabs { gap: 6px; padding: 14px 18px 0; align-items: flex-end; }
+.page-tabs button {
+  min-width: 152px; justify-content: center; padding: 9px 18px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(140, 180, 230, 0.14);
+  border-radius: 12px 12px 0 0;
+  color: var(--muted);
+  transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.page-tabs button:hover { color: #e6f1ff; background: rgba(255, 255, 255, 0.06); }
+.page-tabs button.active {
+  color: #ffe6a6;
+  background: linear-gradient(180deg, rgba(255, 212, 84, 0.16), rgba(255, 212, 84, 0.02));
+  border-color: rgba(255, 212, 84, 0.34);
+  box-shadow: inset 0 -2px 0 #ffd454, 0 -6px 18px rgba(255, 200, 90, 0.12);
+}
+
+/* v813 修正：900px 寬下 auto-fit 會塞到 6 欄，130px 放不下「估領目前採集點」這種 7 字標籤，
+   變成兩三行的大方塊。放寬到 168px 起跳，並統一 12.5px／不換行。 */
+.hero-card .unit-actions { grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
+.hero-card .unit-actions button { font-size: 12.5px; line-height: 1.3; padding: 8px 10px; white-space: nowrap; }
+
+/* v815：系統選單。8 顆同尺寸按鈕平鋪、雲端與除錯區只有虛線框、關閉鈕孤零零掛左下。
+   改成左對齊選單列＋危險項紅邊＋關閉鈕靠右收尾。 */
+.modal:has(.system-menu-list) { width: min(720px, 94vw); }
+.system-menu-list { gap: 8px; }
+.system-menu-list button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 11px 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  border-color: rgba(140, 180, 230, 0.16);
+}
+.system-menu-list button:hover { border-color: rgba(255, 212, 84, 0.34); background: linear-gradient(180deg, rgba(255, 212, 84, 0.12), rgba(255, 255, 255, 0.03)); }
+.system-menu-list button.danger {
+  color: #ffb3b3;
+  border-color: rgba(224, 92, 92, 0.4);
+  box-shadow: inset 3px 0 0 rgba(224, 92, 92, 0.75);
+}
+.admin-panel {
+  border: 1px solid rgba(140, 180, 230, 0.14);
+  border-radius: 14px;
+  padding: 12px;
+  background: rgba(8, 14, 24, 0.42);
+}
+.admin-badge { margin-bottom: 8px; color: #ffe6a6; letter-spacing: 0.08em; }
+.modal > .unit-actions { justify-content: flex-end; margin-top: 14px; }
+.modal > .unit-actions button { min-width: 120px; justify-content: center; }
+
+/* v815 修正：關閉鈕在 #modalBody 裡，`.modal > .unit-actions` 選不到；雲端區按鈕還是置中、跟上面左對齊不一致。 */
+#modalBody > .unit-actions { justify-content: flex-end; margin-top: 14px; }
+#modalBody > .unit-actions button { min-width: 120px; justify-content: center; }
+.admin-panel button { justify-content: flex-start; text-align: left; padding-left: 14px; }
+.admin-panel .admin-badge { text-align: left; }
+
+/* v816：背包。640px 裡塞三顆處置鈕＋角色下拉＋四段說明＋四類篩選＋裝備卡，
+   而卡片內「打孔（強化礪石 2 / 裝備碎片 4 / 金幣 30 …）」這種長標籤會被撐成一整條橫幅，
+   六顆按鈕佔掉半張卡。改成：彈窗加寬、卡片內按鈕縮成小膠囊、分段標題加金色豎線。 */
+.modal:has(.bag-owner-select) { width: min(1040px, 96vw); }
+.bag-section { margin-top: 18px; }
+.bag-section + .bag-section { border-top: 1px solid rgba(140, 180, 230, 0.1); padding-top: 16px; }
+.bag-section > h3 {
+  font-size: 13px; letter-spacing: 0.1em; color: #ffe6a6;
+  padding-left: 9px; border-left: 3px solid rgba(255, 212, 84, 0.7);
+  margin-bottom: 8px;
+}
+.bag-section > h3 .muted { color: var(--muted); letter-spacing: 0; }
+.bag-owner {
+  background: rgba(255, 212, 84, 0.06);
+  border-left: 3px solid rgba(255, 212, 84, 0.55);
+  border-radius: 0 12px 12px 0;
+  padding: 10px 14px; line-height: 1.7;
+}
+.bag-owner-select {
+  display: block; width: 100%; margin-top: 8px; padding: 9px 12px;
+  background: rgba(8, 14, 24, 0.72); border: 1px solid rgba(140, 180, 230, 0.22);
+  border-radius: 10px; color: var(--text);
+}
+#modalBody > .ghost.small { border-radius: 999px; }
+.item-actions[data-filter], .item-actions > button[data-action^="bag-filter"] {
+  border-radius: 999px; padding: 6px 14px; font-size: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.item-actions > button[data-action^="bag-filter"]:disabled {
+  background: linear-gradient(180deg, rgba(255, 212, 84, 0.2), rgba(255, 212, 84, 0.06));
+  border-color: rgba(255, 212, 84, 0.45); color: #ffe6a6; opacity: 1;
+}
+.item-card .item-actions { gap: 5px; margin-top: 8px; }
+.item-card .item-actions button {
+  flex: 0 1 auto; border-radius: 999px; padding: 5px 11px;
+  font-size: 11.5px; line-height: 1.45;
+  background: rgba(255, 255, 255, 0.05); border-color: rgba(140, 180, 230, 0.18);
+}
+.item-card .item-actions button:hover { border-color: rgba(255, 212, 84, 0.4); background: rgba(255, 212, 84, 0.1); }
+.bag-misc { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* v816 修正：flex 預設 stretch，同一行只要有一顆按鈕文字換行，其他按鈕會被拉成同高，
+   配上 999px 圓角就變成兩顆巨大灰色藥丸（「升階傳說」那行與「鎖定裝備」）。
+   改成 align-items:flex-start，按鈕各自高度。 */
+.item-card .item-actions { align-items: flex-start; }
+.item-card .item-actions button { align-self: flex-start; height: auto; }
+
+/* v816 修正 2：「套裝洗練」是包一層 div 的四顆按鈕，跟右邊的升階／鎖定擠在同一列，
+   右側兩顆浮在半空中。讓包裝層獨佔一整列。 */
+.item-card .item-actions > div { flex: 1 1 100%; }
+
+/* v816 修正 3：洗練面板獨佔一列後，四顆定向鈕各自一行、右邊留一大片空白。
+   包裝層改 flex，四顆自動並排（約 2 欄），高度立刻少一半。 */
+.item-card .item-actions > div { display: flex; flex-wrap: wrap; gap: 5px; align-items: flex-start; }
+.item-card .item-actions > div > * { flex: 0 1 auto; }
+
+/* v817：頂欄 14 個資源 chip 全長一樣，基礎資源與稀有資源混在一起，數字也不等寬（跳動）。
+   做三件事：圖示給圓底、數值等寬淡金、兩組之間拉開距離並用底色區分。 */
+.resources { gap: 5px; row-gap: 5px; }
+.resource {
+  gap: 5px; padding: 3px 9px 3px 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 180, 230, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+}
+.resource .res-icon {
+  width: 19px; height: 19px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  font-size: 11px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.resource .res-copy { font-size: 10.5px; color: var(--muted); letter-spacing: 0.02em; }
+.resource b { font-size: 11.5px; font-variant-numeric: tabular-nums; color: #e8f2ff; }
+.resource.res-food, .resource.res-wood, .resource.res-stone, .resource.res-iron, .resource.res-leather {
+  background: rgba(96, 176, 120, 0.09); border-color: rgba(96, 176, 120, 0.2);
+}
+.resource.res-dust, .resource.res-essence, .resource.res-ore, .resource.res-shard, .resource.res-scrap {
+  background: rgba(96, 148, 220, 0.1); border-color: rgba(96, 148, 220, 0.22);
+}
+.resource.res-coin {
+  background: linear-gradient(180deg, rgba(255, 212, 84, 0.18), rgba(255, 212, 84, 0.05));
+  border-color: rgba(255, 212, 84, 0.34);
+}
+.resource.res-coin b { color: #ffe6a6; }
+
+/* v817：大世界側欄的 6 個分頁（隊伍／任務／技能組／背包／交易所／地圖）還是實心綠 active，
+   跟主頁籤的金色系不一致，而且被壓成 5+1 兩排。統一改膠囊、active 金色。 */
+button[data-action="world-tab"] {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(140, 180, 230, 0.16);
+  color: var(--muted);
+}
+button[data-action="world-tab"]:hover { color: #e6f1ff; border-color: rgba(140, 180, 230, 0.3); }
+button[data-action="world-tab"].active {
+  background: linear-gradient(180deg, rgba(255, 212, 84, 0.22), rgba(255, 212, 84, 0.06));
+  border-color: rgba(255, 212, 84, 0.5);
+  color: #ffe6a6;
+  box-shadow: 0 0 12px rgba(255, 200, 90, 0.16);
+}
+
+/* v817：大世界任務卡。標題、進度、描述、獎勵、按鈕五行同一個灰階，看不出「這張能不能領」。
+   進度做成金色膠囊、獎勵行淡底、領取鈕改金色 pill（不可領時灰掉）。 */
+.world-quest-card {
+  padding: 12px 13px;
+  border-radius: 14px;
+  border-color: rgba(140, 180, 230, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+}
+.world-quest-card .building-head { align-items: baseline; gap: 8px; }
+.world-quest-card .building-head strong { font-size: 13.5px; }
+.world-quest-card .building-head .muted {
+  font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  background: rgba(255, 212, 84, 0.13); color: #ffe6a6;
+  font-variant-numeric: tabular-nums;
+}
+.world-quest-card .muted { font-size: 11.5px; line-height: 1.62; }
+.world-quest-card .building-actions { margin-top: 10px; }
+.world-quest-card .building-actions button {
+  border-radius: 999px; padding: 6px 15px; font-size: 12px;
+  background: linear-gradient(180deg, rgba(255, 212, 84, 0.22), rgba(255, 212, 84, 0.07));
+  border-color: rgba(255, 212, 84, 0.42);
+  color: #ffe6a6;
+}
+.world-quest-card .building-actions button:disabled {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(140, 180, 230, 0.14);
+  color: var(--muted);
+}
+
+/* v818 修正：`.world-sidebar .tabs button.active` 原本帶綠色投影（box-shadow rgba(31,158,92,.3)），
+   底色改成金色後底下還留著一團綠光。 */
+.world-sidebar .tabs button.active { box-shadow: 0 8px 20px rgba(255, 200, 90, 0.22); }
+
+/* v819：大世界側欄的卡片（技能組／交易所）。`.item-top` 是 flex 兩端對齊，
+   標題一長（「紅色體力藥水 ×1（持有 3）」）就被迫跟右側價格各分一半，價格斷成「材 / 料充足」。
+   改成標題獨佔一行、右側資訊降到下一行變膠囊；技能卡的經驗條也一起收乾淨。 */
+.world-tab-content .item-card { padding: 12px 13px; border-radius: 14px; }
+.world-tab-content .item-card .item-top {
+  flex-direction: column; align-items: flex-start; gap: 5px;
+  padding-bottom: 8px; margin-bottom: 8px;
+  border-bottom: 1px dashed rgba(140, 180, 230, 0.16);
+}
+.world-tab-content .item-card .item-top strong { font-size: 13.5px; line-height: 1.45; }
+.world-tab-content .item-card .item-top .muted {
+  font-size: 11px; padding: 2px 9px; border-radius: 999px;
+  background: rgba(255, 212, 84, 0.12); color: #ffe6a6;
+  border: 1px solid rgba(255, 212, 84, 0.22);
+  font-variant-numeric: tabular-nums;
+}
+.world-tab-content .item-card > .muted { font-size: 11.5px; line-height: 1.66; }
+.world-tab-content .item-card > .muted:first-of-type { color: #b9cde4; }
+.world-tab-content .item-card .item-actions { margin-top: 10px; }
+.world-tab-content .item-card .item-actions button {
+  border-radius: 999px; padding: 7px 12px; font-size: 12px;
+  background: linear-gradient(180deg, rgba(255, 212, 84, 0.2), rgba(255, 212, 84, 0.06));
+  border-color: rgba(255, 212, 84, 0.4); color: #ffe6a6;
+}
+.world-tab-content .item-card .item-actions button:disabled {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(140, 180, 230, 0.14); color: var(--muted);
+}
+.world-tab-content .exp-bar {
+  height: 12px; margin-top: 10px; border-radius: 999px;
+  background: rgba(6, 12, 22, 0.72);
+  border: 1px solid rgba(140, 180, 230, 0.16);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.world-tab-content .exp-bar i {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3f7fd0, #7cc4ff);
+  box-shadow: 0 0 10px rgba(110, 180, 255, 0.45);
+}
+.world-tab-content .exp-bar .exp-label { font-size: 10px; letter-spacing: 0.04em; }
+
+/* v820：守城結算面板（`.loot-report`）。左欄只有 266px，`.loot-row` 又是 space-between，
+   「首領」「清剿」這種兩字標籤被壓成一字一行；成員獎勵 `.loot-chip` 是 999px 圓角，
+   在窄欄裡每顆自動折兩行，11 個人就變成一長串藥丸。 */
+.loot-report {
+  background: linear-gradient(180deg, rgba(125, 227, 255, 0.1), rgba(125, 227, 255, 0.03));
+  border-color: rgba(125, 227, 255, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 22px rgba(0, 0, 0, 0.24);
+}
+.loot-title {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 13.5px; letter-spacing: 0.08em; color: #d8f7ff;
+  padding-bottom: 8px; border-bottom: 1px solid rgba(125, 227, 255, 0.18);
+}
+.loot-title::before { content: "◆"; font-size: 10px; color: #7de3ff; text-shadow: 0 0 8px rgba(125, 227, 255, 0.7); }
+.loot-row { gap: 8px; }
+.loot-row span { flex: 0 0 auto; white-space: nowrap; font-size: 11.5px; }
+.loot-row strong { flex: 1 1 auto; min-width: 0; text-align: right; font-size: 12px; line-height: 1.45; }
+.loot-row.boss-row strong { color: #ffd9d9; }
+.loot-row.clear-row strong { color: #b6f3c8; }
+.loot-chips { display: grid; gap: 5px; }
+.loot-chip {
+  display: flex; width: 100%; justify-content: flex-start; text-align: left;
+  border-radius: 9px; padding: 6px 9px; font-size: 11px; line-height: 1.45;
+  background: rgba(255, 255, 255, 0.045); border-color: rgba(140, 180, 230, 0.14);
+  font-variant-numeric: tabular-nums;
+}
+
+/* v820 修正：`.loot-chips` 改成 grid 後，下方「戰鬥回報」的統計 chip（攻擊次數／我方傷害…）
+   也變成一個一行，整個面板從 1400px 漲到 2180px。回到 flex-wrap 讓統計維持一行兩顆，
+   成員獎勵 chip 只留方角與小一號字。 */
+.loot-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.loot-chip { width: auto; flex: 0 0 auto; max-width: 100%; }
+
+/* ===== v821 美術第九輪：同伴卡（大世界隊伍分頁 / 名單彈窗共用） =====
+   這張卡是最後一塊還在用「一整句灰字」排版的地方：職業、身分、屬性、狀態、站位全擠在同一行，
+   340px 側欄裡折成一坨；七個數值 chip 也沒有框，數字和標籤黏在一起看不出哪個是哪個。
+   改法：狀態拆成上色 pill、數值改成「數字在上、標籤在下」的小卡、裝備/套裝/守城改成標籤對齊的表格行。
+   文字內容一個字都沒刪（smoke 仍找得到「屬性：」「鐵衛套裝 1/3」「2 件共鳴」「首領對策」）。 */
+.hero-card {
+  position: relative;
+  padding: 12px 13px;
+  border-radius: 15px;
+  background: linear-gradient(158deg, rgba(26, 37, 58, 0.88), rgba(11, 17, 30, 0.93));
+  border: 1px solid rgba(140, 190, 240, 0.15);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+}
+.hero-card::after {
+  content: '';
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(120% 60% at 50% -10%, rgba(160, 200, 255, 0.08), transparent 62%);
+}
+
+/* 姓名列：名字大一號，稀有度變成右側小徽章 */
+.hero-card .unit-top { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.hero-card .unit-top strong { font-size: 15px; letter-spacing: 0.02em; }
+.hero-card .unit-top .muted {
+  margin-left: auto; flex: none;
+  font-size: 9.5px; letter-spacing: 0.16em; padding: 1px 7px; border-radius: 6px;
+  color: #a8bdd4; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+/* 職業／身分／屬性／狀態：一行 pills，狀態各自上色 */
+.hero-meta { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px; }
+.hero-meta .meta-pill {
+  font-size: 10.5px; line-height: 1.6; white-space: nowrap;
+  padding: 0 7px; border-radius: 6px;
+  color: #a6b9cf; background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+}
+.hero-meta .meta-job { color: #dcebfb; background: rgba(120, 170, 230, 0.15); border-color: rgba(140, 190, 240, 0.26); }
+.hero-meta .meta-attr { color: #b9cbe0; }
+.hero-meta .meta-pos { color: #c9b6ff; border-color: rgba(170, 140, 255, 0.3); }
+.hero-meta .state-defense { color: #ffe2ab; background: rgba(226, 190, 104, 0.17); border-color: rgba(232, 199, 118, 0.42); }
+.hero-meta .state-world { color: #a9d4ff; background: rgba(90, 150, 240, 0.16); border-color: rgba(120, 170, 240, 0.36); }
+.hero-meta .state-outpost { color: #ffd0a3; background: rgba(240, 160, 80, 0.14); border-color: rgba(240, 170, 90, 0.32); }
+.hero-meta .state-production, .hero-meta .state-worker, .hero-meta .state-rest { color: #b6e6c4; background: rgba(90, 200, 130, 0.13); border-color: rgba(110, 210, 150, 0.3); }
+.hero-meta .state-injured { color: #ffb6b6; background: rgba(240, 90, 90, 0.15); border-color: rgba(240, 120, 120, 0.36); }
+
+/* 數值：數字大字在上、標籤小字在下，七顆排成卡面 */
+.hero-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 5px; margin: 8px 0; }
+.stat-chip {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0; padding: 4px 2px; border-radius: 8px; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.075);
+}
+.stat-chip b { font-size: 13.5px; line-height: 1.25; color: #e8f1fb; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-chip i { font-style: normal; font-size: 9.5px; line-height: 1.3; letter-spacing: 0.04em; color: #8b9fb5; }
+.stat-chip.stat-power {
+  background: linear-gradient(180deg, rgba(226, 190, 104, 0.26), rgba(226, 190, 104, 0.07));
+  border-color: rgba(232, 199, 118, 0.48);
+  box-shadow: 0 0 12px rgba(226, 190, 104, 0.12);
+}
+.stat-chip.stat-power b { font-size: 15px; color: #ffeab4; }
+.stat-chip.stat-power i { color: #d7bd87; }
+/* 「進階 5/5」在 48px 格子裡會把「進階」和「5/5」折成兩行，跨兩欄橫排才放得下 */
+.stat-chip.stat-stage { grid-column: span 2; flex-direction: row; gap: 4px; }
+.stat-chip.stat-stage i { color: #a9bdd4; }
+.stat-chip.stat-race, .stat-chip.stat-skill {
+  grid-column: span 2; flex-direction: row; gap: 5px; align-items: center;
+  font-size: 10.5px; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis;
+}
+.stat-chip.stat-race { color: #c9b6ff; border-color: rgba(170, 140, 255, 0.3); }
+.stat-chip.stat-skill { color: #bcd8ff; border-color: rgba(120, 170, 240, 0.28); }
+.hero-stats-grid .counter-tag {
+  grid-column: span 2; display: flex; align-items: center; justify-content: center;
+  margin: 0; padding: 2px 6px; font-size: 10.5px;
+}
+
+/* 裝備／套裝／特化／守城：標籤固定寬、值靠左對齊，讀起來像表格而不是一團字 */
+.hero-facts {
+  margin-top: 8px; padding-top: 7px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.085);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.hero-fact { display: flex; gap: 8px; font-size: 11px; line-height: 1.62; }
+.hero-fact .fact-key { flex: 0 0 30px; color: #7d90a6; letter-spacing: 0.06em; }
+.hero-fact .fact-val { flex: 1 1 auto; min-width: 0; color: #c1d1e2; word-break: break-word; overflow-wrap: anywhere; }
+
+/* 側欄（340px）專用：頭像縮到 56px 把寬度讓給文字，動作列改兩欄、兩個主動作跨滿 */
+.world-tab-content .hero-card { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
+.world-tab-content .hero-card .avatar { width: 56px; height: 56px; border-radius: 16px; }
+.world-tab-content .hero-card .unit-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 9px; }
+.world-tab-content .hero-card .unit-actions button {
+  font-size: 11px; line-height: 1.35; padding: 7px 5px; white-space: normal; text-align: center;
+}
+.world-tab-content .hero-card .unit-actions button[data-action="defense"],
+.world-tab-content .hero-card .unit-actions button[data-action="world"] { grid-column: 1 / -1; font-size: 11.5px; }
+
+/* 名單彈窗（900px）仍走寬版：動作列維持三～四欄，卡片置中留白 */
+.modal .hero-card { padding: 14px 16px; }
+/* v821 補：共鳴效果另起一行、守城行去掉與標籤重複的「守城預覽：」前綴 */
+.hero-fact.fact-sub .fact-val { color: #9db0c6; }
+.hero-fact.fact-sub { margin-top: -1px; }
+
+/* v821 收尾：卡片微互動、卡距、側欄頂端「狀態圖例」縮成兩欄小字（每次切到隊伍分頁都得先滑過它） */
+.hero-card { transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+.hero-card:hover { transform: translateY(-1px); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+.world-tab-content .card-row { gap: 12px; }
+.world-tab-content > .loot-section:first-child { margin-bottom: 10px; }
+.world-tab-content > .loot-section:first-child .loot-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.world-tab-content > .loot-section:first-child .loot-chip { font-size: 10px; padding: 2px 6px; line-height: 1.5; }
+
+/* ===== v822 美術第十輪：任務卡／交易所／遠征準備／同伴卡收合 ===== */
+
+/* --- 任務卡：進度條＋獎勵膠囊，狀態用邊框色區分 --- */
+.world-quest-card { gap: 0; }
+.world-quest-card .building-head { align-items: center; margin-bottom: 6px; }
+.world-quest-card .building-head strong { font-size: 13.5px; letter-spacing: 0.02em; }
+.quest-progress-pill {
+  flex: none; font-size: 10.5px; padding: 1px 8px; border-radius: 999px;
+  color: #ffe2ab; background: rgba(226, 190, 104, 0.16);
+  border: 1px solid rgba(232, 199, 118, 0.4); font-variant-numeric: tabular-nums;
+}
+.quest-bar {
+  height: 6px; border-radius: 999px; overflow: hidden; margin: 0 0 7px;
+  background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.quest-bar span {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(120, 170, 240, 0.85), rgba(226, 190, 104, 0.9));
+  box-shadow: 0 0 10px rgba(226, 190, 104, 0.4);
+}
+.quest-desc { font-size: 11.5px !important; line-height: 1.6 !important; }
+.quest-rewards { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.quest-reward {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10.5px; padding: 1px 7px; border-radius: 6px;
+  color: #cfe0f0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.quest-reward-none { color: #8fa3b8; }
+.world-quest-card.is-ready {
+  border-color: rgba(232, 199, 118, 0.5);
+  background: linear-gradient(150deg, rgba(226, 190, 104, 0.1), rgba(255, 255, 255, 0.03));
+  box-shadow: 0 0 18px rgba(226, 190, 104, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.world-quest-card.is-claimed { opacity: 0.72; border-color: rgba(140, 190, 240, 0.16); }
+.world-quest-card.is-claimed .quest-bar span { background: linear-gradient(90deg, rgba(120, 170, 240, 0.5), rgba(120, 170, 240, 0.7)); box-shadow: none; }
+.world-quest-card.is-progress .quest-bar span { background: linear-gradient(90deg, rgba(120, 170, 240, 0.8), rgba(140, 190, 240, 0.9)); box-shadow: 0 0 8px rgba(120, 170, 240, 0.32); }
+
+/* --- 交易所：一列式商品卡（圖示徽章＋標題／價格／購買） --- */
+.market-note { margin: 2px 0 10px; }
+.market-note summary {
+  cursor: pointer; font-size: 11px; color: #9fb4c9; list-style: none;
+  padding: 3px 9px; border-radius: 7px; display: inline-block;
+  background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.market-note summary::-webkit-details-marker { display: none; }
+.market-note summary::before { content: '▸ '; color: #7f93a8; }
+.market-note[open] summary::before { content: '▾ '; }
+.market-card {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr); grid-template-areas: 'icon body' 'icon action';
+  gap: 4px 10px; padding: 10px 12px; align-items: start;
+}
+.market-icon {
+  grid-area: icon; width: 38px; height: 38px; border-radius: 11px;
+  display: grid; place-items: center; font-size: 20px;
+  background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.13), rgba(0, 0, 0, 0.22));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+.market-body { grid-area: body; min-width: 0; }
+.market-card .item-top { margin: 0; padding: 0; border: none; }
+.market-card .item-top strong { font-size: 12.5px; line-height: 1.45; }
+.market-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.market-price {
+  font-size: 10.5px; padding: 1px 7px; border-radius: 6px; font-variant-numeric: tabular-nums;
+  color: #ffe2ab; background: rgba(226, 190, 104, 0.15); border: 1px solid rgba(232, 199, 118, 0.36);
+}
+.market-afford { font-size: 10.5px; padding: 1px 7px; border-radius: 6px; }
+.market-afford.is-ok { color: #b6e6c4; background: rgba(90, 200, 130, 0.12); border: 1px solid rgba(110, 210, 150, 0.28); }
+.market-afford.is-short { color: #ffb6b6; background: rgba(240, 90, 90, 0.12); border: 1px solid rgba(240, 120, 120, 0.3); }
+.market-card .item-actions { grid-area: action; margin: 6px 0 0; }
+.market-card .item-actions button { font-size: 11px; padding: 6px 10px; }
+.market-card.is-sold { opacity: 0.6; }
+.market-card.is-sold .market-icon { filter: grayscale(0.6); }
+
+/* --- 遠征準備：6 格數值表＋狀態旗標，長句收進折疊 --- */
+.world-readiness { display: block; }
+.world-readiness-title {
+  font-size: 11px; letter-spacing: 0.14em; color: #a8bdd4; margin-bottom: 5px;
+  display: flex; align-items: center; gap: 6px;
+}
+.world-readiness-title::after { content: ''; flex: 1 1 auto; height: 1px; background: linear-gradient(90deg, rgba(232, 199, 118, 0.34), transparent); }
+.wr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.wr-cell {
+  padding: 4px 2px 5px; border-radius: 8px; text-align: center;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.075);
+}
+.wr-cell b { display: block; font-size: 13.5px; line-height: 1.25; color: #e6f0fb; font-variant-numeric: tabular-nums; }
+.wr-cell i { display: block; font-style: normal; font-size: 9.5px; color: #8b9fb5; letter-spacing: 0.03em; margin-top: 1px; }
+.wr-cell.wr-power { background: linear-gradient(180deg, rgba(226, 190, 104, 0.24), rgba(226, 190, 104, 0.06)); border-color: rgba(232, 199, 118, 0.42); }
+.wr-cell.wr-power b { color: #ffeab4; font-size: 14.5px; }
+.wr-cell.wr-power i { color: #d7bd87; }
+.wr-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.wr-flag {
+  font-size: 10px; padding: 1px 7px; border-radius: 6px; white-space: nowrap;
+  color: #a6b9cf; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.085);
+}
+.wr-flag.is-ok { color: #b6e6c4; background: rgba(90, 200, 130, 0.11); border-color: rgba(110, 210, 150, 0.26); }
+.wr-flag.is-warn { color: #ffe2ab; background: rgba(226, 190, 104, 0.14); border-color: rgba(232, 199, 118, 0.36); }
+.wr-flag.is-bad { color: #ffb6b6; background: rgba(240, 90, 90, 0.12); border-color: rgba(240, 120, 120, 0.3); }
+.wr-level-flag { white-space: normal; }
+.wr-risks { margin-top: 5px; }
+.wr-risks .chip.wr-risk {
+  font-size: 10px !important; padding: 1px 7px !important; line-height: 1.6;
+  color: #ffd0a3 !important; background: rgba(240, 160, 80, 0.1) !important;
+  border: 1px solid rgba(240, 170, 90, 0.3) !important;
+}
+.wr-detail { margin-top: 6px; }
+.wr-detail summary {
+  cursor: pointer; font-size: 10.5px; color: #93a8be; list-style: none; display: inline-block;
+  padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.075);
+}
+.wr-detail summary::-webkit-details-marker { display: none; }
+.wr-detail summary::before { content: '▸ '; }
+.wr-detail[open] summary::before { content: '▾ '; }
+.wr-detail .muted { font-size: 10.5px; line-height: 1.65; margin-top: 5px; }
+
+/* --- 同伴卡收合 --- */
+.squad-tools {
+  display: flex; align-items: center; gap: 5px; margin: 0 0 8px;
+}
+.squad-tools .squad-count { font-size: 10.5px; color: #93a8be; margin-right: auto; letter-spacing: 0.03em; }
+.squad-tools button {
+  font-size: 10px; padding: 3px 8px; border-radius: 7px; min-height: 0;
+  color: #b6c9dd; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.squad-tools button:disabled { opacity: 0.4; }
+.hero-collapse {
+  flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; margin-left: 2px;
+  display: grid; place-items: center; border-radius: 6px; font-size: 11px; line-height: 1;
+  color: #a6b9cf; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.hero-collapse:hover { color: #ffe2ab; border-color: rgba(232, 199, 118, 0.4); }
+.hero-card .unit-top .muted { margin-left: auto; }
+.hero-meta .meta-power { color: #ffe9b0; background: rgba(226, 190, 104, 0.16); border-color: rgba(232, 199, 118, 0.4); }
+.hero-card.is-collapsed .hero-stats-grid,
+.hero-card.is-collapsed .hero-facts,
+.hero-card.is-collapsed .exp-bar { display: none; }
+.hero-card.is-collapsed .unit-actions { margin-top: 7px; }
+.hero-card.is-collapsed .unit-actions button:not([data-action="defense"]):not([data-action="world"]) { display: none; }
+.hero-card.is-collapsed { padding-bottom: 11px; }
+/* v822 補：收合時只留「職業／狀態／戰力」，其餘 pill 與 56px 頭像縮掉，44 人一頁掃得完 */
+.hero-card.is-collapsed .meta-attr,
+.hero-card.is-collapsed .meta-type,
+.hero-card.is-collapsed .meta-pos { display: none; }
+.world-tab-content .hero-card.is-collapsed { grid-template-columns: 40px minmax(0, 1fr); }
+.world-tab-content .hero-card.is-collapsed .avatar { width: 40px; height: 40px; border-radius: 12px; }
+.hero-card.is-collapsed .unit-top { margin-bottom: 0; }
+.hero-card.is-collapsed .hero-meta { margin: 4px 0 0; }
+/* 交易所購買鈕靠右、不拉滿，卡片左側留白讀起來輕一點 */
+.market-card .item-actions { justify-content: flex-end; }
+.market-card .item-actions button { width: auto; }
+
+/* v822 補：收合卡把主動作壓成一行兩顆（字級降 0.5px、上下留白收掉），44 人再省 2,000px */
+.hero-card.is-collapsed .unit-actions { margin-top: 6px; gap: 4px; }
+.hero-card.is-collapsed .unit-actions button { font-size: 10.5px; padding: 6px 5px; }
+/* 交易所卡片再壓 6px，一屏多看半張 */
+.market-card { padding: 9px 11px; gap: 3px 10px; }
+.market-card .item-actions { margin-top: 2px; }
+
+/* ===== v822 整體美術收尾：側欄標題、區塊卡、全站卡片懸停 ===== */
+.world-sidebar > h2 {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px; letter-spacing: 0.06em; margin-bottom: 10px; padding-bottom: 8px;
+  border-bottom: 1px solid rgba(232, 199, 118, 0.2);
+  background: linear-gradient(180deg, #f2e7cf, #cbb489);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  position: relative;
+}
+.world-sidebar > h2::before {
+  content: '✦'; -webkit-text-fill-color: #e2be6a; font-size: 13px; filter: drop-shadow(0 0 6px rgba(226, 190, 104, 0.5));
+}
+.world-field-card {
+  border-radius: 13px; padding: 11px 12px; margin-top: 12px;
+  background: linear-gradient(160deg, rgba(24, 34, 54, 0.8), rgba(11, 17, 30, 0.9));
+  border: 1px solid rgba(140, 190, 240, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.world-field-card .stat-line { font-size: 11.5px; }
+.item-card, .building-card { transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+.item-card:hover, .building-card:hover { border-color: rgba(160, 200, 255, 0.26); }
+/* v822 補2：收合卡兩顆主動作並排（原本各跨滿一整列，44 人多花 1,800px） */
+.hero-card.is-collapsed .unit-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hero-card.is-collapsed .unit-actions button[data-action="defense"],
+.hero-card.is-collapsed .unit-actions button[data-action="world"] { grid-column: auto; }
+
+/* ===== v823 美術第十一輪：側欄背包精簡、戰場 HUD、分頁內標題統一 ===== */
+
+/* 側欄背包：148 張卡 → 工具列＋篩選＋前幾筆，完整清單交給 1040px 彈窗 */
+.bag-compact-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; }
+.bag-compact-row {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 9px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.bag-compact-row .bc-icon { flex: none; font-size: 13px; opacity: 0.9; }
+.bag-compact-row .bc-name {
+  flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: #d3e2f2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bag-compact-row .bc-tag {
+  flex: none; font-size: 9.5px; padding: 0 6px; border-radius: 5px;
+  color: #a6b9cf; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.bag-compact-row .bc-tag.is-bound { color: #ffe2ab; background: rgba(226, 190, 104, 0.15); border-color: rgba(232, 199, 118, 0.36); }
+.bag-compact-row .bc-tag.is-locked { color: #a9d4ff; background: rgba(90, 150, 240, 0.14); border-color: rgba(120, 170, 240, 0.32); }
+.bag-open-full {
+  width: 100%; margin-top: 2px; font-size: 11.5px; padding: 9px 10px;
+  color: #1a1206; background: linear-gradient(180deg, #f5dfa6, #d8b76a);
+  border: 1px solid rgba(255, 233, 176, 0.55); border-radius: 9px; font-weight: 700;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.bag-open-full:hover { filter: brightness(1.04); }
+
+/* 戰場 HUD：從三行純文字變成玻璃狀態條 */
+.world-hud {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 9px 13px; border-radius: 11px 11px 0 0;
+  background: linear-gradient(180deg, rgba(12, 19, 34, 0.92), rgba(12, 19, 34, 0.55));
+  border-bottom: 1px solid rgba(140, 190, 240, 0.14);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.world-hud h2 {
+  display: flex; align-items: center; gap: 7px; margin: 0; flex: none;
+  font-size: 14px; letter-spacing: 0.08em;
+  background: linear-gradient(180deg, #f4ead2, #cbb489);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.world-hud h2::before {
+  content: '⚔'; -webkit-text-fill-color: #e2be6a; font-size: 12px;
+  filter: drop-shadow(0 0 6px rgba(226, 190, 104, 0.45));
+}
+.world-hud .hud-sub {
+  flex: 1 1 240px; min-width: 0; font-size: 10.5px; color: #8fa3b8; letter-spacing: 0.02em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.world-hud .world-progress {
+  flex: none; font-size: 10.5px; padding: 2px 9px; border-radius: 999px;
+  color: #ffe2ab; background: rgba(226, 190, 104, 0.14);
+  border: 1px solid rgba(232, 199, 118, 0.34); font-variant-numeric: tabular-nums;
+}
+.world-hud .world-progress:empty { display: none; }
+
+/* 分頁內小標題統一（裝備／鑲嵌卡／角色圖鑑／雜物與材料） */
+.world-tab-content h3, .bag-section h3 {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; letter-spacing: 0.08em; color: #dbe8f6; margin: 2px 0 7px;
+}
+.world-tab-content h3::before, .bag-section h3::before {
+  content: ''; width: 3px; height: 11px; border-radius: 2px; flex: none;
+  background: linear-gradient(180deg, #f0dcae, #c69b4e);
+  box-shadow: 0 0 7px rgba(226, 190, 104, 0.4);
+}
+.world-tab-content h3 .muted, .bag-section h3 .muted { font-size: 10px; letter-spacing: 0; }
+
+/* v823 補：整頁滾動時右側戰場不跟著消失在視窗上方（原本 align-items:stretch 把右欄拉成 3800px 空白） */
+.world-layout { align-items: start; }
+.world-stage { position: sticky; top: 8px; }
+@media (max-width: 1080px) {
+  .world-stage { position: static; }
+}
+
+/* 六顆分頁在滾動時黏在視窗頂端，滑到背包底也能直接換分頁。
+   注意：sidebar 原本 overflow:auto，sticky 子元素對「不滾動的 auto 容器」無效（實測 tabsTop -483），
+   所以這裡把 sidebar 改成 visible，讓 sticky 對頁面滾動生效。 */
+.world-sidebar { overflow: visible; }
+.world-sidebar > .tabs {
+  position: sticky; top: 0; z-index: 7; margin: 0 -2px;
+  padding: 6px 2px 8px;
+  background: linear-gradient(180deg, rgba(13, 20, 34, 0.98), rgba(13, 20, 34, 0.92));
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* v823 補2：戰場 HUD 加深、待命狀態提示 */
+.world-hud {
+  z-index: 5; position: relative;
+  background: linear-gradient(180deg, #0a1220, #0b1524);
+  border-bottom: 1px solid rgba(232, 199, 118, 0.16);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+}
+.world-hud .hud-sub { color: #93a7bd; }
+
+.world-idle {
+  display: none; position: relative; z-index: 3; margin: auto;
+  flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  padding: 20px 26px; border-radius: 16px; max-width: 420px;
+  border: 1px dashed rgba(232, 199, 118, 0.4);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: radial-gradient(120% 120% at 50% 0%, rgba(226, 190, 104, 0.12), rgba(7, 11, 20, 0.94));
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+/* 判斷「現在沒有在打」：v793 之後世界戰鬥走 #roBattleFrame（.ro-active 才顯示），
+   #worldUnits 一直是 display:none，所以不能靠它 :empty。
+   打起來 .ro-active 一出現，待命提示就自動收起來。 */
+.world-stage:not(:has(.ro-battle-frame.ro-active)) .world-idle { display: flex; }
+.world-idle .wi-icon { font-size: 26px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)); }
+.world-idle strong {
+  font-size: 14px; letter-spacing: 0.1em;
+  background: linear-gradient(180deg, #f6ecd4, #cfb079);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.world-idle > span:last-child { font-size: 11px; color: #9db0c5; line-height: 1.7; }
+
+/* v823 補3：戰場日誌與區域選擇器（最後兩塊還是原生樣式） */
+.world-stage .log {
+  border-radius: 12px;
+  border: 1px solid rgba(150, 205, 255, 0.14);
+  border-left: 3px solid rgba(232, 199, 118, 0.45);
+  background: linear-gradient(90deg, rgba(6, 11, 20, 0.72), rgba(6, 11, 20, 0.5));
+  padding: 9px 12px; font-size: 11.5px; line-height: 1.75;
+  color: #a9bdd3;
+}
+.world-stage .log > div { display: flex; gap: 6px; }
+.world-stage .log > div:last-child { color: #e6d4a8; }
+.world-stage .log > div::before { content: '·'; color: rgba(232, 199, 118, 0.6); }
+
+.world-field-card .stat-line select,
+#worldZoneSelect {
+  appearance: none; -webkit-appearance: none;
+  padding: 6px 26px 6px 10px; border-radius: 8px;
+  font-size: 11.5px; color: #e8dfc8; font-weight: 600;
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(45deg, transparent 50%, #c9b184 50%), linear-gradient(135deg, #c9b184 50%, transparent 50%);
+  background-position: calc(100% - 13px) calc(50% + 1px), calc(100% - 8px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+  border: 1px solid rgba(232, 199, 118, 0.28);
+}
+#worldZoneSelect:focus { outline: none; border-color: rgba(232, 199, 118, 0.6); box-shadow: 0 0 0 2px rgba(232, 199, 118, 0.12); }
+
+/* v823 補4：套裝洗練四顆定向鈕從「四行」變 2×2 網格（卡片因此少約 90px 高） */
+/* 同一份 CSS 裡 v713 那條 .set-reforge{display:flex} 在 cascade 上一直壓過這條（實測 computed 仍是 flex、
+   兩條同特異性且這條在後），改用 !important 直接鎖住 grid。 */
+.set-reforge {
+  display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 6px; align-items: stretch;
+  padding: 8px 9px; border-radius: 10px;
+  background: rgba(226, 190, 104, 0.05); border: 1px solid rgba(232, 199, 118, 0.16);
+}
+.set-reforge .muted { grid-column: 1 / -1; font-size: 11px; margin-bottom: 1px; }
+.set-reforge button {
+  font-size: 10.5px; line-height: 1.5; text-align: left; padding: 5px 8px;
+  border-radius: 8px; white-space: normal;
+}
+@media (max-width: 760px) { .set-reforge { grid-template-columns: 1fr; } }
+
+/* ===== v826 美術第十二輪：家園提示列、白天橫幅、攻城空狀態、家園日誌 ===== */
+
+/* ① 頁首提示：一大坨 <br> 文字 → 一列一張卡片 */
+#earlyNightHint.action-hint {
+  display: grid; gap: 6px;
+  max-height: 232px; overflow: auto;
+  padding: 10px 12px;
+  -webkit-mask-image: none; mask-image: none;
+  border-left: 0;
+  background: linear-gradient(180deg, rgba(12, 19, 33, 0.72), rgba(10, 16, 28, 0.6));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+}
+.hint-row {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 9px;
+  padding: 7px 10px 7px 8px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-left: 3px solid rgba(232, 199, 118, 0.34);
+  font-size: 12px; line-height: 1.72; color: #d6e4f2;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.hint-row:hover { background: rgba(255, 255, 255, 0.055); border-left-color: rgba(232, 199, 118, 0.7); }
+.hint-row .hint-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin-top: 1px; border-radius: 7px;
+  font-size: 12px; background: rgba(226, 190, 104, 0.12); border: 1px solid rgba(232, 199, 118, 0.2);
+}
+.hint-row .hint-body { min-width: 0; }
+.hint-row .hint-body button {
+  width: auto !important; flex: 0 0 auto; margin: 3px 4px 0 0;
+  padding: 3px 9px; font-size: 11px; border-radius: 999px;
+}
+/* 卡住（⛔／不能入夜）那一列轉紅 */
+#earlyNightHint.blocked .hint-row:first-child {
+  border-left-color: rgba(255, 122, 138, 0.85);
+  background: rgba(255, 92, 112, 0.09);
+}
+#earlyNightHint.blocked .hint-row:first-child .hint-ico {
+  background: rgba(255, 92, 112, 0.16); border-color: rgba(255, 122, 138, 0.34);
+}
+
+/* ② 白天／夜晚橫幅：原本只有一行字置中在大框裡，空得發荒 */
+#phaseBanner {
+  position: relative;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px 10px 40px;
+  border-radius: 12px;
+  font-size: 13px; letter-spacing: 0.04em;
+  background: linear-gradient(100deg, rgba(255, 226, 156, 0.1), rgba(255, 226, 156, 0.02) 42%, rgba(125, 200, 255, 0.05));
+  border: 1px solid rgba(232, 199, 118, 0.18);
+  color: #f0e2c4;
+}
+#phaseBanner::before {
+  content: '☀'; position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+  font-size: 14px; color: #f2cf82; filter: drop-shadow(0 0 8px rgba(242, 207, 130, 0.5));
+}
+body.night #phaseBanner::before, #phaseBanner.night::before { content: '🌙'; color: #a9c6ff; }
+
+/* ③ 防守方／攻城怪物兩張側卡：補底色與夜色水印，白天敵方 0 戰力時不再是一塊空洞 */
+.battle-grid .side {
+  position: relative; overflow: hidden;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.battle-grid .side.defense {
+  background: linear-gradient(160deg, rgba(66, 128, 96, 0.14), rgba(10, 18, 30, 0.4));
+  border-color: rgba(120, 210, 165, 0.18);
+}
+.battle-grid .side.enemy {
+  background: linear-gradient(160deg, rgba(38, 46, 92, 0.22), rgba(8, 12, 24, 0.5));
+  border-color: rgba(150, 170, 255, 0.16);
+}
+/* v826：敵方卡原本就有月光＋底部霧效的 ::before/::after，額外水印會糊掉，這條不加。 */
+.battle-grid .side.defense::before {
+  content: '🏰'; position: absolute; right: 16px; top: 10px; z-index: 0;
+  font-size: 44px; opacity: 0.08; filter: blur(0.4px);
+}
+.battle-grid .side > * { position: relative; z-index: 1; }
+.battle-grid .side h3 {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; letter-spacing: 0.1em; margin-bottom: 8px;
+}
+.battle-grid .side h3::before {
+  content: ''; width: 3px; height: 12px; border-radius: 2px;
+  background: linear-gradient(180deg, #f0dcae, #c69b4e);
+}
+.battle-grid .side.enemy h3::before { background: linear-gradient(180deg, #b9c9ff, #6f83d8); }
+
+/* ④ 家園日誌：與世界日誌同一套玻璃卡，最後一行（最新）轉金色 */
+#log.log {
+  border-radius: 12px; border: 1px solid rgba(150, 205, 255, 0.13);
+  border-left: 3px solid rgba(232, 199, 118, 0.42);
+  background: linear-gradient(90deg, rgba(6, 11, 20, 0.72), rgba(6, 11, 20, 0.48));
+  padding: 9px 12px; font-size: 11.5px; line-height: 1.75; color: #a9bdd3;
+}
+#log.log > div { display: flex; gap: 6px; }
+#log.log > div::before { content: '·'; color: rgba(232, 199, 118, 0.55); flex: none; }
+#log.log > div:last-child { color: #e6d4a8; }
+
+/* v826 補：提示列太高塞不下第 4 條（實測 4 條 ×46px + 間距 > 232px），壓縮列高並限制閱讀寬度 */
+#earlyNightHint.action-hint { max-height: 268px; gap: 5px; padding: 9px 11px; }
+.hint-row {
+  grid-template-columns: 20px minmax(0, 1fr); gap: 8px;
+  padding: 5px 9px 5px 7px;
+  font-size: 11.5px; line-height: 1.6;
+}
+.hint-row .hint-ico { width: 20px; height: 20px; font-size: 11px; }
+.hint-row .hint-body { max-width: 1180px; }
+.hint-row .hint-body button { margin-top: 2px; }
+
+/* v826 補2：超過 4 條提醒收進「還有 N 條」 */
+.hint-more { margin-top: 2px; }
+.hint-more > summary {
+  cursor: pointer; list-style: none;
+  padding: 5px 10px; border-radius: 8px;
+  font-size: 11px; color: #c9b184;
+  background: rgba(226, 190, 104, 0.07);
+  border: 1px dashed rgba(232, 199, 118, 0.28);
+}
+.hint-more > summary::-webkit-details-marker { display: none; }
+.hint-more > summary::before { content: '▸ '; }
+.hint-more[open] > summary::before { content: '▾ '; }
+.hint-more > summary:hover { background: rgba(226, 190, 104, 0.13); }
+.hint-more[open] { display: grid; gap: 5px; }
+
+/* v826 補3：容器高度留給「還有 N 條」，並把兩張側卡的夜色／城堡水印提亮（0.1 在深底幾乎看不到） */
+#earlyNightHint.action-hint { max-height: 300px; }
+/* v826：敵方卡原本就有月光＋底部霧效的 ::before/::after，額外水印會糊掉，這條不加。 */
+.battle-grid .side.defense::before { opacity: 0.14; font-size: 48px; }
+
+/* v826 補4：emoji 水印在深底被壓成模糊光暈，改用純 CSS 月亮與城垛剪影 */
+/* v826：敵方卡原本就有月光＋底部霧效的 ::before/::after，額外水印會糊掉，這條不加。 */
+.battle-grid .side.defense::before {
+  content: ''; width: 54px; height: 40px; font-size: 0;
+  right: 16px; top: 16px; border-radius: 4px 4px 2px 2px;
+  background:
+    repeating-linear-gradient(90deg, rgba(240, 220, 174, 0.5) 0 7px, transparent 7px 12px) top / 100% 7px no-repeat,
+    linear-gradient(180deg, rgba(240, 220, 174, 0.34), rgba(198, 155, 78, 0.1));
+  opacity: 0.5; filter: none;
+}
+
+/* ⑤ 召喚台：中央 720px 窄欄在 1900px 頁面裡空得發荒，補一層緩慢旋轉的魔法陣 */
+.gacha-hero::before {
+  content: ''; position: absolute; inset: -34% -6%; z-index: 0; pointer-events: none;
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 214, 120, 0.09) 0deg 1.6deg, transparent 1.6deg 11deg),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 156, 0.08) 0 30%, transparent 62%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0 30%, rgba(0, 0, 0, 0.5) 46%, transparent 66%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 0 30%, rgba(0, 0, 0, 0.5) 46%, transparent 66%);
+  animation: gachaRingTurn 72s linear infinite;
+}
+@keyframes gachaRingTurn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gacha-hero::before { animation: none; } }
+.gacha-hero > * { position: relative; z-index: 1; }
+/* 召喚台標題上方的小字（STAR REALM SUMMON ARCHIVE）拉開字距，像檔案館封面 */
+.gacha-hero .kicker, .gacha-hero small {
+  letter-spacing: 0.32em; font-size: 9.5px; color: rgba(232, 199, 118, 0.72); text-transform: uppercase;
+}
+
+/* v826 補5：魔法陣太搶（光線壓在說明文字上），調淡並把亮度收進中央 */
+.gacha-hero::before {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 214, 120, 0.05) 0deg 1.4deg, transparent 1.4deg 12deg),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 156, 0.05) 0 28%, transparent 58%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0 22%, rgba(0, 0, 0, 0.42) 40%, transparent 58%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 0 22%, rgba(0, 0, 0, 0.42) 40%, transparent 58%);
+  opacity: 0.85;
+}
+
+/* ===== v832 美術第十三輪：家園建設面板、下一步追蹤、配方卡 ===== */
+
+/* ① 生產建築等級＋升級花費：灰字 → 晶片 */
+#buildBatchBar { display: grid; gap: 7px; }
+#buildBatchBar .batch-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+#buildBatchBar .batch-levels {
+  font-size: 10px; letter-spacing: 0.14em; color: #8fa3b8; text-transform: none; flex: none;
+}
+#buildBatchBar .pb-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#buildBatchBar .pb-chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 6px; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 9.5px; color: #b9cade;
+}
+#buildBatchBar .pb-chip i { font-style: normal; font-size: 10px; }
+#buildBatchBar .pb-chip b { font-weight: 700; color: #e4d3a8; font-variant-numeric: tabular-nums; }
+
+#buildBatchBar .batch-btn {
+  width: 100%; padding: 8px 10px; border-radius: 9px;
+  font-size: 12px; font-weight: 700; color: #1a1206;
+  background: linear-gradient(180deg, #f3dfa8, #d3b268);
+  border: 1px solid rgba(255, 233, 176, 0.5);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+#buildBatchBar .batch-btn:hover { filter: brightness(1.05); }
+
+#buildBatchBar .batch-cost { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; }
+#buildBatchBar .cost-label { font-size: 9.5px; color: #7f93a8; letter-spacing: 0.1em; flex: none; padding-top: 3px; }
+#buildBatchBar .cost-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#buildBatchBar .cost-chip {
+  display: inline-flex; align-items: baseline; gap: 2px;
+  padding: 2px 6px; border-radius: 6px; font-size: 9.5px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); color: #a9bccf;
+}
+#buildBatchBar .cost-chip i { font-style: normal; }
+#buildBatchBar .cost-chip b { font-weight: 700; margin-left: 2px; font-variant-numeric: tabular-nums; }
+#buildBatchBar .cost-chip em { font-style: normal; opacity: 0.65; font-size: 9px; }
+#buildBatchBar .cost-chip.is-ok { color: #9fe0b8; border-color: rgba(92, 208, 127, 0.28); background: rgba(53, 208, 127, 0.08); }
+#buildBatchBar .cost-chip.is-short { color: #ffb3bd; border-color: rgba(255, 110, 130, 0.32); background: rgba(255, 92, 112, 0.1); }
+#buildBatchBar .cost-hint { font-size: 10px; color: #c9b184; line-height: 1.6; }
+
+/* ② 下一步追蹤三行：補上色條與徽記，讓「主線／進度／風險」一眼分得出來 */
+.panel-note.note-goal, .panel-note.note-progress, .panel-note.note-risk {
+  position: relative; padding: 7px 10px 7px 34px; border-radius: 9px;
+  font-size: 11.5px; line-height: 1.65; margin-bottom: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.panel-note.note-goal {
+  background: linear-gradient(100deg, rgba(232, 199, 118, 0.11), rgba(232, 199, 118, 0.02));
+  border-color: rgba(232, 199, 118, 0.26); color: #f0e2c4;
+}
+.panel-note.note-progress {
+  background: linear-gradient(100deg, rgba(110, 180, 255, 0.09), rgba(110, 180, 255, 0.015));
+  border-color: rgba(120, 175, 240, 0.22); color: #cfe0f2;
+}
+.panel-note.note-risk {
+  background: linear-gradient(100deg, rgba(255, 120, 140, 0.08), rgba(255, 120, 140, 0.01));
+  border-color: rgba(255, 122, 138, 0.24); color: #f3d3d8;
+}
+.panel-note.note-goal::before, .panel-note.note-progress::before, .panel-note.note-risk::before {
+  position: absolute; left: 9px; top: 7px;
+  width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px; font-size: 10px;
+}
+.panel-note.note-goal::before { content: '🎯'; background: rgba(232, 199, 118, 0.16); }
+.panel-note.note-progress::before { content: '📋'; background: rgba(120, 175, 240, 0.16); }
+.panel-note.note-risk::before { content: '⚠'; background: rgba(255, 122, 138, 0.16); }
+
+/* ③ 內部分析報告的折疊列 */
+.tracker-detail > summary {
+  cursor: pointer; list-style: none;
+  padding: 6px 10px; border-radius: 8px; margin-top: 2px;
+  font-size: 11px; color: #b9cade;
+  background: rgba(255, 255, 255, 0.04); border: 1px dashed rgba(255, 255, 255, 0.12);
+}
+.tracker-detail > summary::-webkit-details-marker { display: none; }
+.tracker-detail > summary:hover { background: rgba(255, 255, 255, 0.07); color: #e3eefb; }
+.tracker-detail[open] > summary { border-style: solid; border-color: rgba(232, 199, 118, 0.28); color: #e9d9b4; }
+.tracker-detail[open] { display: grid; gap: 4px; }
+.tracker-detail .panel-note { font-size: 10.5px; line-height: 1.62; color: #9db0c5; padding: 5px 8px; background: rgba(255, 255, 255, 0.025); border-radius: 7px; }
+
+/* v832 補：家園頁整頁往下滾時，右側戰場被 stretch 拉成 4,100px，滾到「我的家園配置」右邊就是一片空白
+   （跟 v823 世界分頁同一個病）。改成各自依內容高度＋戰場黏頂。 */
+body.home-layout .layout { align-items: start; }
+body.home-layout .battlefield { position: sticky; top: 8px; }
+@media (max-width: 1080px) {
+  body.home-layout .battlefield { position: static; }
+}
+/* 左欄既然跟著頁面滾，就不要再多一層內滾（原本 overflow:auto 沒有高度上限，等於沒作用） */
+body.home-layout .buildings { overflow: visible; }
+
+/* v832 補2：白天家園戰場的 #units 佔 58vh 但沒有角色，下方留一大片只有草葉的空地；
+   夜晚／準備階段才需要大畫面。 */
+body.home-layout #units { min-height: 32vh; }
+body.home-layout.night #units,
+body.home-layout.standby #units,
+body.home-layout.postnight #units { min-height: 56vh; }
+
+/* v832 補3：我的家園配置——同一列卡片高度不一致（112/124/136px），因為 button 是 inline-block 不參與 stretch */
+.home-grid { align-items: stretch; }
+.home-plot { display: flex; height: 100%; }
+.home-plot .plot-card { width: 100%; }
+.home-plot .plot-meta {
+  font-size: 9.5px; line-height: 1.45; color: #9db0c5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* v832 補4：白天 #units 仍留 32vh 只有草葉，再收到 22vh（夜晚／準備階段維持大畫面） */
+body.home-layout #units { min-height: 22vh; }
+body.home-layout.night #units,
+body.home-layout.standby #units,
+body.home-layout.postnight #units { min-height: 56vh; }
+/* 夜景／白天切換時，#units 的邊框也跟著收 */
+body.home-layout #units { border-color: rgba(154, 212, 178, 0.1); }
+
+/* v836：卡池 40 張卡從「88px 縮圖 + 一整串｜長句」改成四段式：
+   稀有度色帶 / 徽章＋名稱＋標籤 / 血量攻防三格 / 生產・技能・描述。
+   縮圖原本只有 8 張圖重複貼在 40 張卡上，反而讓稀有度更難辨識，改成稀有度漸層徽章。 */
+.gacha-pool .card-row { grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 9px; }
+.gacha-job {
+  display: flex; flex-direction: column; align-items: stretch; gap: 7px;
+  padding: 13px 12px 11px; border-radius: 13px; text-align: left;
+}
+.gacha-job::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  border-radius: 13px 13px 0 0; background: var(--gj-band, rgba(255, 255, 255, 0.1));
+  pointer-events: none;
+}
+.gj-head { display: flex; gap: 9px; align-items: center; min-width: 0; }
+.gj-badge {
+  flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center;
+  font-size: 18px; border-radius: 10px;
+  background: var(--gj-badge, radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02) 72%));
+  border: 1px solid var(--gj-badge-line, rgba(255, 255, 255, 0.1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.gj-id { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.gj-name { font-size: 13px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gj-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.gj-tag {
+  font-size: 9.5px; line-height: 1.6; padding: 0 6px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12); color: rgba(206, 218, 236, 0.66); white-space: nowrap;
+}
+.tag-kind { border-color: rgba(140, 180, 255, 0.2); background: rgba(110, 160, 255, 0.07); }
+.tag-rar {
+  font-weight: 700; color: var(--rarity, #cfe0f5);
+  border-color: color-mix(in srgb, var(--rarity, #cfe0f5) 38%, transparent);
+  background: color-mix(in srgb, var(--rarity, #cfe0f5) 12%, transparent);
+}
+.gj-tag .job-stars { display: none; }
+.tag-state.is-owned { color: #8fe0a8; border-color: rgba(110, 220, 150, 0.34); background: rgba(60, 200, 120, 0.1); }
+.tag-state.is-lock { color: rgba(255, 190, 130, 0.8); border-color: rgba(255, 160, 90, 0.3); background: rgba(255, 150, 80, 0.08); }
+.gj-stats { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.gj-stat {
+  display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 6px 1px 5px;
+  border-radius: 7px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(226, 236, 250, 0.86);
+}
+.gj-stat i { font-style: normal; font-size: 9px; opacity: 0.75; }
+.gj-stat b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.gj-stat.is-heal { background: rgba(90, 220, 160, 0.11); border-color: rgba(90, 220, 160, 0.26); color: #a8f0c8; }
+.gj-attr { font-size: 9.5px; color: rgba(188, 204, 224, 0.58); margin-left: auto; }
+.gj-prod { font-size: 10.5px; color: #9fd6a8; line-height: 1.45; }
+.gj-skill { font-size: 10.5px; color: #e8cf8a; line-height: 1.45; }
+.gj-desc { font-size: 10px; color: rgba(186, 200, 220, 0.56); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gj-desc.is-note { color: rgba(255, 210, 140, 0.62); }
+.gj-open { font-size: 9.5px; color: rgba(255, 212, 84, 0.72); letter-spacing: 0.03em; }
+
+/* 稀有度色帶與徽章：五欄並排時直接看色不看字 */
+.gacha-job[data-rarity="common"] { --gj-band: linear-gradient(90deg, rgba(176, 188, 206, 0.55), rgba(176, 188, 206, 0.02)); }
+.gacha-job[data-rarity="rare"] {
+  --gj-band: linear-gradient(90deg, #5aa8ff, rgba(90, 168, 255, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(90, 168, 255, 0.3), rgba(90, 168, 255, 0.04) 72%);
+  --gj-badge-line: rgba(90, 168, 255, 0.4);
+}
+.gacha-job[data-rarity="holo"] {
+  --gj-band: linear-gradient(90deg, #b07dff, rgba(176, 125, 255, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(176, 125, 255, 0.32), rgba(176, 125, 255, 0.04) 72%);
+  --gj-badge-line: rgba(176, 125, 255, 0.42);
+}
+.gacha-job[data-rarity="ultra"] {
+  --gj-band: linear-gradient(90deg, #ffd166, rgba(255, 209, 102, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(255, 209, 102, 0.34), rgba(255, 209, 102, 0.04) 72%);
+  --gj-badge-line: rgba(255, 209, 102, 0.45);
+}
+.gacha-job[data-rarity="secret"] {
+  --gj-band: linear-gradient(90deg, #ff6ad5, rgba(255, 106, 213, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(255, 106, 213, 0.32), rgba(255, 106, 213, 0.04) 72%);
+  --gj-badge-line: rgba(255, 106, 213, 0.42);
+}
+.gacha-job[data-rarity="eventEpic"] {
+  --gj-band: linear-gradient(90deg, #ff5252, rgba(255, 82, 82, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(255, 82, 82, 0.32), rgba(255, 82, 82, 0.04) 72%);
+  --gj-badge-line: rgba(255, 82, 82, 0.42);
+}
+.gacha-job[data-rarity="mythic"] {
+  --gj-band: linear-gradient(90deg, #6fe8ff, rgba(111, 232, 255, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(111, 232, 255, 0.3), rgba(111, 232, 255, 0.04) 72%);
+  --gj-badge-line: rgba(111, 232, 255, 0.4);
+}
+
+/* v837：卡池稀有度篩選列（54 張卡一次全展開太長）＋ 屬性標籤不再飄到最右 */
+.pool-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.pf-btn {
+  font: inherit; font-size: 10.5px; line-height: 1.7; padding: 1px 9px; cursor: pointer;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.04); color: rgba(206, 218, 236, 0.7);
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.pf-btn b { font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0.78; font-size: 10px; }
+.pf-btn:hover { border-color: rgba(255, 212, 84, 0.4); color: #ffe6a8; }
+.pf-btn.is-on {
+  border-color: color-mix(in srgb, var(--rarity, #ffd454) 55%, transparent);
+  background: color-mix(in srgb, var(--rarity, #ffd454) 16%, transparent);
+  color: var(--rarity, #ffd454); font-weight: 700;
+}
+.pf-btn.is-on b { opacity: 1; }
+.gj-pj.pf-off { display: none; }
+.gj-attr { margin-left: 2px; }
+
+/* 稀有度左欄跟著滾動（1420px 以上才有兩欄並排的空間） */
+@media (min-width: 1421px) {
+  .gacha-columns { align-items: start; }
+  .gacha-side { position: sticky; top: 10px; }
+}
+
+/* v838：① 稀有度色校正——v836/v837 卡池自訂色與系統定義不一致
+   （菁英系統色是奶茶 #e6b87f，我寫成紫；史詩系統色是紫 #b78cff，我寫成粉；神話是紅 #ff5a6e，我寫成青）。
+   統一以 .rarity-* 的 --rarity 為準，卡池色帶／徽章全部對齊。 */
+.gacha-job[data-rarity="common"] {
+  --gj-band: linear-gradient(90deg, #cfd8dc, rgba(207, 216, 220, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(207, 216, 220, 0.24), rgba(207, 216, 220, 0.03) 72%);
+  --gj-badge-line: rgba(207, 216, 220, 0.34);
+}
+.gacha-job[data-rarity="rare"] {
+  --gj-band: linear-gradient(90deg, #6db7ff, rgba(109, 183, 255, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(109, 183, 255, 0.3), rgba(109, 183, 255, 0.04) 72%);
+  --gj-badge-line: rgba(109, 183, 255, 0.4);
+}
+.gacha-job[data-rarity="holo"] {
+  --gj-band: linear-gradient(90deg, #e6b87f, rgba(230, 184, 127, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(230, 184, 127, 0.32), rgba(230, 184, 127, 0.04) 72%);
+  --gj-badge-line: rgba(230, 184, 127, 0.44);
+}
+.gacha-job[data-rarity="ultra"] {
+  --gj-band: linear-gradient(90deg, #ffd454, rgba(255, 212, 84, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(255, 212, 84, 0.34), rgba(255, 212, 84, 0.04) 72%);
+  --gj-badge-line: rgba(255, 212, 84, 0.46);
+}
+.gacha-job[data-rarity="secret"] {
+  --gj-band: linear-gradient(90deg, #b78cff, rgba(183, 140, 255, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(183, 140, 255, 0.32), rgba(183, 140, 255, 0.04) 72%);
+  --gj-badge-line: rgba(183, 140, 255, 0.44);
+}
+.gacha-job[data-rarity="eventEpic"] {
+  --gj-band: linear-gradient(90deg, #ff8f4d, rgba(255, 143, 77, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(255, 143, 77, 0.32), rgba(255, 143, 77, 0.04) 72%);
+  --gj-badge-line: rgba(255, 143, 77, 0.44);
+}
+.gacha-job[data-rarity="mythic"] {
+  --gj-band: linear-gradient(90deg, #ff5a6e, rgba(255, 90, 110, 0.02));
+  --gj-badge: radial-gradient(circle at 50% 30%, rgba(255, 90, 110, 0.32), rgba(255, 90, 110, 0.04) 72%);
+  --gj-badge-line: rgba(255, 90, 110, 0.44);
+}
+
+/* ② 傳說／神話／活動 BOSS 預覽卡：v809 是「108px 縮圖 + 右側四行字」，
+   但六張卡的參考圖其實是同一張城堡插圖 → 並排像複製貼上。
+   改成「參考圖壓成氛圍底 + 稀有度漸層 + 大標題」，同一張底圖反而變成系列感。 */
+.gacha-preview .preview-grid { grid-template-columns: repeat(auto-fill, minmax(298px, 1fr)); gap: 12px; }
+.gacha-preview .preview-job {
+  display: block; position: relative; padding: 0; min-height: 176px;
+  border-radius: 16px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--rarity, rgba(255, 255, 255, 0.2)) 34%, transparent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.gacha-preview .preview-job .preview-thumb {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center 22%;
+  border: 0; border-radius: 0; background: #080d14;
+  opacity: 0.3; filter: saturate(0.72) contrast(1.06);
+}
+.gacha-preview .preview-job::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--rarity, #9fb4cc) 26%, transparent), transparent 62%),
+    linear-gradient(180deg, rgba(6, 10, 16, 0.28) 0%, rgba(6, 10, 16, 0.76) 48%, rgba(6, 10, 16, 0.95) 100%);
+}
+.gacha-preview .preview-job .job-copy {
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 5px;
+  min-height: 176px; padding: 12px 14px 11px; justify-content: flex-end; text-align: left;
+}
+.gacha-preview .preview-job .job-copy .item-top strong { font-size: 14.5px; font-weight: 700; letter-spacing: 0.01em; }
+.gacha-preview .preview-job .job-copy .muted { font-size: 10.5px; line-height: 1.5; color: rgba(208, 220, 236, 0.74); }
+.gacha-preview .preview-job .preview-open {
+  margin-top: 3px; padding-top: 6px; border-top: 1px dashed rgba(255, 212, 84, 0.2);
+  font-size: 10px; color: rgba(255, 212, 84, 0.82);
+}
+.gacha-preview .preview-job:hover { transform: translateY(-2px); }
+
+/* ③ 召喚台三條規則：v802 之後一直是「灰底三行 li」，跟下面六顆預覽按鈕擠在一起。
+   改成三張帶圖示與豎線的說明卡。 */
+.summon-points { display: grid; gap: 7px; margin: 10px 0 6px; padding: 0; list-style: none; }
+.summon-points li {
+  position: relative; font-size: 11px; line-height: 1.6; color: rgba(214, 226, 242, 0.78);
+  padding: 7px 11px 7px 40px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.035);
+}
+.summon-points li::before {
+  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  font-size: 14px; line-height: 1; opacity: 0.9;
+}
+.summon-points li:nth-child(1)::before { content: '💰'; }
+.summon-points li:nth-child(2)::before { content: '♻️'; }
+.summon-points li:nth-child(3)::before { content: '🎴'; }
+.summon-points li b {
+  display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 5px;
+  font-size: 10px; color: #ffe6a8; background: rgba(255, 212, 84, 0.14);
+  border: 1px solid rgba(255, 212, 84, 0.24);
+}
+
+/* v839：v838 把預覽卡底圖鋪滿是錯的——那些參考圖是「角色設定表」（幾十個小立繪拼成一張），
+   鋪滿後整卡都是雜訊，文字完全壓不住。改成：左側 88px 小縮圖（取設定表左上主立繪）
+   + 右側純文字，卡片底不透明，稀有度改用頂部色帶與邊框表達。 */
+.gacha-preview .preview-job {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: start;
+  min-height: 0; padding: 12px; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(158deg, rgba(15, 21, 31, 0.97), rgba(9, 13, 20, 0.99));
+  border: 1px solid color-mix(in srgb, var(--rarity, rgba(255, 255, 255, 0.2)) 30%, transparent);
+}
+.gacha-preview .preview-job .preview-thumb {
+  position: static; width: 88px; height: 104px;
+  object-fit: cover; object-position: 6% 2%;
+  border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #070b11; opacity: 1; filter: saturate(0.94);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.gacha-preview .preview-job::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  border-radius: 14px 14px 0 0; pointer-events: none;
+  background: linear-gradient(90deg, var(--rarity, rgba(255, 255, 255, 0.2)), transparent 72%);
+  opacity: 0.9;
+}
+.gacha-preview .preview-job .job-copy {
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px;
+  min-height: 0; padding: 1px 0 0; justify-content: flex-start; text-align: left;
+}
+.gacha-preview .preview-job .job-copy .item-top { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.gacha-preview .preview-job .job-copy .item-top strong { font-size: 13.5px; }
+.gacha-preview .preview-job .job-copy .muted {
+  font-size: 10px; line-height: 1.5; color: rgba(206, 218, 236, 0.72);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.gacha-preview .preview-job .preview-open {
+  margin-top: auto; padding-top: 5px; border-top: 1px dashed rgba(255, 212, 84, 0.18);
+  font-size: 9.5px;
+}
+.gacha-preview .preview-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }

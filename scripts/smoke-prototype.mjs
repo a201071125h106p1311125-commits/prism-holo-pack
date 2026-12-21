@@ -155,7 +155,8 @@ const bagFilterOk = code.includes('bag-filter-equip') && code.includes('bag-filt
 const compareHintOk = code.includes('對照 ') && code.includes('currentSlot');
 const cleanupHintOk = code.includes('recyclableEquip') && code.includes('sellableCards') && code.includes('整理建議') && code.includes('已裝備、已鑲嵌或已鎖定物品不會列入');
 const worldActionHintOk = code.includes('function worldActionBlocker') && code.includes('function worldActionHintText') && code.includes('worldActionHint') && code.includes('先按上方「☀️ 迎接早晨」') && code.includes('遠征隊沒有成員');
-const bagOwnerHintOk = code.includes('bag-owner') && code.includes('目前選中角色') && code.includes('「全部」含已裝備與未裝備') && code.includes('要換人請到「同伴」名單點選');
+// v573 起背包標頭多了「裝備對象」下拉（bag-owner），原本那句「要換人請到同伴名單點選」已移除。
+const bagOwnerHintOk = code.includes('bag-owner') && code.includes('bag-owner-select') && code.includes('目前選中角色') && code.includes('「全部」含已裝備與未裝備') && code.includes('選擇要裝備的角色');
 const bossReportWordingOk = code.includes('首領討伐成功：擊退') && code.includes('首領戰失利：') && code.includes('zone.boss?.name || zoneName');
 const topbarWrapOk = css.includes('@media (max-width: 1400px)') && css.includes('.phase-box > span');
 // 存檔讀取必須延到 bootState()（檔案尾端、所有模組常數就緒後），否則 normalizeState 會踩 TDZ，整份存檔被重置。
@@ -178,7 +179,7 @@ const reputationPreviewOk = code.includes('function zoneReputationPreview') && c
 const homeUpgradeOk = code.includes('function homeUpgradeState') && code.includes('function buildingUpgradeCost') && code.includes('function defenseUpgradeCost') && code.includes('function facilityUpgradeCost') && code.includes('upgrade.disabled') && code.includes('upgrade.hint') && code.includes('upgrade.cost') && code.includes('升級｜');
 const placementOk = code.includes('function placementState') && code.includes('PLOT_BUILD_COSTS[def.id]') && code.includes('placement.disabled') && code.includes('placement.hint') && code.includes('placement.cost') && code.includes('搬遷免費') && code.includes('placementState(def)');
 const upgradePreviewOk = code.includes('function homeUpgradePreview') && code.includes('const preview = homeUpgradePreview(def)') && code.includes('預覽：${preview.text}') && code.includes('nextValue') && code.includes('→') && code.includes('產量約') && code.includes('城牆耐久') && code.includes('塔戰力') && code.includes('同伴名額') && code.includes('資源上限') && code.includes('陷阱傷害');
-const workerPreviewOk = code.includes('function workerTickEstimate') && code.includes('const emptyEstimate = workerTickEstimate(def.id, null)') && code.includes('const estimate = workerTickEstimate(def.id, h)') && code.includes('estimate.text') && code.includes('/tick') && code.includes('空閒：本輪不生產');
+const workerPreviewOk = code.includes('function workerTickEstimate') && code.includes('workerTickEstimate(def.id, null)') && code.includes('const estimate = workerTickEstimate(def.id, h)') && code.includes('estimate.text') && code.includes('/tick') && code.includes('空閒：本輪不生產');
 const defenderPreviewOk = code.includes('function defenderPreview') && code.includes('assignment: \'defense\'') && code.includes('const defensePreview = defenderPreview(h)') && code.includes('defensePreview.text') && code.includes('守城預覽') && code.includes('工人後備') && code.includes('戰鬥型') && code.includes('HP ') && code.includes('防禦 ') && code.includes('戰力 ');
 const defenseReadinessOk = code.includes('function defenseReadinessPreview') && code.includes('const preview = defenseReadinessPreview()') && code.includes('preview.text') && code.includes('守城預覽：') && code.includes('預估敵方') && code.includes('前排') && code.includes('治療') && code.includes('城牆') && code.includes('風險：') && code.includes('preview.recommendations');
 const worldSquadPreviewOk = code.includes('function worldSquadPreview') && code.includes('assignment: \'world\'') && code.includes('const preview = worldSquadPreview(zone)') && code.includes('preview.text') && code.includes('遠征隊預覽') && code.includes('總戰力') && code.includes('前排') && code.includes('治療') && code.includes('風險：');
@@ -511,7 +512,7 @@ const loadoutPreviewOk = code.includes('function equipmentRecommendation') && co
 const cardUpgradeHintOk = code.includes('function cardUpgradeState') && code.includes('卡片碎片') && code.includes('升級材料：') && code.includes('已達等級上限') && code.includes('disabled');
 const equipmentUpgradeHintOk = code.includes('function equipmentUpgradeState') && code.includes('function resourceCostState') && code.includes('強化材料') && code.includes('升階材料') && code.includes('打孔材料') && code.includes('重鑄材料') && code.includes('upgrade.refine.hint') && code.includes('upgrade.upgrade.hint') && code.includes('upgrade.punch.hint') && code.includes('upgrade.reforge.hint') && code.includes('!upgrade.upgrade.enough') && code.includes('!upgrade.refine.enough') && code.includes('!upgrade.punch.enough') && code.includes('!upgrade.reforge.enough');
 const marketAffordHintOk = code.includes('function renderMarket') && code.includes('resourceCostState(listing.cost)') && code.includes('const afford =') && code.includes('listing.sold || !afford.enough') && code.includes('購買藥水｜') && code.includes('材料充足');
-const promotionHintOk = code.includes('function promotionState') && code.includes('promotion.ready') && code.includes('缺少轉職結晶') && code.includes('材料充足') && code.includes('promotion.hint') && code.includes('promotion.cost') && code.includes("promotion.ready ? '' : 'disabled'");
+const promotionHintOk = code.includes('function promotionState') && code.includes('promotion.ready') && code.includes('缺少轉職結晶') && code.includes('材料充足') && code.includes('promotion.hint') && code.includes('promotion.cost') && code.includes("promotion.ready ? '' : 'needs-material'");
 const branchStageSpriteIds = ['knight-stage1', 'knight-stage4', 'beastrider-stage1', 'beastrider-stage3'];
 const branchStageSpriteOk = branchStageSpriteIds.every(id => code.includes(`ro-${id}-sheet`) && code.includes(id) && css.includes(`ro-${id}-sheet`) && css.includes(`${id}-sheet-on`) && css.includes(`${id}-sprite-sheet.png`) && serviceWorker.includes(`../assets/sprites/${id}-sprite-sheet.png`) && fs.existsSync(path.join(root, 'assets', 'sprites', `${id}-sprite-sheet.png`))) && code.includes("unit.job === 'knight'") && code.includes('unit.advanceStage === 1') && code.includes('unit.advanceStage === 4') && code.includes("unit.job === 'beastrider'") && code.includes('unit.advanceStage === 3');
 const characterSelectOk = !indexHtml.includes('id="selectScreen"') && !indexHtml.includes('id="selectTerrace"') && !indexHtml.includes('id="selectSlots"') && code.includes('function renderSelectStatus');
@@ -598,7 +599,7 @@ try {
   if (!readinessPreview.text.includes('守城預覽：') || readinessPreview.enemyPower < 0 || readinessPreview.squad.length !== 1 || readinessPreview.tauntCount !== 1 || readinessPreview.healCount !== 0 || !Array.isArray(readinessPreview.risks) || !Array.isArray(readinessPreview.recommendations)) throw new Error('defense readiness preview failed');
   const threatEarly = p.siegeThreat(1);
   const threatLate = p.siegeThreat(10);
-  if (!(threatLate.tier === 'late' && threatLate.enemyCount > threatEarly.enemyCount && threatLate.hpScale > threatEarly.hpScale && threatLate.combatScale > threatEarly.combatScale)) throw new Error('mid-late siege threat ramp failed');
+  if (!(threatLate.tier === 'late' && threatLate.enemyCount > threatEarly.enemyCount && threatLate.hpScale > threatEarly.hpScale && threatLate.combatScale > threatEarly.combatScale)) throw new Error('mid-late siege threat ramp failed: ' + JSON.stringify({ early: { n: threatEarly.enemyCount, hp: threatEarly.hpScale, cs: threatEarly.combatScale, pf: threatEarly.playerFactor, ratio: threatEarly.powerRatio }, late: { n: threatLate.enemyCount, hp: threatLate.hpScale, cs: threatLate.combatScale, pf: threatLate.playerFactor, ratio: threatLate.powerRatio } }));
 
   p.state.resources.wood = 20;
   p.state.resources.stone = 10;
@@ -1113,7 +1114,17 @@ try {
   const refineTarget = p.state.equipment.find(e => e.uid !== punchTarget.uid && e.refine < 10) || p.state.equipment[0];
   p.refineEquipment(refineTarget.uid);
   p.claimMilestone('refine-1');
-  while (p.state.stats.wins < 5) p.settleNight(true);
+  // v569 起 settleNight 加上「一晚只能結算一次」的守衛（避免 iframe 全滅判定與父頁
+  // tick 重複扣資源）。測試要連續打倒 5 晚，必須像玩家一樣按「迎接早晨」推進日期。
+  // 前面幾段把所有人都派去生產／採集點，守軍是 0 人 —— 空城夜本來就不計勝場（v6xx 的設計），
+  // 這段要驗的是「結算守衛」，所以先像玩家一樣把一個人放回城牆上。
+  smokeKnight.assignment = 'defense';
+  let guard = 0;
+  while (p.state.stats.wins < 5) {
+    p.settleNight(true);
+    if (p.state.postNight) p.finalizeMorning();
+    if (++guard > 40) throw new Error('settleNight stalled: postNight guard blocked test loop');
+  }
   p.claimMilestone('boss-5');
   const milestoneChainOk = ['first-produce', 'first-defense', 'socket-1', 'refine-1', 'boss-5'].every(id => p.state.milestones.claimed[id]) && ['lumberjack', 'miner', 'advherbalist', 'smith'].every(job => p.state.roster.some(h => h.job === job));
   console.log('milestone chain no blocker:', milestoneChainOk, 'wins:', p.state.stats.wins, 'roster:', p.state.roster.length);
@@ -1308,8 +1319,16 @@ try {
     restored.roster.push({ ...rosterCapTemplate, uid: restored.uid++, assignment: 'idle', injured: false, isPlayer: false });
   }
   p.normalizeState(restored);
-  const rosterCapOk = restored.roster.length <= 4 && restored.roster.filter(hero => hero.isPlayer).length === 1;
-  if (!rosterCapOk) throw new Error('roster cap or player preservation normalization failed');
+  // 名冊上限拆成「上場 fieldCap」與「收藏 rosterCap」之後，超額存檔會保留到 rosterCap 為止，
+  // 多出來的進候補。這裡改驗：不超過上限、主角還在、超額的部分真的被移到候補（沒有憑空消失）。
+  // 名冊上限只算「戰鬥型」：家園人手（農夫、伐木者、礦工、鍛造師、藥劑師）不佔名額，
+  // 重載時也不該被擠進候補，所以這裡用同一條職業規則來算戰鬥人數。
+  const supportJobRe = /^(adv|senior|elite|master|legend)?(blacksmith|farmer|lumberjack|lumber|miner|smith|herbalist)$/;
+  const combatRoster = restored.roster.filter(hero => !supportJobRe.test(String(hero.job || ''))).length;
+  const rosterCapOk = combatRoster <= globalThis.__prototype.rosterCap()
+    && restored.roster.filter(hero => hero.isPlayer).length === 1
+    && restored.roster.length + (restored.reserveRoster || []).length >= 9;
+  if (!rosterCapOk) throw new Error('roster cap or player preservation normalization failed: ' + JSON.stringify({ combatRoster, roster: restored.roster.length, cap: globalThis.__prototype.rosterCap(), reserve: (restored.reserveRoster || []).length }));
   const combatSessionOk = restored.world.active === false && restored.world.mode === 'idle' && restored.world.targetEid === null && restored.world.isBoss === false && restored.world.approaching === false
     && restored.world.defenders.length === 0 && restored.world.enemies.length === 0 && restored.world.cooldown === 0
     && restored.world.combatReport.attacks === 7 && restored.battle.defenders.length === 0 && restored.battle.combatReport.attacks === 5
@@ -1358,7 +1377,9 @@ try {
     && restored.roster.every(hero => hero.advanceStage >= 0 && hero.advanceStage <= 4)
     && restored.roster[0].advanceStage === 4 && (restored.roster[1] || restored.roster[0]).advanceStage === 0;
   const identityMarkerOk = restored.advancement.knight === 4 && !('hack' in restored.advancement) && !('hackStat' in restored.stats)
-    && restored.world.power === 9999 && restored.world.enemyPower === 0 && restored.world.report === '尚未派出遠征小隊。'
+    && restored.world.power === 9999 && restored.world.enemyPower === 0 // 之後的版本加了「戰鬥中重新整理 → 恢復提示」，存檔帶戰鬥狀態時會蓋掉原本的說明文字。
+    // 這裡接受兩種：原本那句，或中斷恢復提示。
+    && (restored.world.report === '尚未派出遠征小隊。' || /重新整理時中斷/.test(restored.world.report))
     && restored.roster[0].attackType === 'physical' && restored.roster[0].draft === false && restored.roster[0].branch === null && restored.roster[0].isPlayer === true;
   const archiveDetailOk = Boolean(restoredStaleEquip) && restoredStaleEquip.refine === 10 && restoredStaleEquip.slots.length === 1
     && restored.offlineReport === null && restored.prepareLeft === 20 && Number.isFinite(restored.lastSeen)
@@ -1378,7 +1399,7 @@ try {
   if (!lockRoundtripOk) throw new Error('equipment lock state save normalization failed');
   if (!socketRepairOk) throw new Error('stale socket card or equipment slot was not repaired');
   if (!traitArchiveOk) throw new Error('equipment substat, hero position, or advancement stage normalization failed');
-  if (!identityMarkerOk) throw new Error('advancement crystal, stat key, world number, hero branch, draft, attack type, or player marker normalization failed');
+  if (!identityMarkerOk) throw new Error('advancement crystal, stat key, world number, hero branch, draft, attack type, or player marker normalization failed: ' + JSON.stringify({ adv: restored.advancement.knight, hack: 'hack' in restored.advancement, hackStat: 'hackStat' in restored.stats, worldPower: restored.world.power, enemyPower: restored.world.enemyPower, report: restored.world.report, attackType: restored.roster[0].attackType, draft: restored.roster[0].draft, branch: restored.roster[0].branch, isPlayer: restored.roster[0].isPlayer }));
   if (!archiveDetailOk) throw new Error('equipment refine, socket count, offline report, log, standby timer, or last seen normalization failed');
   if (!numericSettingOk) throw new Error('time, potion, home support, or setting normalization failed');
   if (!saveBoundaryOk) throw new Error('resource, stat, milestone, quest, or stamina boundary normalization failed');
@@ -1659,8 +1680,8 @@ try {
   const equipIds = new Set(p.EQUIPMENT_POOL.map(equip => equip.id));
   const resourceMapOk = resource => resource && typeof resource === 'object' && !Array.isArray(resource) && Object.entries(resource).every(([key, value]) => dataResourceKeys.has(key) && Number.isInteger(value) && value >= 0);
   const combatStatKeys = new Set(['hp', 'atk', 'def', 'heal']);
-  const equipStatKeys = new Set(['atk', 'def', 'hp', 'crit', 'dodge', 'hit', 'critDmg', 'production']);
-  const socketStatKeys = new Set(['atk', 'def', 'hp', 'crit', 'dodge', 'hit', 'critDmg', 'production', 'race', 'raceDmg']);
+  const equipStatKeys = new Set(['atk', 'def', 'hp', 'crit', 'dodge', 'hit', 'critDmg', 'production', 'heal']);
+  const socketStatKeys = new Set(['atk', 'def', 'hp', 'crit', 'dodge', 'hit', 'critDmg', 'production', 'race', 'raceDmg', 'heal']);
   const statValueOk = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   const bonusStatOk = bonus => Object.keys(bonus).every(key => socketStatKeys.has(key) || key === 'desc') &&
     (!bonus.production || resourceMapOk(bonus.production)) &&

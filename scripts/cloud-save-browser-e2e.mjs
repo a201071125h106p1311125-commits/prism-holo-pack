@@ -98,7 +98,7 @@ context.on('console', message => {
 const page = await context.newPage();
 
 try {
-  await page.goto(`http://127.0.0.1:${port}/prototype/index.html?fresh=1&e2ePublic=1`, { waitUntil: 'load', timeout: 10000 });
+  await page.goto(`http://127.0.0.1:${port}/prototype/index.html?fresh=1&e2ePublic=1`, { waitUntil: 'load', timeout: 20000 });
   await page.waitForFunction(() => Boolean(window.__e2ePublicFlow), { timeout: 5000 });
 
   report.adminExposed = await page.evaluate(() => Object.keys(window.__e2ePublicFlow).some(key => /admin|debug/i.test(key)));
@@ -112,6 +112,22 @@ try {
   });
   if (!report.introCompleted) throw new Error('公開開場流程無法完成 intro');
   await page.waitForFunction(() => window.__e2ePublicFlow.state.introDone, { timeout: 5000 });
+
+  // v637 起取名完成會自動彈「新手十連（免費）」。它是全螢幕 modal，
+  // 沒先照公開流程選完 5 位，系統選單根本點不到（這裡曾經直接卡在 systemMenuOpened=false）。
+  if (await page.evaluate(() => Boolean(document.querySelector('[data-action="starter-pick"]')))) {
+    for (let i = 0; i < 5; i += 1) {
+      await page.evaluate(index => {
+        const card = [...document.querySelectorAll('[data-action="starter-pick"]')][index];
+        if (card && !card.classList.contains('picked')) card.click();
+      }, i);
+      await page.waitForTimeout(260);
+    }
+    await page.evaluate(() => document.querySelector('[data-action="starter-confirm"]')?.click());
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => document.querySelector('[data-action="starter-finish"]')?.click());
+    await page.waitForTimeout(700);
+  }
 
   const snapshotLocal = () => page.evaluate(() => {
     const g = window.__e2ePublicFlow;

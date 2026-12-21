@@ -71,6 +71,8 @@
   let W = 320;
   let H = 260;
   let active = true;
+  // 每場守城/遠征的主程式會發不同的 battleId，用來判斷「換場了要重置 iframe 內血量」。
+  let lastBattleId = null;
   let battleSource = 'world';
   let autoHunt = true;
   let raf = 0;
@@ -117,6 +119,7 @@
     moveSpeed: 3.1, potions: { hp: 3, sp: 2 }, state: 'patrol', target: null,
     patrolTarget: null, patrolPause: 0, attackCooldown: 0, flash: 0, squash: 0, cast: null, lunge: 0,
     skill: null, skillCooldown: 0, shieldTurns: 0,
+    setSkills: [], shieldHp: 0, bastionT: 0, bastionCd: 0, tempoT: 0,
     skillCooldowns: { skill1: 0, skill2: 0 }, potionCooldown: 0, rippleCooldown: 0
   };
 
@@ -127,6 +130,19 @@
   // 各防守者上次回報主程式的 HP/SP，避免每幀重複 postMessage。
   const lastDefenderReport = new Map();
   let lastCombatStateReportAt = 0;
+  // 除錯觀察窗：平常不影響遊戲，只在 console / 自動化檢查時讀取戰鬥內部狀態。
+  window.__roDebug = () => ({
+    source: battleSource,
+    player: { uid: player.uid, hp: player.hp, maxHp: player.maxHp, sp: player.sp, cd: player.skillCooldown, profile: player.skillProfile || skillProfile(player.skill, player.attackType) },
+    party: party.map(member => ({
+      uid: member.uid, role: member.role, hp: Math.round(member.hp), maxHp: member.maxHp,
+      sp: Math.round(member.sp), cd: Number(member.skillCooldown.toFixed(2)),
+      profile: member.skillProfile || skillProfile(member.skill, member.attackType),
+      hasSkill: Boolean(member.skill), target: Boolean(member.targetMonster),
+      state: member.state, dist: Math.round(Math.hypot(member.x - (member.homeX || 0), member.z - (member.homeZ || 0)))
+    })),
+    monstersAlive: monsters.filter(monster => monster.alive !== false && monster.hp > 0).length
+  });
   let drops = [];
   let particles = [];
   let damageNumbers = [];
@@ -242,6 +258,16 @@
     postParent({ type: 'ro:bossPhase', eid: monster.eid, phase: nextPhase, hp: monster.hp, maxHp: monster.maxHp });
   }
 
+  // UI 一直寫「前排 -10% 承傷」，但 iframe 裡從來沒實作：站前排只換到被集火。
+  // 第 31 晚實測把凱洛（180 HP）放前排，承傷從 275 暴增到 486 直接撤退。
+  // 這裡把站位減傷補上，數值比文案保守（front -12%、tower -6%）。
+  function positionGuard(unit) {
+    const pos = unit && unit.position;
+    if (pos === 'front') return 0.88;
+    if (pos === 'tower') return 0.94;
+    return 1;
+  }
+
   function tickUnitStatuses(unit) {
     const tick = { damage: 0 };
     if (!unit || unit.alive === false || unit.hp <= 0) return tick;
@@ -263,11 +289,22 @@
     return tick;
   }
 
+  let __lastSizeKey = '';
   function resize() {
     const frame = document.getElementById('frame');
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = Math.max(320, frame.clientWidth || window.innerWidth);
-    H = Math.max(260, frame.clientHeight || window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // 實機首領戰跑到一半 renderer 被 OOM 殺掉（chrome anon-rss 3.3GB）：
+    // ResizeObserver 監聽 documentElement 與 #frame，而 resize() 反過來改 canvas.style，
+    // 只要 frame 高度是「跟著 canvas 長」，就會 observer → resize → 再變高 → 無限放大，
+    // 每幀重配一張越來越大的 backing store。這裡做三件事：尺寸去重（同尺寸直接 return）、
+    // 高度上限 1600、dpr 上限 1.5。
+    const cw = Math.max(320, Math.round(frame.clientWidth || window.innerWidth));
+    const ch = Math.min(1600, Math.max(260, Math.round(frame.clientHeight || window.innerHeight)));
+    const key = `${cw}x${ch}x${dpr}`;
+    if (key === __lastSizeKey) return;
+    __lastSizeKey = key;
+    W = cw;
+    H = ch;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     bgCanvas.width = canvas.width;
@@ -340,7 +377,9 @@
   function makePartyMember(cfg, index) {
     const maxHp = Math.max(1, num(cfg.maxHp, 1));
     const maxSp = Math.max(1, num(cfg.maxSp, 1));
-    const role = cfg.role === 'worker' ? 'worker' : 'combat';
+    // 主程式若把治療型同伴標成 worker，這裡再保險一次：帶治療技能的同伴一定參戰。
+    const cfgProfile = cfg.skillProfile || skillProfile(cfg.skill, cfg.attackType);
+    const role = cfg.role === 'worker' && cfgProfile !== 'heal' ? 'worker' : 'combat';
     return {
       uid: cfg.uid ?? `party-${index}`,
       name: cfg.name || '同伴',
@@ -356,9 +395,12 @@
       def: num(cfg.def, 0),
       heal: num(cfg.heal, 0),
       position: cfg.position || 'back',
-      role: cfg.role === 'worker' ? 'worker' : 'combat',
+      role,
       taunting: Boolean(cfg.taunting),
       shieldTurns: num(cfg.shieldTurns, 0),
+      // v715 套裝技能（由主程式 setSkillOf() 計算後帶進來）
+      setSkills: Array.isArray(cfg.setSkills) ? cfg.setSkills.slice() : [],
+      shieldHp: 0, bastionT: 0, bastionCd: 0, tempoT: 0,
       skill: cfg.skill || null,
       skillProfile: cfg.skillProfile || null,
       skillCooldown: Math.max(0, num(cfg.skillCooldown, 0)),
@@ -404,6 +446,21 @@
     });
   }
 
+  // 只讀診斷窗：實機出現「3 名同伴整晚 0 承傷、只有主角被打死」時，
+  // 戰報看不出是「同伴沒進場」還是「仇恨全鎖同一個人」。這裡把 iframe 內真實的
+  // 參戰名單、站位、血量與每隻怪鎖定的目標吐出來，不改任何戰鬥數值。
+  if (typeof window !== 'undefined') {
+    window.__roDebug = () => ({
+      source: battleSource,
+      active: Boolean(active),
+      setSkillStats,
+      player: { uid: player.uid, name: player.name, hp: player.hp, maxHp: player.maxHp, role: player.role, position: player.position, taunt: defenderTaunting(player), setSkills: player.setSkills || [], shieldHp: player.shieldHp || 0, bastionT: player.bastionT || 0, tempoT: player.tempoT || 0 },
+      party: party.map(member => ({ uid: member.uid, name: member.name, hp: member.hp, maxHp: member.maxHp, alive: member.alive, role: member.role, position: member.position, taunt: defenderTaunting(member), setSkills: member.setSkills || [], shieldHp: member.shieldHp || 0, bastionT: member.bastionT || 0, tempoT: member.tempoT || 0, profile: member.skillProfile || skillProfile(member.skill, member.attackType), sp: Math.round(member.sp), cd: Number((member.skillCooldown || 0).toFixed(2)), hasSkill: Boolean(member.skill), skillName: member.skill ? member.skill.name : null, state: member.state })),
+      defenders: defenders.map(defender => defender.uid),
+      monsters: monsters.map(monster => ({ eid: monster.eid, name: monster.name, hp: monster.hp, alive: monster.alive, target: monster.target ? monster.target.uid : null, state: monster.state }))
+    });
+  }
+
   function aliveDefenders() {
     return defenders.filter(defender => defender.alive !== false && defender.hp > 0);
   }
@@ -439,10 +496,19 @@
       hp: Number(defender?.hp) || 0
     };
   }
+  // 嘲諷原本是絕對值（0 vs 1），只要有人站前排，8 隻怪會全部鎖同一個人：
+  // 第 31、32 晚實測凱洛 180 HP 被 8 隻集火，開場就倒，承傷從 275 暴增到 486。
+  // 改成「嘲諷值 2 分 + 目前被幾隻怪鎖定」一起比，嘲諷坦吸 2–3 隻，其餘分攤。
+  function defenderLoad(defender) {
+    if (!defender) return 0;
+    return monsters.filter(m => m.alive && m.target === defender).length;
+  }
   function compareDefenderThreat(a, b) {
     const ra = defenderThreatRank(a);
     const rb = defenderThreatRank(b);
-    return ra.taunt - rb.taunt || ra.role - rb.role || ra.position - rb.position || ra.hp - rb.hp;
+    const ka = ra.taunt * 2 + defenderLoad(a);
+    const kb = rb.taunt * 2 + defenderLoad(b);
+    return ka - kb || ra.role - rb.role || ra.position - rb.position || ra.hp - rb.hp;
   }
   function pickDefenderTarget(monster) {
     const alive = aliveDefenders();
@@ -466,7 +532,7 @@
       return;
     }
     if (unit.attackCooldown > 0) return;
-    unit.attackCooldown = Math.max(0.4, 1 / Math.max(0.35, num(unit.aspd, 1.1)));
+    unit.attackCooldown = Math.max(0.4, 1 / Math.max(0.35, num(unit.aspd, 1.1)) / (unit.tempoT > 0 ? 1.2 : 1));
     unit.facing = monster.x >= unit.x ? 1 : -1;
     unit.lunge = 0.12;
     const crit = Math.random() < 0.12;
@@ -493,9 +559,11 @@
       member.sp = Math.min(member.maxSp, member.sp + 8 * dt);
       const target = nearestMonsterTo(member);
       member.targetMonster = target;
+      // 後排補師常常「看不到目標」就被 return 掉，整晚只放過一次治療。
+      // 技能（特別是治療）不依賴目標，所以先判斷技能，再判斷有沒有怪可打。
+      if (skillUseful(member) && member.skillCooldown <= 0 && member.sp >= 25) executeSkill(member, target);
       if (!target) { member.state = 'idle'; return; }
       member.state = 'combat';
-      if (skillUseful(member) && member.skillCooldown <= 0 && member.sp >= 25) executeSkill(member, target);
       attackMonsterAsDefender(member, target, dt);
     });
     // 守城戰鬥單位全倒後，工人離鎮上前最後防守；大世界編制不應含工人。
@@ -558,6 +626,28 @@
       void zoneBadge.offsetWidth;
       zoneBadge.classList.add('banner');
     }
+    // 戰鬥中（場上還有活怪且這一局已開打）才算 inFight：
+    // 用來避免主程式的高頻快照把血量、SP、技能冷卻與站位重置。
+    // 以前 inFight 要求「場上還有活怪」，可是多波守城在兩波之間會出現空檔：
+    // 那一刻快照把全隊 HP 補滿、冷卻清零，戰鬥就被無限延長（實機出現「承傷 15798、還守城成功」）。
+    // 現在只要這一局還在打（active=true）就整段保護，結算後父頁會把 active 設回 false。
+    // 實機：同一顆 iframe 會跨夜沿用，主程式每晚 startNight 都把守軍重建成滿血，
+    // 但這裡因為 active=true 而拒絕覆蓋 iframe 內的舊血量 → 第 2 晚起帶上一晚的殘血
+    // （甚至 0 血）開打，幾秒全滅判負，隔天休養只清「受傷」標記、血量還是 0，形成連敗。
+    // 主程式每場戰鬥會發一個新的 battleId；換場就整段重置成快照裡的滿血值。
+    const battleChanged = data.battleId != null && String(data.battleId) !== String(lastBattleId);
+    if (battleChanged) {
+      lastBattleId = data.battleId;
+      lastDefenderReport.clear();
+      hitStop = 0;
+      levelBeam = 0;
+      damageNumbers.length = 0;
+      // 套裝技能的戰鬥狀態（護盾／壁壘／疾風）是「這一場」的事，換場一律歸零，
+      // 否則主角的森語護盾會跨場帶著走。
+      player.shieldHp = 0; player.bastionT = 0; player.bastionCd = 0; player.tempoT = 0;
+      setSkillStats.shield = 0; setSkillStats.bastion = 0; setSkillStats.echo = 0; setSkillStats.tempo = 0;
+    }
+    const inFight = Boolean(active) && !battleChanged;
 
     if (data.player) {
       const p = data.player;
@@ -571,9 +661,12 @@
       player.exp = num(p.exp, player.exp);
       player.expNext = Math.max(1, num(p.expNext, player.expNext));
       player.maxHp = Math.max(1, num(p.maxHp, player.maxHp));
-      player.hp = Math.max(0, Math.min(player.maxHp, num(p.hp, player.hp)));
+      // 主程式每次 afterChange 都會重送快照；以前這裡會把戰鬥中的血量、
+      // SP 與技能冷卻直接蓋回快照值，等於每幀回血、補師永遠看不到「有人受傷」。
+      // 戰鬥進行中一律以 iframe 內的即時數值為準。
+      if (!inFight) player.hp = Math.max(0, Math.min(player.maxHp, num(p.hp, player.hp)));
       player.maxSp = Math.max(1, num(p.maxSp, player.maxSp));
-      player.sp = Math.max(0, Math.min(player.maxSp, num(p.sp, player.sp)));
+      if (!inFight) player.sp = Math.max(0, Math.min(player.maxSp, num(p.sp, player.sp)));
       player.atk = num(p.atk, player.atk);
       player.def = num(p.def, player.def);
       player.role = p.role === 'worker' ? 'worker' : 'combat';
@@ -584,6 +677,7 @@
       player.heal = num(p.heal, player.heal || 0);
       player.aspd = Math.max(0.35, num(p.aspd, player.aspd));
       player.moveSpeed = Math.max(1.2, num(p.moveSpeed, player.moveSpeed));
+      player.setSkills = Array.isArray(p.setSkills) ? p.setSkills.slice() : (player.setSkills || []);
       player.skill = p.skill || null;
       player.skillProfile = p.skillProfile || player.skillProfile || null;
       player.skillCooldown = Math.max(0, num(p.skillCooldown, player.skillCooldown || 0));
@@ -598,6 +692,30 @@
       const old = existingParty.get(String(cfg.uid ?? `party-${index}`));
       if (old && !(Array.isArray(cfg.statuses) && cfg.statuses.length)) member.statuses = old.statuses || [];
       if (old && !cfg.attackType) member.attackType = old.attackType || member.attackType;
+      // 同一個同伴在戰鬥中不重建成滿血模板：保留血量、SP、冷卻與站位，
+      // 否則每次快照都回滿血，治療形同無效、怪物也打不死人。
+      // 但「換場（battleChanged）」必須取快照的滿血值：實機每晚開場 iframe 內凱洛、
+      // 進階藥劑師都還是 0 血，整晚只有主角＋伐木者兩人在扛 7 隻怪，5 秒被打死。
+      if (old && !battleChanged) {
+        member.hp = Math.max(0, Math.min(member.maxHp, old.hp));
+        member.alive = old.alive !== false;
+        if (inFight) {
+          member.sp = Math.max(0, Math.min(member.maxSp, old.sp));
+          member.skillCooldown = Math.max(0, Number(old.skillCooldown) || 0);
+          member.x = old.x; member.y = old.y; member.z = old.z;
+          member.homeX = old.homeX; member.homeZ = old.homeZ;
+          member.slotInitialized = old.slotInitialized;
+          member.state = old.state || member.state;
+          member.targetMonster = old.targetMonster || null;
+          member.attackCooldown = Number(old.attackCooldown) || 0;
+          // v716：套裝技能的戰鬥中狀態是 iframe 內的戰鬥狀態，主程式每送一次快照
+          // 就重建同伴物件，若不接手就會「套裝技能看起來完全沒作用」。
+          member.shieldHp = Number(old.shieldHp) || 0;
+          member.bastionT = Number(old.bastionT) || 0;
+          member.bastionCd = Number(old.bastionCd) || 0;
+          member.tempoT = Number(old.tempoT) || 0;
+        }
+      }
       return member;
     }) : [];
 
@@ -789,12 +907,55 @@
     particles.push({ x, y: 0, z, vx: 0, vz: 0, vy: 0, h: 1, life: 0.12, color: crit ? '#FFD700' : '#ffffff', size: crit ? 26 : 18, shape: 'flare' });
   }
 
+  // ── v715 套裝技能（只加效果，不動命中／閃避／暴擊／傷害公式） ──
+  const setSkillStats = { shield: 0, bastion: 0, echo: 0, tempo: 0 };
+
+  function hasSetSkill(unit, id) {
+    return Boolean(unit && Array.isArray(unit.setSkills) && unit.setSkills.indexOf(id) >= 0);
+  }
+
+  function absorbShield(unit, amount) {
+    if (!unit || !(unit.shieldHp > 0)) return amount;
+    const absorbed = Math.min(unit.shieldHp, amount);
+    if (absorbed > 0) setSkillStats.shield += 1;
+    unit.shieldHp = Math.max(0, unit.shieldHp - absorbed);
+    if (absorbed > 0) spawnDamageNumber(unit.x, unit.z, `盾 ${absorbed}`, 'hp', { y: (unit.y || 0) + 1.5 });
+    return amount - absorbed;
+  }
+
+  function bastionMult(unit) {
+    if (unit && unit.bastionT > 0) { setSkillStats.bastion += 1; return 0.94; }
+    return 1;
+  }
+
+  function updateSetSkillTimers(dt) {
+    const units = [player, ...party];
+    units.forEach(unit => {
+      if (!unit) return;
+      if (unit.bastionCd > 0) unit.bastionCd = Math.max(0, unit.bastionCd - dt);
+      if (unit.bastionT > 0) unit.bastionT = Math.max(0, unit.bastionT - dt);
+      if (unit.tempoT > 0) unit.tempoT = Math.max(0, unit.tempoT - dt);
+      if (hasSetSkill(unit, 'iron-bastion') && unit.bastionCd <= 0 && unit.hp > 0) {
+        unit.bastionCd = 6;
+        unit.bastionT = 3;
+      }
+    });
+  }
+
   function dealDamage(monster, amount, opts = {}) {
     if (!monster.alive) return;
     const crit = Boolean(opts.crit);
     applyAttackStatus(opts.source, monster);
     const real = Math.max(1, Math.round(amount * statusDamageTakenMult(monster) * (1 - bossPhaseReduction(monster)) - monster.def * statusDefMult(monster)));
     monster.hp = Math.max(0, monster.hp - real);
+    monster.lastHitBy = opts.source || null;
+    // 秘術・魔爆迴響：暴擊時追加 30% 攻擊力真傷（不看防禦，所以是「真傷」）
+    if (crit && hasSetSkill(opts.source, 'arcane-echo')) {
+      const echo = Math.max(1, Math.round(num(opts.source.atk, 8) * 0.3));
+      monster.hp = Math.max(0, monster.hp - echo);
+      setSkillStats.echo += 1;
+      spawnDamageNumber(monster.x, monster.z, `迴響 ${echo}`, 'magic', { y: (monster.y || 0) + 1.6 });
+    }
     syncBossPhase(monster);
     monster.flash = 0.06;
     monster.squash = 0.16;
@@ -824,6 +985,9 @@
 
   function killMonster(monster) {
     monster.alive = false;
+    // 疾風・追風節奏：擊殺者 4 秒內攻速 +20%
+    if (hasSetSkill(monster.lastHitBy, 'gale-tempo')) { monster.lastHitBy.tempoT = 4; setSkillStats.tempo += 1; }
+    setSkillStats.lastKiller = monster.lastHitBy ? String(monster.lastHitBy.name || monster.lastHitBy.uid) : null;
     shake = Math.max(shake, 0.05);
     combatLootPending = true;
     if (player.target === monster) player.target = null;
@@ -1113,14 +1277,17 @@
   }
 
   function executeSkill(unit, target) {
-    if (!unit.skill || unit.skillCooldown > 0 || unit.sp < 25) return false;
+    if (!unit.skill || unit.skillCooldown > 0 || unit.sp < (String(unit.skillProfile || '') === 'heal' ? 18 : 25)) return false;
     const profile = unit.skillProfile || skillProfile(unit.skill, unit.attackType);
     // 治療技能原本會丟在滿血目標身上 → 溢補 0，戰報治療量永遠是 0，玩家以為補師沒作用。
     // 沒人受傷時就不放，把 SP 留給真正需要的時候。
     if (profile === 'heal' && !woundedAlly(unit)) return false;
     const color = skillColor(unit, profile);
-    unit.sp = Math.max(0, unit.sp - 25);
-    unit.skillCooldown = 4;
+    // v722 實測：治療一次 25 SP、冷卻 2.5 秒＝10 SP/秒，但同伴 SP 回復只有 8/秒，
+    // 補師會「打到沒魔就站著發呆」，看起來像治療壞掉。降到 18 SP（7.5/秒）才可持續輸出。
+    unit.sp = Math.max(0, unit.sp - (profile === 'heal' ? 18 : 25));
+    // 治療型技能縮短冷卻，讓補師真的能跟上一晚的承傷節奏（其他技能維持 4 秒）。
+    unit.skillCooldown = profile === 'heal' ? 2.4 : 4;
     unit.cast = null;
     let heal = 0;
     let ally = null;
@@ -1136,7 +1303,19 @@
     } else if (profile === 'heal') {
       ally = woundedAlly(unit) || lowestAlly(unit);
       if (ally) {
-        healRaw = Math.max(6, Math.round((unit.heal || unit.atk * 0.6 + 6) * 1.4));
+        // 以前治療量只看施法者的 heal 值（低階藥劑師只有 3~7），一場守城回 6 點，
+        // 對幾百點生命的隊友等於沒補。這裡一路修到 v721，終盤還是補不回來：
+        // 深淵地平線實測治療約 39 HPS，單體承受 60~80 DPS，補師等於沒有存在感。
+        //
+        // v722 拿掉「取三者最大」的寫法（那會讓「治療 +N」的裝備完全沒用，因為
+        // 目標 10% 生命永遠比較大），改成三項相加，讓裝備與等級真的進得去：
+        //   目標最大生命 8%（上限 110）＋ 施法者治療 × 0.9 ＋ 施法者攻擊 × 0.35，再乘 1.05
+        // 第一版用 10% 沒有上限，實測深淵地平線直接 71% 覆蓋率把 Lv.67 首領磨死（太軟），
+        // 所以把生命係數壓到 8% 並加上 110 的上限：坦克越厚不會讓補師無限變強。
+        // 同一場（祭司治療 32／攻擊 47）單次約 115，約 48 HPS，對上 45 DPS 的承傷是「剛好跟得上」。
+        const healBase = Math.min(110, (ally.maxHp || 0) * 0.08) + (unit.heal || 0) * 0.9 + (unit.atk || 0) * 0.35;
+        // 上限：單次治療不超過目標 30% 最大生命，避免「治療堆到滿」讓坦克變成不死身。
+        healRaw = Math.max(8, Math.min(Math.round((ally.maxHp || 0) * 0.3), Math.round(healBase * 1.05)));
         healBeforeHp = ally.hp;
         ally.hp = Math.min(ally.maxHp, ally.hp + healRaw);
         healAfterHp = ally.hp;
@@ -1144,6 +1323,12 @@
         healOver = Math.max(0, healRaw - heal);
         ally.lastDamage = 0;
         ally.flash = 0.08;
+        // 森語・溢療成盾：補血溢出的部分轉成護盾（上限 25% 最大生命）
+        if (hasSetSkill(unit, 'verdant-aegis') && healOver > 0) {
+          const cap = Math.round((ally.maxHp || 0) * 0.25);
+          ally.shieldHp = Math.min(cap, (ally.shieldHp || 0) + healOver);
+          spawnDamageNumber(ally.x, ally.z, `成盾 ${Math.min(healOver, cap)}`, 'hp', { y: (ally.y || 0) + 1.5 });
+        }
         spawnDamageNumber(ally.x, ally.z, `治療 ${heal}`, 'hp', { y: ally.y || 0 });
         spawnSparks(ally.x, ally.z, '#7bf1a8', 12);
       }
@@ -1169,6 +1354,14 @@
       }
     }
 
+    try {
+      // 觀察用：自動化與 console 可讀「誰在什麼時候放了什麼技能、補了多少」。
+      (window.__roSkillLog = window.__roSkillLog || []).push({
+        uid: unit?.uid ?? null, name: unit?.name || '', profile, heal: Math.round(heal), healRaw: Math.round(healRaw),
+        target: ally?.uid ?? null, at: Math.round(performance.now())
+      });
+      if (window.__roSkillLog.length > 400) window.__roSkillLog.splice(0, 200);
+    } catch (error) { /* 觀察窗不影響戰鬥 */ }
     const healTargetUid = heal > 0 ? (ally?.uid ?? null) : null;
     const healMeta = { beforeHp: healBeforeHp, afterHp: healAfterHp, overheal: healOver, skillName: unit.skill?.name || null };
     spawnSkillVfx(unit, target, profile);
@@ -1288,7 +1481,7 @@
     player.skillCooldowns.skill2 = Math.max(0, player.skillCooldowns.skill2 - dt);
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     if (dist <= 2.35 && player.attackCooldown <= 0) {
-      player.attackCooldown = 1 / Math.max(0.35, player.aspd);
+      player.attackCooldown = 1 / Math.max(0.35, player.aspd) / (player.tempoT > 0 ? 1.2 : 1);
       player.facing = target.x >= player.x ? 1 : -1;
       player.lunge = 0.12;
       if (isGrassZone()) spawnSparks(player.x, player.z, '#E8D9B8', 4);
@@ -1356,12 +1549,15 @@
         if (target && dist <= 2.15 && monster.attackCooldown <= 0) {
           monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd) * cooldownMult / bossPhaseSpeedMult(monster));
           const raw = Math.max(1, Math.round(monster.atk * bossPhaseAttackMult(monster) - 2));
-          const amount = target.shieldTurns > 0 ? Math.max(1, Math.round(raw * 0.65)) : raw;
+          const mitigated = Math.max(1, Math.round((target.shieldTurns > 0 ? raw * 0.65 : raw) * positionGuard(target) * bastionMult(target)));
           if (target.shieldTurns > 0) target.shieldTurns -= 1;
-          target.hp = Math.max(0, target.hp - amount);
-          target.flash = 0.16; target.squash = 0.16;
-          spawnDamageNumber(target.x, target.z, `-${amount}`, 'damage', { y: target.y || 0 });
-          postDefenderDamage(target, amount);
+          const amount = absorbShield(target, mitigated);
+          if (amount > 0) {
+            target.hp = Math.max(0, target.hp - amount);
+            target.flash = 0.16; target.squash = 0.16;
+            spawnDamageNumber(target.x, target.z, `-${amount}`, 'damage', { y: target.y || 0 });
+            postDefenderDamage(target, amount);
+          }
         }
       } else if (monster.state === 'chase') {
         if (!monster.engaged && monster.isAggressive && dist > 8 && screenDist > monster.aggroRadius * 1.4) {
@@ -1373,12 +1569,15 @@
           if (target && dist <= 2.15 && monster.attackCooldown <= 0) {
             monster.attackCooldown = Math.max(0.35, 1 / Math.max(0.35, monster.aspd) * cooldownMult);
             const raw = Math.max(1, Math.round(monster.atk - 2));
-            const amount = target.shieldTurns > 0 ? Math.max(1, Math.round(raw * 0.65)) : raw;
+            const mitigated = Math.max(1, Math.round((target.shieldTurns > 0 ? raw * 0.65 : raw) * positionGuard(target) * bastionMult(target)));
             if (target.shieldTurns > 0) target.shieldTurns -= 1;
-            target.hp = Math.max(0, target.hp - amount);
-            target.flash = 0.16; target.squash = 0.16;
-            spawnDamageNumber(target.x, target.z, `-${amount}`, 'damage', { y: target.y || 0 });
-            postDefenderDamage(target, amount);
+            const amount = absorbShield(target, mitigated);
+            if (amount > 0) {
+              target.hp = Math.max(0, target.hp - amount);
+              target.flash = 0.16; target.squash = 0.16;
+              spawnDamageNumber(target.x, target.z, `-${amount}`, 'damage', { y: target.y || 0 });
+              postDefenderDamage(target, amount);
+            }
           }
         }
       } else {
@@ -1451,6 +1650,7 @@
       uid: player.uid,
       state: player.state,
       targetEid: player.target?.eid ?? null,
+      setSkills: { shield: setSkillStats.shield, bastion: setSkillStats.bastion, echo: setSkillStats.echo, tempo: setSkillStats.tempo },
       defenders: defenders.map(defender => ({
         uid: defender.uid,
         state: defender.state,
@@ -1481,6 +1681,7 @@
   function update(dt, time) {
     if (hitStop > 0) { hitStop -= dt; return; }
     updateAmbient(dt);
+    updateSetSkillTimers(dt);
     player.y = terrainHeight(player.x, player.z);
     rebuildDefenders();
     syncDefenderHp();
@@ -2293,9 +2494,13 @@
     ctx.font = '11px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#000';
-    ctx.shadowBlur = 3;
-    ctx.fillText(badges.map(status => status.def.icon).join(' '), p.x, p.y - yOffset * p.scale);
+    // shadowBlur 會在每次繪製配置一張陰影遮罩貼圖，60fps 下整場戰鬥實測吃掉 1.7GB
+    // renderer 記憶體（VM 只有 4GB，第二場就 OOM）。改用描邊做暗邊，成本固定近乎 0。
+    const badgeText = badges.map(status => status.def.icon).join(' ');
+    ctx.strokeStyle = 'rgba(0,0,0,.75)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(badgeText, p.x, p.y - yOffset * p.scale);
+    ctx.fillText(badgeText, p.x, p.y - yOffset * p.scale);
     ctx.restore();
   }
   function drawProp(prop) {
@@ -2362,10 +2567,11 @@
     const barW = monster.boss ? 76 : 56;
     drawBar(s.x - barW / 2, s.y - 58, barW, Math.max(0, monster.hp / monster.maxHp), '#55d86a');
     ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
     const phaseLabel = monster.boss && (monster.phase || 1) > 1 ? ` · P${monster.phase}` : '';
-    ctx.fillText(`${monster.name}${phaseLabel}`, s.x, s.y - 64);
-    ctx.shadowBlur = 0;
+    const monLabel = `${monster.name}${phaseLabel}`;
+    ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
+    ctx.strokeText(monLabel, s.x, s.y - 64);
+    ctx.fillText(monLabel, s.x, s.y - 64);
     if (monster.boss && monster.enraged) {
       ctx.strokeStyle = monster.phase === 3 ? 'rgba(255,91,74,.85)' : 'rgba(255,179,71,.8)';
       ctx.lineWidth = 2;
@@ -2410,9 +2616,12 @@
 
     drawBar(s.x - 28, s.y - 58, 56, Math.max(0, player.hp / player.maxHp), '#55d86a');
     drawBar(s.x - 28, s.y - 50, 56, Math.max(0, player.sp / player.maxSp), '#54a8ff');
-    ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
-    ctx.fillText(`${player.name} Lv.${player.level}`, s.x, s.y - 64);
-    ctx.shadowBlur = 0;
+    drawSetSkillOverlay(player, s.x - 28, s.y - 42, 56);
+    ctx.font = '11px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    const playerLabel = `${player.name} Lv.${player.level}`;
+    ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
+    ctx.strokeText(playerLabel, s.x, s.y - 64);
+    ctx.fillText(playerLabel, s.x, s.y - 64);
     drawStatusBadges(player, 78);
 
     if (player.cast) {
@@ -2454,16 +2663,45 @@
 
     drawBar(s.x - 23, s.y - 52, 46, Math.max(0, member.hp / member.maxHp), '#55d86a');
     drawBar(s.x - 23, s.y - 45, 46, Math.max(0, member.sp / member.maxSp), '#54a8ff');
+    drawSetSkillOverlay(member, s.x - 23, s.y - 37, 46);
     ctx.font = '10px Microsoft JhengHei'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
-    ctx.fillText(`${member.name} Lv.${member.level}`, s.x, s.y - 58);
-    ctx.shadowBlur = 0;
+    const memberLabel = `${member.name} Lv.${member.level}`;
+    ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
+    ctx.strokeText(memberLabel, s.x, s.y - 58);
+    ctx.fillText(memberLabel, s.x, s.y - 58);
     drawStatusBadges(member, 70);
   }
 
   function drawBar(x, y, w, pct, color) {
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x, y, w, 6);
     ctx.fillStyle = color; ctx.fillRect(x + 1, y + 1, Math.max(0, (w - 2) * pct), 4);
+  }
+
+  // v721：套裝護盾與壁壘在畫面上要看得見，否則玩家不知道自己的 4 件套有沒有在做事。
+  function drawSetSkillOverlay(unit, x, y, w) {
+    if (!unit) return;
+    if (unit.shieldHp > 0) {
+      const cap = Math.max(1, (unit.maxHp || 1) * 0.25);
+      drawBar(x, y, w, Math.min(1, unit.shieldHp / cap), '#ffd76a');
+    }
+    if (unit.bastionT > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140,200,255,.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + w + 6, y + 2, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (unit.tempoT > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120,255,190,.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + w + 6, y + 2, 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, unit.tempoT / 4));
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawDrop(drop) {
@@ -2660,16 +2898,11 @@
         damage: '#FFFFFF', crit: '#FF1E1E', combo: '#FFD700', total: '#FF7A1E',
         hp: '#5DFF8D', sp: '#62C8FF', miss: '#9AB3CC', loot: '#FFD700', magic: '#62C8FF'
       };
-      ctx.shadowColor = n.kind === 'total' ? '#FF7A1E' : 'rgba(0,0,0,.8)';
-      ctx.shadowBlur = n.kind === 'total' ? 10 : 2;
-      ctx.shadowOffsetX = 1;
-      ctx.shadowOffsetY = 2;
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 3;
+      // 傷害數字每幀都在畫，陰影貼圖累積最兇（每個數字每幀一張遮罩）。
+      // 沿用描邊當暗邊，另外用一次性顏色區分總傷。
+      ctx.strokeStyle = n.kind === 'total' ? '#7A2A00' : 'rgba(0,0,0,.85)';
+      ctx.lineWidth = n.kind === 'total' ? 4 : 3;
       ctx.strokeText(n.text, x, y);
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
       ctx.fillStyle = colors[n.kind] || '#fff';
       ctx.fillText(n.text, x, y);
       ctx.globalAlpha = 1;

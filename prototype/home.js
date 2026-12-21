@@ -1,8 +1,24 @@
 ﻿const SAVE_KEY = 'prism-home-save-v1';
+// 兩個分頁／視窗同時開著遊戲時，後寫的那頁會整份蓋掉另一頁：玩家只覺得「剛剛玩的都不見了」。
+// 偵測到存檔戳記不是自己寫的就先把對方的存檔轉存到這裡，首頁給一顆回溯按鈕。
+const SAVE_OTHER_TAB_KEY = 'prism-home-other-tab-v1';
+let lastWrittenStamp = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')?.saveStamp || null; } catch (e) { return null; } })();
+let otherTabNoticeShown = false;
+// 實測（v763）：兩個分頁同時開著時，舊分頁在背景／關閉時會把「它記憶中的舊進度」寫回主存檔，
+// 新分頁剛抽到的人、剛召回的名冊全部被蓋掉，重新整理後看起來像進度倒退。
+// 原本只把被蓋掉的存檔備份起來（還要玩家自己去點「改用這份」），這裡改成：發現別的分頁
+// 已經寫入更新的存檔時，這個分頁直接停止自動儲存，避免覆蓋，並在首頁提示重新整理。
+let staleTabBlocked = false;
 const SAVE_BACKUP_KEY = 'prism-home-backup-v1';
 // 讀檔失敗時先把原始字串留在這裡，避免預設存檔覆寫掉玩家進度後無法救援。
 const SAVE_RESCUE_KEY = 'prism-home-rescue-v1';
-const APP_VERSION = 'prototype-532';
+// 每日快照：正式存檔每次都被覆寫，等於沒有「上一版」可回頭；
+// 這裡保留「天數最高」的那一份，玩家遇到存檔被清空（瀏覽器清理、測試覆蓋）時可以回溯。
+const SAVE_SNAPSHOT_KEY = 'prism-home-day-snapshot-v1';
+const APP_VERSION = 'prototype-839';
+// 體力上限：原本 100。實測一天只夠兩次十連（40×2）加一次野外（15），
+// 玩家按完兩次十連就整整一天不能做事。160 讓「十連 ×2 + 野外 ×2」或「十連 ×3」變可行。
+const STAMINA_MAX = 160;
 function expNextThreshold(heroOrLevel) {
   const level = Math.max(1, Number(typeof heroOrLevel === 'object' ? heroOrLevel?.level : heroOrLevel) || 1);
   return level <= 2 ? level * 10 : level * 20;
@@ -208,7 +224,7 @@ const RARITIES = {
   rare: { name: '稀有', mult: 1.25, weight: 25, minStage: 1 },
   holo: { name: '菁英', mult: 1.5, weight: 10, minStage: 2 },
   ultra: { name: '傳說', mult: 1.8, weight: 6, minStage: 3 },
-  secret: { name: '史詩', mult: 2.2, weight: 2, minStage: 0 },
+  secret: { name: '史詩', mult: 2.2, weight: 2, minStage: 3 },
   eventEpic: { name: '活動神話', mult: 1.9, weight: 0, pool: 'event' },
   mythic: { name: '神話', mult: 2.5, weight: 0, pool: 'locked' }
 };
@@ -349,9 +365,9 @@ const JOBS = [
     { branch: '煉金製造', role: '裝備・道具・寶物', weapon: '工具箱', trait: '物品製作', talent: '工藝大師', skills: ['製作藥水', '裝備鍛造', '道具創造'] }
   ] },
   { id: 'herbalist', name: '藥劑師', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🌿', attackType: 'poison', production: { dust: 1, food: 1 }, combat: { hp: 35, atk: 3, def: 2 }, skill: null, reference: '../assets/characters/herbalist/pharmacist-stage1.png', desc: '第一階基礎藥劑師：採集藥草、整理藥材、研磨調製並裝入藥瓶。' },
-  { id: 'advherbalist', name: '進階藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚗️', attackType: 'poison', production: { dust: 2, food: 1, leather: 1 }, combat: { hp: 45, atk: 4, def: 3, heal: 3 }, skill: { id: 'herbalist-tonic', name: '藥草調劑', desc: '投擲藥草調劑，治療最虛弱的同伴。' }, reference: '../assets/characters/herbalist/pharmacist-stage2.png', desc: '第二階進階藥劑師：使用銅製蒸餾器、秤量藥材、過濾提煉與製作製劑。' },
-  { id: 'seniorherbalist', name: '資深藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧪', attackType: 'poison', production: { dust: 4, scrap: 2, food: 1 }, combat: { hp: 66, atk: 6, def: 5, heal: 5 }, skill: { id: 'neutralize-elixir', name: '中和藥劑', desc: '調配中和藥劑，治療最虛弱同伴並減輕異常狀態傷害。' }, reference: '../assets/characters/herbalist/pharmacist-stage3.png', desc: '第三階資深藥劑師：掌握煉金法陣、稀有藥材萃取與高階藥瓶封裝。' },
-  { id: 'masterherbalist', name: '煉金宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🏺', attackType: 'poison', production: { dust: 6, scrap: 3, food: 3 }, combat: { hp: 103, atk: 10, def: 7, heal: 9 }, skill: { id: 'grand-elixir', name: '大師萬靈藥', desc: '以終極配方煉成大師萬靈藥，治療同伴並強化後續支援能力。' }, reference: '../assets/characters/herbalist/pharmacist-stage4.png', desc: '第四階菁英煉金宗師：大師器具、稀有藥材與大師煉金工房集大成。' },
+  { id: 'advherbalist', name: '進階藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚗️', attackType: 'poison', production: { dust: 2, food: 1, leather: 1 }, combat: { hp: 45, atk: 4, def: 3, heal: 7 }, skill: { id: 'herbalist-tonic', name: '藥草調劑', desc: '投擲藥草調劑，治療最虛弱的同伴。' }, reference: '../assets/characters/herbalist/pharmacist-stage2.png', desc: '第二階進階藥劑師：使用銅製蒸餾器、秤量藥材、過濾提煉與製作製劑。' },
+  { id: 'seniorherbalist', name: '資深藥劑師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🧪', attackType: 'poison', production: { dust: 4, scrap: 2, food: 1 }, combat: { hp: 66, atk: 6, def: 5, heal: 9 }, skill: { id: 'neutralize-elixir', name: '中和藥劑', desc: '調配中和藥劑，治療最虛弱同伴並減輕異常狀態傷害。' }, reference: '../assets/characters/herbalist/pharmacist-stage3.png', desc: '第三階資深藥劑師：掌握煉金法陣、稀有藥材萃取與高階藥瓶封裝。' },
+  { id: 'masterherbalist', name: '煉金宗師', type: 'npc', tierRarity: 'holo', unlockStage: 2, icon: '🏺', attackType: 'poison', production: { dust: 6, scrap: 3, food: 3 }, combat: { hp: 103, atk: 10, def: 7, heal: 13 }, skill: { id: 'grand-elixir', name: '大師萬靈藥', desc: '以終極配方煉成大師萬靈藥，治療同伴並強化後續支援能力。' }, reference: '../assets/characters/herbalist/pharmacist-stage4.png', desc: '第四階菁英煉金宗師：大師器具、稀有藥材與大師煉金工房集大成。' },
   { id: 'blacksmith', name: '鍛造師', type: 'npc', tierRarity: 'common', unlockStage: 0, icon: '🔨', attackType: 'physical', production: { scrap: 1, iron: 1 }, combat: { hp: 38, atk: 4, def: 3 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage1.png', desc: '第一階基礎鍛造師：加熱鐵材、敲打成形、冷卻淬火並整理成品。' },
   { id: 'advblacksmith', name: '進階鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '⚒️', attackType: 'physical', production: { scrap: 2, iron: 1, ore: 1 }, combat: { hp: 48, atk: 5, def: 4 }, skill: null, reference: '../assets/characters/blacksmith/blacksmith-stage2.png', desc: '第二階進階鍛造師：改良爐灶、風箱裝置、精製鐵砧與淬火檢查。' },
   { id: 'seniorblacksmith', name: '資深鍛造師', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🏭', attackType: 'physical', production: { scrap: 4, iron: 3, ore: 1 }, combat: { hp: 70, atk: 7, def: 6 }, skill: { id: 'tempered-edge', name: '淬煉鋒刃', desc: '為同伴的武器淬火，提升下一次近戰打擊的穩定傷害。' }, reference: '../assets/characters/blacksmith/blacksmith-stage3.png', desc: '第三階資深鍛造師：雙風爐、多功能砧台、選材鍛打與品質檢查。' },
@@ -395,7 +411,7 @@ const JOBS = [
   { id: 'eclipseempress', name: '永夜月蝕終焉女帝', type: 'npc', tierRarity: 'ultra', unlockStage: 3, icon: '🌙', attackType: 'dark', production: { dust: 1, essence: 1 }, combat: { hp: 100, atk: 15, def: 6 }, skill: { id: 'eternal-moon-eclipse', name: '月蝕終焉鐮', desc: '鐮刃劃出月蝕封印，時間減速與星界囚籠壓制敵群，九尾天焰護衛同伴。' }, reference: '../assets/characters/npc-friends/eclipse-end-empress.png', line: '月蝕星界系', desc: '騎乘黑星鳥的魔法傳說女王，擅長時間凍結、星界召喚、月蝕降臨與暗屬性控場。' },
   { id: 'saif', name: '夜隕星弩・賽芙', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🌟', attackType: 'pierce', production: { wood: 1, leather: 1 }, combat: { hp: 58, atk: 10, def: 4 }, skill: { id: 'starfall-bolt', name: '星隕貫穿', desc: '鎖定目標射出星隕重弩，彗尾連射可壓制遠距離敵人。' }, reference: '../assets/characters/npc-friends/saif.png', line: '夜隕狙擊系', desc: '以流星與星圖為主題的遠距稀有同伴，專注精準射擊與機動換位。' },
   { id: 'eleora', name: '黎明誓盾・艾蕾雅', type: 'npc', tierRarity: 'rare', unlockStage: 1, icon: '🛡️', attackType: 'holy', production: { stone: 1, iron: 1 }, combat: { hp: 64, atk: 6, def: 7 }, skill: { id: 'dawn-oath-shield', name: '誓約反照', desc: '展開晨星壁壘掩護隊友，蓄勢反擊可彈開強敵攻勢並守住黎明防線。' }, reference: '../assets/characters/npc-friends/eleora.png', line: '黎明誓盾系', desc: '以誓盾、反擊與隊友掩護為主的稀有守衛，擅長前排防守與陣線穩定。' },
-  { id: 'mimiprincess', name: '蜜蜜公主', type: 'special', pool: 'special', poolWeight: 1, rarity: 'secret', unlockStage: 0, icon: '🐻', attackType: 'dark', production: {}, combat: { hp: 115, atk: 18, def: 8 }, skill: { id: 'bat-missile', name: '蝙蝠魔彈', desc: '召喚蝙蝠射出暗屬性魔彈，並以詛咒護罩減輕同伴傷害。' }, reference: '../assets/characters/special/mimi-princess.png', desc: '低機率現身的小熊公主；外觀華麗，戰鬥數值以支援與干擾為主，避免大世界過強。' },
+  { id: 'mimiprincess', name: '蜜蜜公主', type: 'special', pool: 'special', poolWeight: 1, rarity: 'secret', unlockStage: 3, icon: '🐻', attackType: 'dark', production: {}, combat: { hp: 115, atk: 18, def: 8 }, skill: { id: 'bat-missile', name: '蝙蝠魔彈', desc: '召喚蝙蝠射出暗屬性魔彈，並以詛咒護罩減輕同伴傷害。' }, reference: '../assets/characters/special/mimi-princess.png', desc: '低機率現身的小熊公主；外觀華麗，戰鬥數值以支援與干擾為主，避免大世界過強。' },
   { id: 'traveler', name: '見習旅人', type: 'protagonist', icon: '🧭', attackType: 'physical', production: {}, combat: { hp: 35, atk: 5, def: 3 }, skill: null, desc: '玩家開場初始狀態：尚未取得職業盔甲與同伴，先完成指引任務熟悉操作。' },
   { id: 'knight', name: '聖盾戰士', type: 'hero', icon: '🛡️', attackType: 'physical', reference: '../assets/characters/knight/knight-stage4.png', production: {}, combat: { hp: 190, atk: 18, def: 15 }, skill: { id: 'shield-wall', name: '聖盾守護', desc: '展開金色護盾結界，2 回合受到傷害降低 35%' } },
   { id: 'archer', name: '森林神射手', type: 'hero', icon: '🏹', attackType: 'pierce', reference: '../assets/characters/archer/archer-stage4.png', production: {}, combat: { hp: 105, atk: 25, def: 6 }, skill: { id: 'focus-shot', name: '穿透箭', desc: '射出貫穿箭矢，優先攻擊血量最低的怪物' } },
@@ -821,24 +837,82 @@ const EQUIPMENT_POOL = [
   { id: 'traveler-hat', name: '旅人布帽', slot: 'headgear', quality: 'common', set: null, baseStats: { atk: 0, def: 1, hp: 10, production: { wood: 1 } }, slots: 1 },
   { id: 'scout-cloak', name: '巡林披風', slot: 'garment', quality: 'common', set: null, baseStats: { atk: 0, def: 2, hp: 12, dodge: 6, production: {} }, slots: 0 },
   { id: 'ranger-boots', name: '皮製短靴', slot: 'boots', quality: 'common', set: null, baseStats: { atk: 0, def: 1, hp: 14, production: { leather: 1 } }, slots: 0 },
-  { id: 'silver-ring', name: '銀月戒指', slot: 'accessory', quality: 'rare', set: null, baseStats: { atk: 2, def: 2, hp: 18, crit: 4, hit: 3, production: {} }, slots: 1 }
+  { id: 'silver-ring', name: '銀月戒指', slot: 'accessory', quality: 'rare', set: null, baseStats: { atk: 2, def: 2, hp: 18, crit: 4, hit: 3, production: {} }, slots: 1 },
+  // ── v709 套裝部件：只能鍛造，不進隨機掉落池（掉落池維持原本 10 件散裝）。
+  // 目的是讓「湊套裝」變成要花材料的長期目標，而不是靠撿。
+  // 鐵衛 5 件（坦）
+  { id: 'iron-helm', name: '鐵衛頭盔', slot: 'headgear', quality: 'rare', set: 'ironguard', craftOnly: true, baseStats: { atk: 0, def: 3, hp: 18, production: {} }, slots: 1 },
+  { id: 'iron-greaves', name: '鐵衛戰靴', slot: 'boots', quality: 'rare', set: 'ironguard', craftOnly: true, baseStats: { atk: 0, def: 2, hp: 22, production: {} }, slots: 0 },
+  // 狩魔秘術 5 件（輸出）
+  { id: 'arcane-hood', name: '秘術兜帽', slot: 'headgear', quality: 'rare', set: 'arcane', craftOnly: true, baseStats: { atk: 4, def: 0, hp: 12, crit: 3, production: {} }, slots: 1 },
+  { id: 'arcane-ring', name: '秘術指環', slot: 'accessory', quality: 'holo', set: 'arcane', craftOnly: true, baseStats: { atk: 6, def: 0, hp: 0, crit: 4, production: {} }, slots: 0 },
+  // 森語 4 件（治療續航）
+  { id: 'verdant-crown', name: '森語花冠', slot: 'headgear', quality: 'rare', set: 'verdant', craftOnly: true, baseStats: { atk: 0, def: 0, hp: 16, heal: 2, production: {} }, slots: 1 },
+  { id: 'verdant-robe', name: '森語長袍', slot: 'armor', quality: 'rare', set: 'verdant', craftOnly: true, baseStats: { atk: 0, def: 3, hp: 30, heal: 1, production: {} }, slots: 1 },
+  { id: 'verdant-boots', name: '森語軟靴', slot: 'boots', quality: 'rare', set: 'verdant', craftOnly: true, baseStats: { atk: 0, def: 1, hp: 20, dodge: 3, production: {} }, slots: 0 },
+  { id: 'verdant-leafring', name: '森語葉戒', slot: 'accessory', quality: 'rare', set: 'verdant', craftOnly: true, baseStats: { atk: 0, def: 0, hp: 24, heal: 3, production: {} }, slots: 0 },
+  // 疾風 4 件（閃避暴擊）
+  { id: 'gale-dagger', name: '疾風短刃', slot: 'weapon', quality: 'rare', set: 'gale', craftOnly: true, baseStats: { atk: 14, def: 0, hp: 0, crit: 6, dodge: 4, production: {} }, slots: 1 },
+  { id: 'gale-cloak', name: '疾風斗篷', slot: 'garment', quality: 'rare', set: 'gale', craftOnly: true, baseStats: { atk: 2, def: 3, hp: 20, dodge: 8, production: {} }, slots: 0 },
+  { id: 'gale-boots', name: '疾風輕靴', slot: 'boots', quality: 'rare', set: 'gale', craftOnly: true, baseStats: { atk: 2, def: 2, hp: 18, dodge: 7, production: {} }, slots: 0 },
+  { id: 'gale-feather', name: '疾風羽飾', slot: 'trinket', quality: 'rare', set: 'gale', craftOnly: true, baseStats: { atk: 6, def: 0, hp: 0, crit: 6, dodge: 5, production: {} }, slots: 0 },
+  // 豐饒 4 件（家園生產）
+  { id: 'harvest-hat', name: '豐饒草帽', slot: 'headgear', quality: 'common', set: 'harvest', craftOnly: true, baseStats: { atk: 0, def: 1, hp: 8, production: { food: 2 } }, slots: 0 },
+  { id: 'harvest-shawl', name: '豐饒披巾', slot: 'garment', quality: 'common', set: 'harvest', craftOnly: true, baseStats: { atk: 0, def: 1, hp: 8, production: { wood: 2, leather: 1 } }, slots: 0 },
+  { id: 'harvest-clogs', name: '豐饒木屐', slot: 'boots', quality: 'common', set: 'harvest', craftOnly: true, baseStats: { atk: 0, def: 1, hp: 6, production: { stone: 1 } }, slots: 0 },
+  { id: 'harvest-horn', name: '豐饒角笛', slot: 'trinket', quality: 'rare', set: 'harvest', craftOnly: true, baseStats: { atk: 0, def: 0, hp: 10, production: { iron: 2, dust: 1 } }, slots: 0 }
 ];
+
+// 隨機掉落／獎勵只從這個池抽：套裝部件（craftOnly）要自己鍛造。
+const LOOT_POOL = EQUIPMENT_POOL.filter(e => !e.craftOnly);
+function randomLootTemplate() { return LOOT_POOL[Math.floor(Math.random() * LOOT_POOL.length)]; }
 
 const EQUIP_SETS = {
   ironguard: {
     name: '鐵衛套裝',
-    pieces: ['iron-sword', 'round-shield', 'leather-armor'],
+    pieces: ['iron-sword', 'round-shield', 'leather-armor', 'iron-helm', 'iron-greaves'],
     bonus: {
       2: { def: 6, hp: 30, dodge: 3, desc: '2 件：防禦 +6、血量 +30、閃避 +3%' },
-      3: { def: 10, hp: 50, atk: 4, crit: 4, desc: '3 件：防禦 +10、血量 +50、攻擊 +4、暴擊 +4%' }
+      3: { def: 10, hp: 50, atk: 4, crit: 4, desc: '3 件：防禦 +10、血量 +50、攻擊 +4、暴擊 +4%' },
+      4: { def: 14, hp: 70, dodge: 4, desc: '4 件：防禦 +14、血量 +70、閃避 +4%' },
+      5: { def: 20, hp: 120, dodge: 3, desc: '5 件：防禦 +20、血量 +120、閃避 +3%（整組吃滿的坦）' }
     }
   },
   arcane: {
     name: '狩魔秘術套裝',
-    pieces: ['lucky-charm', 'hunter-bow', 'wizard-robe'],
+    pieces: ['lucky-charm', 'hunter-bow', 'wizard-robe', 'arcane-hood', 'arcane-ring'],
     bonus: {
       2: { atk: 5, hp: 15, crit: 4, desc: '2 件：攻擊 +5、血量 +15、暴擊 +4%' },
-      3: { atk: 8, hp: 25, dodge: 3, production: { dust: 1 }, desc: '3 件：攻擊 +8、血量 +25、閃避 +3%、魔力粉塵產出 +1' }
+      3: { atk: 8, hp: 25, dodge: 3, production: { dust: 1 }, desc: '3 件：攻擊 +8、血量 +25、閃避 +3%、魔力粉塵產出 +1' },
+      4: { atk: 12, crit: 5, desc: '4 件：攻擊 +12、暴擊 +5%' },
+      5: { atk: 16, crit: 8, critDmg: 15, desc: '5 件：攻擊 +16、暴擊 +8%、暴擊傷害 +15%' }
+    }
+  },
+  verdant: {
+    name: '森語套裝',
+    pieces: ['verdant-crown', 'verdant-robe', 'verdant-boots', 'verdant-leafring'],
+    bonus: {
+      2: { hp: 30, heal: 4, desc: '2 件：血量 +30、治療 +4' },
+      3: { hp: 50, heal: 8, def: 4, desc: '3 件：血量 +50、治療 +8、防禦 +4' },
+      4: { hp: 80, heal: 14, def: 8, desc: '4 件：血量 +80、治療 +14、防禦 +8（長戰續航）' }
+    }
+  },
+  gale: {
+    name: '疾風套裝',
+    pieces: ['gale-dagger', 'gale-cloak', 'gale-boots', 'gale-feather'],
+    bonus: {
+      2: { atk: 4, hit: 2, desc: '2 件：攻擊 +4、命中 +2%' },
+      3: { atk: 6, crit: 5, dodge: 3, desc: '3 件：攻擊 +6、暴擊 +5%、閃避 +3%' },
+      4: { atk: 12, crit: 6, critDmg: 18, desc: '4 件：攻擊 +12、暴擊 +6%、暴擊傷害 +18%（閃避/暴擊都有上限，所以 4 件走暴傷）' }
+    }
+  },
+  harvest: {
+    name: '豐饒套裝',
+    pieces: ['harvest-hat', 'harvest-shawl', 'harvest-clogs', 'harvest-horn'],
+    bonus: {
+      2: { production: { food: 2, wood: 2 }, desc: '2 件：食物 +2、木材 +2／分' },
+      3: { production: { stone: 2, iron: 2 }, desc: '3 件：石料 +2、鐵礦 +2／分' },
+      4: { production: { food: 4, wood: 4, stone: 2, iron: 2, dust: 1 }, desc: '4 件：食物 +4、木材 +4、石料 +2、鐵礦 +2、粉塵 +1／分（給生產 NPC 穿）' }
     }
   }
 };
@@ -856,7 +930,9 @@ const EQUIP_CRAFT = EQUIPMENT_POOL.map(e => {
     name: `鍛造：${e.name}`,
     icon: '🔨',
     cost,
-    desc: `定向製作${setName}的${slotName(e.slot)}，可用來湊齊套裝共鳴。`
+    desc: e.set && EQUIP_SETS[e.set]
+      ? `定向製作${setName}的${slotName(e.slot)}（共鳴 ${Object.keys(EQUIP_SETS[e.set].bonus).join('/')} 件）。`
+      : `製作一般裝備：${slotName(e.slot)}。`
   };
 });
 
@@ -921,6 +997,16 @@ const GUIDE_STEPS = {
 function activeGuideMilestoneId() {
   if (!state.introDone) return null;
   return GUIDE_MILESTONE_IDS.find(id => !state.milestones.claimed[id]) || null;
+}
+
+// 「現在真的可以按領取」的任務：未領取、前置已領取、條件通過。列表與計數都用這一份，
+// 避免 summary 寫「4 可領取」但卡片按鈕全是「等待前一任務」。
+function claimableMilestoneList() {
+  return MILESTONES.filter(m => {
+    if (state.milestones.claimed[m.id] || !m.check(state)) return false;
+    const prev = m.requires ? MILESTONES.find(x => x.id === m.requires) : null;
+    return !prev || Boolean(state.milestones.claimed[prev.id]);
+  });
 }
 
 function milestoneProgressText(milestone) {
@@ -1411,6 +1497,13 @@ function bootState() {
   }
 
   state = loadState();
+  // 瀏覽器把整個 localStorage 清掉時（換 profile、清網站資料、無痕分頁），玩家會直接看到一份全新存檔，
+  // 卻完全沒有說明，只覺得「進度不見了」。真的全新開局時補一條提示，指向每日自動下載的備份檔。
+  if (state.day <= 1 && !(state.stats && state.stats.wins) && !state.starterCapBonus) {
+    state.log = Array.isArray(state.log) ? state.log : [];
+    const warn = '這是全新存檔。如果先前已經玩到後面的天數卻突然回到第 1 天，代表瀏覽器把本機存檔清掉了：用 ⚙️ 系統選單 →「匯入存檔」，選每天自動下載的 prism-save-dayN.json 就能還原進度。';
+    if (!state.log.includes(warn)) state.log.unshift(warn);
+  }
   repairMilestoneGrants();
   settleOfflineProgress();
   if (typeof window !== 'undefined' && window.cloudSave?.init) {
@@ -1467,7 +1560,7 @@ function defaultState() {
     day: 1,
     phase: 'day',
     timeLeft: 45,
-    stamina: 100,
+    stamina: STAMINA_MAX,
     siegeStandby: false,
     prepareLeft: 0,
     postNight: false,
@@ -1557,7 +1650,15 @@ function normalizeState(s) {
     'advancement', 'market', 'potions', 'stats', 'endingDone', 'milestones', 'worldQuests', 'homeReward', 'offlineReport', 'outposts',
     'log', 'selectedHero', 'playerName', 'introDone', 'selectedTab', 'selectedWorldTab', 'page', 'ui', 'battle', 'lastSeen',
     // reserveRoster 之前不在白名單裡 → 存檔正規化時整批候補同伴被刪掉（抽到的治療角色一重載就消失）。
-    'reserveRoster'
+    'reserveRoster',
+    // 每日召喚補給的領取記錄（不是白名單就會每次重載都變回「今天還沒領」）。
+    'dailyGift',
+    // 新手十連的選擇進度（不是白名單就會重載後重抽一次）。
+    'starterDraft', 'starterCapBonus',
+    // 金幣換體力的每日次數（不在白名單 → 重載後每天都能無限換）。
+    'staminaPurchase',
+    // 角色圖鑑收集記錄（jobId -> 累計次數）。原本完全不在白名單裡，抽到什麼都會被存檔正規化刪掉。
+    'codex'
   ]);
   Object.keys(s).forEach(key => { if (!allowedTopLevelStateKeys.has(key)) delete s[key]; });
   const nonNegativeInt = value => {
@@ -1587,6 +1688,8 @@ function normalizeState(s) {
   const validAdvanceKeys = new Set(['traveler', 'knight', 'archer', 'mage', 'priest', 'rogue', 'smith']);
   const allowedEquipmentKeys = new Set(['uid', 'templateId', 'name', 'slot', 'quality', 'set', 'baseStats', 'subStats', 'slots', 'refine', 'locked', 'boundHero']);
   const allowedSocketCardKeys = new Set(['uid', 'id', 'name', 'slot', 'effects', 'desc', 'level', 'locked', 'boundEquip']);
+  s.codex = s.codex && typeof s.codex === 'object' && !Array.isArray(s.codex) ? s.codex : {};
+  Object.keys(s.codex).forEach(k => { const n = Number(s.codex[k]); if (Number.isFinite(n) && n > 0) s.codex[k] = Math.min(9999, Math.round(n)); else delete s.codex[k]; });
   s.resources = s.resources && typeof s.resources === 'object' ? s.resources : {};
   resourceKeys.forEach(key => { s.resources[key] = nonNegativeInt(s.resources[key]); });
   Object.keys(s.resources).forEach(key => { if (!resourceKeys.includes(key)) delete s.resources[key]; });
@@ -1658,18 +1761,27 @@ function normalizeState(s) {
   s.selectedWorldTab = ['squad', 'quest', 'skills', 'bag', 'market', 'map'].includes(s.selectedWorldTab) ? s.selectedWorldTab : 'squad';
   s.day = Math.max(1, nonNegativeInt(s.day));
   s.phase = s.phase === 'night' ? 'night' : 'day';
+  // 存檔救援：舊版重複結算會留下「phase=night、沒有敵人、postNight=false」的死結，
+  // 玩家重開後看到「已經入夜」卻沒有「迎接早晨」可按，只能清存檔。
+  // 這裡把它視為「今晚已結算」，直接補上 postNight 讓早晨按鈕出現。
+  if (s.phase === 'night' && !s.postNight && !s.enemy) {
+    s.postNight = true;
+    s.postNightAutoFixed = true;
+  }
   s.timeLeft = Math.max(0, Math.min(45, nonNegativeInt(s.timeLeft)));
   s.pendingWorldStart = false;
   s.playerName = typeof s.playerName === 'string' ? s.playerName.slice(0, 12) : '';
   s.introDone = Array.isArray(s.roster) && s.roster.length > 0 ? true : Boolean(s.introDone);
   s.endingDone = Boolean(s.endingDone);
   s.ui = s.ui && typeof s.ui === 'object' && !Array.isArray(s.ui) ? s.ui : {};
-  const allowedUiKeys = new Set(['homeCraftOpen', 'homeQuestOpen', 'bagEquipFilter', 'bagCardFilter']);
+  const allowedUiKeys = new Set(['homeCraftOpen', 'homeQuestOpen', 'bagEquipFilter', 'bagCardFilter', 'dailyAutoDownload']);
   Object.keys(s.ui).forEach(key => { if (!allowedUiKeys.has(key)) delete s.ui[key]; });
   s.ui.homeCraftOpen = Boolean(s.ui.homeCraftOpen);
   s.ui.homeQuestOpen = Boolean(s.ui.homeQuestOpen);
   s.ui.bagEquipFilter = ['all', 'equipped', 'locked', 'loose'].includes(s.ui.bagEquipFilter) ? s.ui.bagEquipFilter : 'all';
   s.ui.bagCardFilter = ['all', 'bound', 'loose'].includes(s.ui.bagCardFilter) ? s.ui.bagCardFilter : 'all';
+  // 預設開啟：新存檔與舊存檔都要有值，才不會因為 undefined 被當成「已關」。
+  s.ui.dailyAutoDownload = s.ui.dailyAutoDownload !== false;
   s.world = Object.assign({ active: false, mode: 'idle', targetEid: null, defenders: [], enemies: [], cooldown: 0, zoneId: WORLD_ZONES[0].id, zone: WORLD_ZONES[0].name, zoneLevel: WORLD_ZONES[0].level, zoneDesc: WORLD_ZONES[0].desc, report: '尚未派出遠征小隊。', power: 0, enemyPower: 0, lastDamage: 0, lastDefenderDamage: 0, lastLoot: null }, s.world || {});
   s.world.mode = s.world.mode || (s.world.active ? 'combat' : 'idle');
   s.world.targetEid = s.world.targetEid || null;
@@ -1687,6 +1799,14 @@ function normalizeState(s) {
     Object.keys(report).forEach(key => { report[key] = nonNegativeInt(savedReport?.[key]); });
     return report;
   };
+  // 實玩：野外打到 6/13 按 F5，戰鬥整個消失、mode 直接回 idle，戰報卻還停在「已擊退 6/13」，
+  // 玩家不知道是輸了、撤退了還是修好了，體力也白花。載入時先判斷是不是中斷，再重置成明確說明。
+  const interruptedWorld = s.world.mode !== 'idle'
+    && Array.isArray(s.world.enemies) && s.world.enemies.some(enemy => (enemy?.hp || 0) > 0);
+  const interruptedKilled = interruptedWorld
+    ? s.world.enemies.filter(enemy => (enemy?.hp || 0) <= 0).length : 0;
+  const interruptedTotal = interruptedWorld ? s.world.enemies.length : 0;
+  const interruptedBoss = Boolean(s.world.isBoss);
   s.world.active = false;
   s.world.mode = 'idle';
   s.world.targetEid = null;
@@ -1698,6 +1818,9 @@ function normalizeState(s) {
   s.world.lastDamage = 0;
   s.world.lastDefenderDamage = 0;
   s.world.combatReport = sanitizeCombatReport(s.world.combatReport);
+  if (interruptedWorld) {
+    s.world.report = `上一場${interruptedBoss ? '首領戰' : '野外遭遇戰'}（${s.world.zone || '野外'}）在重新整理時中斷：已擊退 ${interruptedKilled}/${interruptedTotal}，體力不退、戰利品保留。請按「探索野外」重新出發。`;
+  }
   s.battle = s.battle && typeof s.battle === 'object' ? s.battle : {};
   s.battle.defenders = [];
   s.battle.combatReport = sanitizeCombatReport(s.battle.combatReport);
@@ -1729,7 +1852,9 @@ function normalizeState(s) {
   ]);
   Object.keys(s.world).forEach(key => { if (!allowedWorldKeys.has(key)) delete s.world[key]; });
   s.stats = s.stats && typeof s.stats === 'object' ? s.stats : {};
-  const validStatKeys = new Set(['wins', 'socketed', 'refined', 'worldWins', 'worldDefeats', 'bossKills', 'punched', 'statusApplied', 'decomposes', 'producedOnce', 'clearedZones', 'finalBosses']);
+  // defeatStreak（連敗次數）先前不在白名單，存檔一正規化就被刪，
+  // 連敗救濟等於永遠不會觸發（讀回來永遠是 0）。
+  const validStatKeys = new Set(['wins', 'socketed', 'refined', 'worldWins', 'worldDefeats', 'bossKills', 'punched', 'statusApplied', 'decomposes', 'producedOnce', 'defeatStreak', 'clearedZones', 'finalBosses']);
   Object.keys(s.stats).forEach(key => {
     if (!validStatKeys.has(key)) delete s.stats[key];
     else if (key !== 'clearedZones' && key !== 'finalBosses') s.stats[key] = nonNegativeInt(s.stats[key]);
@@ -1849,6 +1974,8 @@ function normalizeState(s) {
       expGain: nonNegativeInt(saved.expGain),
       members: cleanMembers,
       injured: nonNegativeInt(saved.injured),
+      bossNote: typeof saved.bossNote === 'string' ? saved.bossNote.slice(0, 60) : '',
+      clearNote: typeof saved.clearNote === 'string' ? saved.clearNote.slice(0, 80) : '',
       report: sanitizeCombatReport(saved.report),
       detail: typeof saved.detail === 'string' ? saved.detail.slice(0, 80) : ''
     };
@@ -1944,7 +2071,7 @@ function normalizeState(s) {
   s.equipment.forEach(remapInventoryUid);
   s.socketCards.forEach(remapInventoryUid);
   const rawStamina = Number(s.stamina);
-  s.stamina = Math.max(0, Math.min(100, Math.round(Number.isFinite(rawStamina) ? rawStamina : 100)));
+  s.stamina = Math.max(0, Math.min(STAMINA_MAX, Math.round(Number.isFinite(rawStamina) ? rawStamina : STAMINA_MAX)));
   s.siegeStandby = Boolean(s.siegeStandby);
   s.postNight = Boolean(s.postNight);
   s.settings = s.settings && typeof s.settings === 'object' ? s.settings : {};
@@ -1954,6 +2081,11 @@ function normalizeState(s) {
   s.settings.soundMuted = s.settings.soundMuted === true;
   s.settings.language = 'zh-TW';
   s.staminaReminderSnoozed = Boolean(s.staminaReminderSnoozed);
+  const rawGift = s.dailyGift && typeof s.dailyGift === 'object' && !Array.isArray(s.dailyGift) ? s.dailyGift : {};
+  s.dailyGift = {
+    lastDate: /^\d{4}-\d{2}-\d{2}$/.test(String(rawGift.lastDate || '')) ? String(rawGift.lastDate) : '',
+    streak: Math.max(0, Math.min(9999, Math.round(Number(rawGift.streak) || 0)))
+  };
   s.admin = Boolean(s.admin);
   s.prepareLeft = Math.max(0, Math.min(SIEGE_PREPARE_SECONDS, nonNegativeInt(s.prepareLeft)));
   const fallbackJob = JOBS.find(job => job.id === 'farmer') || JOBS[0];
@@ -2006,18 +2138,37 @@ function normalizeState(s) {
     h.worldSkillCooldown = nonNegativeInt(h.worldSkillCooldown);
   });
   s.roster = s.roster.filter(h => h && typeof h === 'object' && h.job && JOBS.some(job => job.id === h.job));
-  const savedRosterCap = Math.max(2, 2 + Math.round(Number(s.defense.barracks?.level) || 1) * 2);
+  // 實玩：新手十連把名額提到 8，但重載時這裡只算兵營等級（Lv1 = 4），整批新同伴被擠進候補，
+  // 玩家看到「4/8 卻有一堆候補」。名額加成必須一起算進來。
+  // 這裡原本自己算一套上限（2 + 兵營等級×2，跟執行期的 3 + 兵營等級×2 不一樣，也沒有收藏位），
+  // 結果每次重載都把超過 10 人的名冊硬切回 10、其餘丟回候補——玩家剛召回的人一夜回到解放前。
+  // 改成跟執行期同一個規則：上場 fieldCap + 收藏位（10 + 主角轉職階×2）。
+  const savedBarracksLevel = Math.round(Number(s.defense?.barracks?.level) || 1);
+  const savedFieldCap = Math.max(3,
+    3 + savedBarracksLevel * 2,
+    Number(s.starterCapBonus) || 0,
+    s.starterDraft && s.starterDraft.capBonus ? 8 : 0);
+  const savedStageForSlots = Math.max(0, Math.min(4, Math.round(Number(s.advancement?.traveler) || 0)));
+  const savedRosterCap = savedFieldCap + 10 + savedStageForSlots * 2;
   const savedPlayerHero = s.roster.find(h => h.isPlayer) || null;
   const savedOtherHeroes = s.roster.filter(h => !h.isPlayer);
   // 以前這裡會把超出名額的同伴直接砍掉，導致里程碑送的同伴（如進階藥劑師）重載後人間蒸發。
   // 名額只限制「抽卡」，不該吃掉已經入隊的角色；超額只留健康檢查警告。
   s.roster = [...(savedPlayerHero ? [savedPlayerHero] : []), ...savedOtherHeroes];
-  // 名額只限制「同時在隊」；超額的同伴進候補名單，不人間蒸發，名額一空出就自動召回。
-  if (s.roster.length > savedRosterCap) {
-    const overflow = s.roster.slice(savedRosterCap);
-    s.roster = s.roster.slice(0, savedRosterCap);
-    s.reserveRoster = overflow.map(h => ({ ...h, assignment: 'idle', injured: Boolean(h.injured) }));
-    console.warn(`同伴名額 ${savedRosterCap} 已滿，${overflow.map(h => h.name).join('、')} 轉入候補名單`);
+  // 名額只限制「同時在隊的戰鬥型同伴」；超額進候補名單，不人間蒸發，名額一空出就自動召回。
+  // 家園人手（農夫、伐木者、礦工、鍛造師、藥劑師）不佔名額，重載時不能被擠進候補，
+  // 否則「名冊 29 格但家園人手 13 人」的存檔每次重載都會被砍掉一半人手。
+  {
+    const isSupport = (h) => !h.isPlayer && isWorkerJob(h.job);
+    const supportHeroes = s.roster.filter(isSupport);
+    const combatHeroes = s.roster.filter(h => !isSupport(h));
+    if (combatHeroes.length > savedRosterCap) {
+      const overflow = combatHeroes.slice(savedRosterCap);
+      const keptCombat = combatHeroes.slice(0, savedRosterCap);
+      s.roster = [...keptCombat, ...supportHeroes];
+      s.reserveRoster = overflow.map(h => ({ ...h, assignment: 'idle', injured: Boolean(h.injured) }));
+      console.warn(`同伴名額 ${savedRosterCap} 已滿，${overflow.map(h => h.name).join('、')} 轉入候補名單`);
+    }
   }
   let playerMarked = false;
   s.roster.forEach(h => {
@@ -2187,10 +2338,44 @@ function settleOfflineProgress() {
 
 function saveState() {
   state.lastSeen = Date.now();
-  const raw = JSON.stringify(state);
-  localStorage.setItem(SAVE_KEY, raw);
-  localStorage.setItem(SAVE_BACKUP_KEY, raw);
+  try {
+    const prevRaw = localStorage.getItem(SAVE_KEY);
+    if (prevRaw) {
+      const prevStamp = JSON.parse(prevRaw)?.saveStamp || null;
+      if (prevStamp && lastWrittenStamp && prevStamp !== lastWrittenStamp) {
+        localStorage.setItem(SAVE_OTHER_TAB_KEY, prevRaw);
+        if (!otherTabNoticeShown) {
+          otherTabNoticeShown = true;
+          addLog('⚠️ 偵測到另一個分頁也在玩：對方進度已備份成「其他分頁存檔」，首頁可回溯。');
+        }
+        // 這一份已經不是我們載入／最後寫入的那一份 → 別人的存檔比較新。
+        // 舊分頁繼續寫只會讓玩家進度倒退，所以直接停手（本分頁的狀態不落盤）。
+        staleTabBlocked = true;
+        return;
+      }
+      const prevDay = Number(JSON.parse(prevRaw)?.day) || 0;
+      const snapRaw = localStorage.getItem(SAVE_SNAPSHOT_KEY);
+      const snapDay = snapRaw ? Number(JSON.parse(snapRaw)?.day) || 0 : 0;
+      // 只留「最高天數」的那一份，避免快照被反覆覆寫成最新（等於沒備份）。
+      if (prevDay > snapDay) localStorage.setItem(SAVE_SNAPSHOT_KEY, prevRaw);
+    }
+  } catch (e) { /* 快照失敗不影響主存檔 */ }
+  state.saveStamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  lastWrittenStamp = state.saveStamp;
+  const finalRaw = JSON.stringify(state);
+  localStorage.setItem(SAVE_KEY, finalRaw);
+  localStorage.setItem(SAVE_BACKUP_KEY, finalRaw);
   scheduleCloudBackup();
+}
+
+// 讀日快照的天數；沒有快照或壞掉就回 0。
+function daySnapshotInfo() {
+  try {
+    const raw = localStorage.getItem(SAVE_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const snap = JSON.parse(raw);
+    return { day: Number(snap?.day) || 0, roster: (snap?.roster || []).length, raw };
+  } catch (e) { return null; }
 }
 
 function scheduleCloudBackup() {
@@ -2231,13 +2416,128 @@ function decodeSave(text) {
   return parsed;
 }
 
+// 存檔只存在這台瀏覽器的 localStorage：環境重置、清快取或換瀏覽器就全沒了（實測有一次
+// 瀏覽器 profile 被重建，第 65 晚的存檔直接消失，三份 key 一起變成第 1 天）。
+// 這裡只記「上次匯出是第幾天」，用獨立 key，不寫進存檔格式以免 normalize 當成未知欄位清掉。
+const EXPORT_META_KEY = 'prism-home-export-meta-v1';
+function readExportMeta() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EXPORT_META_KEY) || 'null');
+    return raw && Number.isFinite(Number(raw.day)) ? { day: Number(raw.day), at: Number(raw.at) || 0 } : null;
+  } catch { return null; }
+}
+function markExported() {
+  try { localStorage.setItem(EXPORT_META_KEY, JSON.stringify({ day: state.day, at: Date.now() })); } catch {}
+}
+
+// 使用者要求「每一天都強制存一份」：每天跨日時把整份存檔碼寫進一個獨立 key，
+// 保留最近 7 天。這樣即使 save/backup 被舊版 normalize 覆蓋、或玩家自己誤按匯入，
+// 都還能回到前幾天。仍然擋不住「整個 profile 被重建」——那只有匯出成檔案才救得回來。
+const DAILY_ARCHIVE_KEY = 'prism-home-daily-archive-v1';
+const DAILY_ARCHIVE_LIMIT = 7;
+function readDailyArchive() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DAILY_ARCHIVE_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter(e => e && Number.isFinite(Number(e.day)) && typeof e.code === 'string') : [];
+  } catch { return []; }
+}
+function archiveDailySave(reason = 'daily') {
+  let code = '';
+  try {
+    code = encodeSave();
+    const list = readDailyArchive().filter(entry => Number(entry.day) !== Number(state.day));
+    list.push({ day: Number(state.day), at: Date.now(), reason, code });
+    list.sort((a, b) => Number(a.day) - Number(b.day));
+    localStorage.setItem(DAILY_ARCHIVE_KEY, JSON.stringify(list.slice(-DAILY_ARCHIVE_LIMIT)));
+  } catch {}
+  // 實機踩到兩次「整份進度消失」：瀏覽器 profile 被重建時，存檔、備份、每日備份全在同一個
+  // localStorage 裡，會一起消失。備份必須離開瀏覽器才有意義，所以跨日時再存一份「可下載檔案」
+  // 到使用者的下載資料夾（預設開，可在系統選單關掉）。
+  if (code && state.ui?.dailyAutoDownload !== false) downloadDailySave(code);
+}
+
+function downloadDailySave(code) {
+  try {
+    const stamp = `${state.day}`;
+    const blob = new Blob([JSON.stringify({ day: Number(state.day), at: Date.now(), version: APP_VERSION, code }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `prism-save-day${stamp}.json`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // 立刻 revoke 會讓部分瀏覽器取消下載，延遲一點再釋放。
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  } catch {}
+}
+function restoreDailySave(day) {
+  const entry = readDailyArchive().find(item => Number(item.day) === Number(day));
+  if (!entry) { addLog(`找不到第 ${day} 天的每日備份。`); render(); return; }
+  try {
+    state = normalizeState(decodeSave(entry.code));
+    saveState();
+    closeModal();
+    addLog(`已還原第 ${entry.day} 天的每日備份；之後的進度會被覆蓋。`);
+    afterChange();
+  } catch {
+    addLog('每日備份讀取失敗（存檔碼毀損）。');
+    render();
+  }
+}
+function openDailyArchive() {
+  const list = readDailyArchive().slice().reverse();
+  const rows = list.length
+    ? list.map(entry => {
+      const when = entry.at ? new Date(entry.at).toLocaleString('zh-TW', { hour12: false }) : '';
+      return `<div class="building-card"><div class="building-head"><strong>第 ${entry.day} 天</strong><span class="building-meta">${when}</span></div>`
+        + `<div class="building-actions"><button data-action="restore-daily" data-day="${entry.day}">還原這一天</button></div></div>`;
+    }).join('')
+    : '<p class="muted">目前還沒有每日備份；每天按「☀️ 迎接早晨」時會自動存一份。</p>';
+  openModal(`<h2>每日存檔備份</h2><p class="muted">每天跨日自動備份一份，保留最近 ${DAILY_ARCHIVE_LIMIT} 天。還原會覆蓋目前進度。真要防「清快取／換裝置」，請用「匯出存檔」把存檔碼存到瀏覽器以外。</p>${rows}<div class="unit-actions"><button data-action="export-save">匯出目前存檔</button><button data-close>關閉</button></div>`);
+}
+
 function exportSave() {
   const encoded = encodeSave();
+  markExported();
   openModal(`<h2>匯出存檔</h2><p class="muted">複製以下存檔碼；更換瀏覽器或手機後，可用「匯入存檔」繼續遊玩。</p><textarea id="saveExport" readonly style="width:100%;height:120px;box-sizing:border-box">${encoded}</textarea><div class="unit-actions"><button data-action="copy-save">複製存檔碼</button><button data-close>關閉</button></div>`);
 }
 
 function openImportSave() {
-  openModal(`<h2>匯入存檔</h2><p class="muted">貼上先前匯出的存檔碼，匯入前請注意會覆蓋目前存檔。</p><textarea id="saveImport" style="width:100%;height:120px;box-sizing:border-box"></textarea><div class="unit-actions"><button data-action="confirm-import">匯入存檔</button><button data-close>關閉</button></div>`);
+  // 每日自動下載存下來的是 .json 檔（{day, at, version, code}），玩家在瀏覽器資料被清掉後
+  // 只會拿到那個檔案，不該還要求他開檔複製裡面那一長串存檔碼。
+  openModal(`<h2>匯入存檔</h2><p class="muted">貼上先前匯出的存檔碼，或直接選每日自動下載的 <code>prism-save-dayN.json</code>。匯入前請注意會覆蓋目前存檔。</p><label class="muted">從檔案匯入（.json 或 .txt）<input type="file" id="saveFileInput" accept=".json,.txt,application/json,text/plain" /></label><textarea id="saveImport" style="width:100%;height:120px;box-sizing:border-box" placeholder="或貼上存檔碼"></textarea><div class="unit-actions"><button data-action="confirm-import">匯入存檔</button><button data-close>關閉</button></div>`);
+  const input = document.getElementById('saveFileInput');
+  if (input) {
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const raw = await file.text();
+        const code = extractSaveCode(raw);
+        const ta = document.getElementById('saveImport');
+        if (ta) ta.value = code;
+        addLog(`已讀取 ${file.name}，按「匯入存檔」套用。`.replace('按「匯入存檔」套用', '按「匯入存檔」套用'));
+      } catch {
+        addLog('讀取檔案失敗，請改貼存檔碼。');
+      }
+      render();
+    });
+  }
+}
+
+// 純存檔碼、或每日備份的 JSON 都要能吃。
+function extractSaveCode(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed.code === 'string' && parsed.code.trim()) return parsed.code.trim();
+    } catch {}
+  }
+  return text;
 }
 
 function openIntroName(fromSelect = false) {
@@ -2309,9 +2609,198 @@ function confirmIntroName() {
   }
 }
 
+// ── 新手十連（開局一次性）─────────────────────────────────
+// 玩家第一晚只有主角 + 1 名保底同伴，名額空著、抽卡又貴到抽不動，
+// 前 20 晚只能兩個人硬守。開局改成：免費十連自己挑 5 個，再開一個額外補給箱（30% 菁英）。
+const STARTER_PICK_COUNT = 5;
+const STARTER_BONUS_HOLO_RATE = 0.1;
+
+function starterRarityOf(jobId) {
+  const job = JOBS.find(j => j.id === jobId);
+  return job ? (job.tierRarity || job.rarity || 'common') : 'common';
+}
+
+function starterDraftEnsure() {
+  if (!state.starterDraft || typeof state.starterDraft !== 'object') {
+    state.starterDraft = { done: false, pool: [], picked: [], bonusDone: false, capBonus: false };
+  }
+  const d = state.starterDraft;
+  if (!Array.isArray(d.pool)) d.pool = [];
+  if (!Array.isArray(d.picked)) d.picked = [];
+  if (d.pool.length !== 10) {
+    // 新手池不能用 availableRecruitJobs()：那個會按轉職階段過濾，
+    // 未轉職時稀有職全部被鎖住，十連只會出 10 張普通 → 玩家選誰都一樣。
+    const all = homePoolPreviewJobs();
+    const shuffle = arr => arr.slice().sort(() => Math.random() - 0.5);
+    const rarePool = all.filter(j => starterRarityOf(j.id) === 'rare');
+    const commonPool = all.filter(j => starterRarityOf(j.id) === 'common');
+    // 保證池子裡至少 5 位真的能打（2 稀有戰鬥 + 3 普通戰鬥），
+    // 不然玩家挑完 5 個全是伐木者／礦工，開局照樣打不動。
+    const rareCombat = all.filter(j => starterCombatPool('rare').some(x => x.id === j.id));
+    const commonCombat = all.filter(j => starterCombatPool('common').some(x => x.id === j.id));
+    const chosen = [];
+    const take = list => list.forEach(j => { if (chosen.length < 10 && !chosen.includes(j)) chosen.push(j); });
+    take(shuffle(rareCombat).slice(0, 2));
+    take(shuffle(commonCombat).slice(0, 3));
+    take(shuffle(rarePool));
+    take(shuffle(commonPool));
+    all.forEach(j => { if (chosen.length < 10 && !chosen.includes(j)) chosen.push(j); });
+    d.pool = chosen.slice(0, 10).map(j => j.id);
+    d.picked = d.picked.filter(id => d.pool.includes(id));
+  }
+  return d;
+}
+
+function starterAddHero(jobId, rarityId) {
+  const hero = makeCharacter(jobId, rarityId, state);
+  if (rosterHasRoomFor(hero)) {
+    state.roster.push(hero);
+  } else {
+    state.reserveRoster = state.reserveRoster || [];
+    hero.assignment = 'idle';
+    state.reserveRoster.push(hero);
+  }
+  return hero;
+}
+
+function openStarterDraft() {
+  const d = starterDraftEnsure();
+  if (d.done) return;
+  const picked = new Set(d.picked);
+  const cards = d.pool.map(jobId => {
+    const job = JOBS.find(j => j.id === jobId);
+    if (!job) return '';
+    const rarity = starterRarityOf(jobId);
+    const rar = RARITIES[rarity] || RARITIES.common;
+    const on = picked.has(jobId);
+    return `<button type="button" class="starter-card rar-${rarity} ${on ? 'picked' : ''}" data-action="starter-pick" data-id="${job.id}">
+      <span class="starter-card-icon">${job.icon || '✦'}</span>
+      <strong>${job.name}</strong>
+      <span class="starter-card-rar">${rar.name}</span>
+      <span class="starter-card-note">${job.skill ? `技能：${job.skill.name}` : (job.type === 'hero' ? '戰鬥型' : '支援型')}</span>
+    </button>`;
+  }).join('');
+  openModal(`<h2>✦ 新手十連（免費）</h2>
+    <p class="muted">開局一次性福利：從這 10 位裡挑 <strong>${STARTER_PICK_COUNT}</strong> 位留下，其餘放走。
+    選完會再加開一個補給箱（有機會直接出<strong>菁英</strong>）。</p>
+    <div class="starter-grid">${cards}</div>
+    <div class="unit-actions">
+      <span class="muted">已選 ${d.picked.length}／${STARTER_PICK_COUNT}</span>
+      <button data-action="starter-confirm" ${d.picked.length === STARTER_PICK_COUNT ? '' : 'disabled'}>確認這 ${STARTER_PICK_COUNT} 位</button>
+    </div>`, { hideClosePreview: true });
+}
+
+function starterPick(jobId) {
+  const d = starterDraftEnsure();
+  if (d.done || !d.pool.includes(jobId)) return;
+  const idx = d.picked.indexOf(jobId);
+  if (idx >= 0) d.picked.splice(idx, 1);
+  else if (d.picked.length < STARTER_PICK_COUNT) d.picked.push(jobId);
+  else addLog(`最多留 ${STARTER_PICK_COUNT} 位：先取消一位再選。`);
+  saveState();
+  openStarterDraft();
+}
+
+// 補給箱只給「能上場打」的角色：農夫、礦工這種純生產職就算菁英也没意义，
+// 玩家會覺得「菁英」是騙人的。判定：英雄職，或攻擊 ≥6 且生產加總 ≤2。
+function starterCombatPool(rarityId) {
+  const isCombat = j => {
+    const prod = Object.values(j.production || {}).reduce((a, b) => a + b, 0);
+    return j.type === 'hero' || ((j.combat?.atk || 0) >= 6 && prod <= 2);
+  };
+  return JOBS.filter(j => starterRarityOf(j.id) === rarityId && isCombat(j)
+    && j.pool !== 'reward-only' && j.pool !== 'ultra-future' && j.pool !== 'ultra-limited');
+}
+
+function starterBonusJob(rarityId) {
+  const owned = new Set([...state.roster, ...(state.reserveRoster || [])].map(h => h.job));
+  const preferred = starterCombatPool(rarityId);
+  const list = preferred.length ? preferred : starterCombatPool('rare');
+  return list.find(j => !owned.has(j.id)) || list[0] || null;
+}
+
+function starterConfirm() {
+  const d = starterDraftEnsure();
+  if (d.done || d.picked.length !== STARTER_PICK_COUNT) return;
+  d.capBonus = true;
+  state.starterCapBonus = 8;
+  const rows = d.picked.map(jobId => {
+    const rarity = starterRarityOf(jobId);
+    const hero = starterAddHero(jobId, rarity);
+    return `${hero.icon} ${hero.name}（${(RARITIES[rarity] || RARITIES.common).name}）`;
+  });
+  const bonusRarity = Math.random() < STARTER_BONUS_HOLO_RATE ? 'holo' : 'rare';
+  const bonusJob = starterBonusJob(bonusRarity);
+  const bonusHero = bonusJob ? starterAddHero(bonusJob.id, starterRarityOf(bonusJob.id)) : null;
+  d.bonusDone = true;
+  d.done = true;
+  addLog(`新手十連：留下 ${rows.join('、')}${bonusHero ? `；補給箱開出 ${bonusHero.icon} ${bonusHero.name}（${(RARITIES[bonusHero.rarity] || RARITIES.common).name}）` : ''}。`);
+  saveState();
+  openModal(`<h2>✦ 開局隊伍成形</h2>
+    <p class="muted">這 5 位加入了你的隊伍：</p>
+    <ul class="starter-result">${rows.map(t => `<li>${t}</li>`).join('')}</ul>
+    ${bonusHero ? `<p class="starter-bonus rar-${bonusHero.rarity}">🎁 額外補給箱：<strong>${bonusHero.icon} ${bonusHero.name}</strong>（${(RARITIES[bonusHero.rarity] || RARITIES.common).name}）</p>` : ''}
+    <p class="muted">名冊上限已提高到 ${rosterCap()}（兵營升級可再往上）。守城前記得到「同伴」把最強的幾位設成「駐守防守」。</p>
+    <div class="unit-actions"><button data-action="starter-finish">開始遊戲</button></div>`, { hideClosePreview: true });
+}
+
+function autoFillDefenders() {
+  // 實玩第 49 天：這顆按鈕會把「正在大世界遠征」的人一起抓回城牆，
+  // 玩家按一下補守軍，野外小隊就整隊消失、巡邏中斷。遠征中的人不列入守軍名額。
+  const away = state.roster.filter(h => h.assignment === 'world' && !h.injured);
+  const healthy = state.roster
+    .filter(h => !h.injured && h.assignment !== 'world')
+    .sort((a, b) => combatPower(b) - combatPower(a));
+  if (!healthy.length) { addLog('沒有健康的同伴可以上城：先休養。'); return afterChange(); }
+  const cap = Math.min(fieldCap(), healthy.length);
+  state.roster.forEach(h => { if (h.assignment === 'defense') h.assignment = 'idle'; });
+  healthy.slice(0, cap).forEach(h => {
+    h.assignment = 'defense';
+    h.position = h.position || defaultPosition(h.job);
+  });
+  const awayTip = away.length ? ` 遠征中的 ${away.length} 人（${away.map(h => h.name).join('、')}）沒有被調回，野外小隊照常。` : '';
+  // 實測 D146：7 人受傷時按這顆按鈕，只派出 1 人（戰力 204）卻寫「已按戰力補滿守軍」，
+  // 玩家以為編好了就入夜，結果被 9 隻怪打爆。這裡把人數落差講清楚。
+  const injuredCount = state.roster.filter(h => h.injured).length;
+  const full = cap >= fieldCap();
+  const shortTip = !full && injuredCount
+    ? ` ⚠️ 還有 ${injuredCount} 名同伴受傷（休養免費）：守軍只有 ${cap}/${fieldCap()} 人，先在同伴名冊按「全部休養」再按一次這顆，才會補齊。`
+    : '';
+  const head = full ? '🛡️ 已按戰力補滿守軍' : '🛡️ 已按戰力編成守軍';
+  addLog(`${head}：${cap} 人上城（守軍戰力 ${defensePower()}）。被換下來的人回到待命。${awayTip}${shortTip}`);
+  afterChange();
+}
+
+function autoEquipMain() {
+  const main = protagonistHero();
+  if (!main) return;
+  const costSum = cost => Object.values(cost || {}).reduce((a, b) => a + b, 0);
+  let done = 0;
+  EQUIP_SLOTS.forEach(slot => {
+    if (state.equipment.some(e => e.boundHero === main.uid && e.slot === slot.id)) return;
+    let spare = state.equipment.find(e => !e.boundHero && e.slot === slot.id);
+    if (!spare) {
+      const recipe = EQUIP_CRAFT
+        .filter(r => { const t = EQUIPMENT_POOL.find(x => x.id === r.equip); return t && t.slot === slot.id; })
+        .sort((a, b) => costSum(a.cost) - costSum(b.cost))[0];
+      if (!recipe) return;
+      const before = state.equipment.length;
+      craft(recipe.id);
+      if (state.equipment.length === before) return;
+      spare = state.equipment[state.equipment.length - 1];
+    }
+    equipItem(spare.uid, main.uid);
+    done += 1;
+  });
+  addLog(done
+    ? `⚒️ 一鍵整裝：${main.name} 穿上 ${done} 件裝備（HP／ATK 立刻反映在守軍戰力）。`
+    : '⚒️ 沒有可用的空閒裝備，材料也不夠鍛造：先去採集木材／石頭／廢料。');
+  afterChange();
+}
+
 function confirmImportSave() {
   const ta = document.getElementById('saveImport');
-  const text = ta?.value?.trim();
+  const text = extractSaveCode(ta?.value || '');
   if (!text) { addLog('存檔碼空白，無法匯入。'); render(); return; }
   try {
     const saved = decodeSave(text);
@@ -2521,16 +3010,62 @@ function makeEquipment(templateId, uid, owner = state) {
 function heroById(uid) { return state.roster.find(h => h.uid === Number(uid)); }
 function equipById(uid) { return state.equipment.find(e => e.uid === Number(uid)); }
 function cardById(uid) { return state.socketCards.find(c => c.uid === Number(uid)); }
-function rosterCap() { return 2 + state.defense.barracks.level * 2; }
+// 名冊名額原本是「所有人一起算」，但卡池裡有大半是家園支援職業（農夫、伐木者、礦工、
+// 鍛造師、藥劑師）。實測 D146：名額 11、候補 30 人，其中 16 人是這類生產 NPC——
+// 抽到卻永遠進不了隊，也不能去生產。這裡把它們拆成「家園人手」，不跟戰鬥同伴搶名額。
+// 平衡上安全：accountStrength() 只取戰力最高的 rosterCap() 人，這些低戰力人力不會養強夜戰。
+function isHomeSupportJob(jobId) { return Boolean(jobId) && isWorkerJob(jobId); }
+// 卡池裡 type:'npc' 的角色多半「可上場也能生產」（例：赤晶拳姬 hp52 atk9、森林採集獵人 hp34 atk6），
+// 舊文案把他們一律標成「家園支援 NPC」，玩家抽到會以為只能擺家園。
+function jobTypeLabel(job) {
+  if (!job) return '同伴';
+  if (job.type === 'special') return '特殊召喚角色';
+  if (job.type === 'final') return '最終職業';
+  if (job.type === 'hero') return '戰鬥英雄';
+  // 農夫、伐木者、礦工、鍛造師、藥劑師這種 pure 生產職仍算家園支援；
+  // 只有「非生產職、但有戰鬥數值」的 npc 才算兩用。
+  if (isWorkerJob(job.id)) return '家園支援 NPC';
+  const combat = job.combat || {};
+  const canFight = (Number(combat.hp) || 0) > 0 && (Number(combat.atk) || 0) > 0;
+  return canFight ? '兩用同伴（可上場・可生產）' : '家園支援 NPC';
+}
+function combatRosterCount() { return state.roster.filter(hero => !isHomeSupportJob(hero.job)).length; }
+function homeSupportCount() { return state.roster.filter(hero => isHomeSupportJob(hero.job)).length; }
+function rosterHasRoomFor(hero) {
+  if (isHomeSupportJob(hero?.job)) return true;
+  return combatRosterCount() < rosterCap();
+}
+function rosterCapText() { return `${combatRosterCount()}/${rosterCap()}（上場 ${Math.min(defenders().length, fieldCap())}/${fieldCap()}・家園人手 ${homeSupportCount()}）`; }
+// 名冊上限原本同時代表「能收藏幾個人」與「一晚能上場幾個人」。
+// 實測 D148：戰鬥候補 22 人、上場 11 人，兩件事綁在一起 → 抽到的戰鬥同伴全部卡在候補。
+// 拆開：fieldCap() 是上場人數（兵營決定，影響夜戰難度），rosterCap() 是名冊收藏上限。
+function fieldCap() {
+  const base = 3 + state.defense.barracks.level * 2;
+  // 新手十連一次送 6 個同伴：名額若還是 2，選進來的人全部只能蹲候補名單，
+  // 玩家會看到「抽到了卻不能用」。新手十連完成後名額至少 6（兵營升級仍可再往上）。
+  // 名額加成不能只掛在 starterDraft 上：那個物件被存檔清洗或多開分頁覆蓋時，
+  // 玩家會突然看到「名冊上限從 8 掉回 4」，已選的同伴被擠到候補。
+  const starterBonus = state.starterDraft && state.starterDraft.capBonus ? 8 : 0;
+  return Math.max(base, starterBonus, Number(state.starterCapBonus) || 0);
+}
+// 收藏位：固定 10 格，主角每轉一階再 +2（最多 +8）。收藏位不影響夜戰——
+// 敵人數量只看 fieldCap()，總強度只取戰力最高的 fieldCap() 人。
+function archiveSlotBonus() {
+  const stage = Math.max(0, Math.min(4, Number(state.advancement?.traveler) || 0));
+  return 10 + stage * 2;
+}
+function rosterCap() { return fieldCap() + archiveSlotBonus(); }
 // 名額空出（升兵營、有人離隊）時，把候補名單的同伴自動補進隊伍
 function recallReserve(explicit = false) {
   if (!Array.isArray(state.reserveRoster)) state.reserveRoster = [];
   const recalled = [];
-  while (state.reserveRoster.length && state.roster.length < rosterCap()) {
+  while (state.reserveRoster.length) {
     // 預設只補「因名額滿而入候補」的人；手動移到候補的要玩家自己按召回（explicit=true）。
-    const index = explicit
-      ? 0
-      : state.reserveRoster.findIndex(hero => !hero.manualReserve);
+    const candidates = explicit
+      ? [0]
+      : state.reserveRoster.reduce((acc, hero, index) => (hero.manualReserve ? acc : [...acc, index]), []);
+    // 家園人手（生產類）不受戰鬥名額限制，所以就算戰鬥名額滿了，也要繼續把他們接回來。
+    const index = candidates.find(idx => rosterHasRoomFor(state.reserveRoster[idx])) ?? -1;
     if (index < 0) break;
     const [hero] = state.reserveRoster.splice(index, 1);
     hero.assignment = 'idle';
@@ -2538,11 +3073,47 @@ function recallReserve(explicit = false) {
     state.roster.push(hero);
     recalled.push(hero);
   }
-  if (recalled.length) pushLog(`候補名單：${recalled.map(h => h.name).join('、')} 回到隊伍（名額 ${state.roster.length}/${rosterCap()}）。`);
+  if (recalled.length) addLog(`候補名單：${recalled.map(h => h.name).join('、')} 回到隊伍（名冊 ${rosterCapText()}）。`);
   return recalled;
 }
 // 原本完全沒有「讓同伴離隊」的路徑：名額 6/6 卡住時，連抽到的治療角色都換不進來，
 // 候補召回按鈕卻寫「等其他同伴離隊」——一個不存在的功能。這裡補上移到候補。
+// 候補名單會一路堆（實測 D145 是 24 人卡在名額 11）：抽到的人放不進隊伍，
+// 而隊上是誰最弱、候補裡誰最強要玩家自己一張一張點開比。這裡做一個「一鍵換人」。
+function swapBestReserve() {
+  const reserve = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+  if (!reserve.length) { addLog('候補名單是空的，沒有可以換進來的人。'); return afterChange(); }
+  // 家園人手不佔戰鬥名額，換掉他們沒有好處（還會讓生產少一個人），所以只在戰鬥型裡挑。
+  const allPool = state.roster.filter(hero => !hero.isPlayer && !isHomeSupportJob(hero.job));
+  if (!allPool.length) { addLog('隊上沒有可替換的戰鬥型同伴（家園人手不佔名額）。'); return afterChange(); }
+  // 生產中的工人不要當第一個被換掉的：換走他，那一座建築就沒人上班，
+  // 玩家只會看到「生產線停擺」，卻不知道是自己按了換人造成的。
+  const idlePool = allPool.filter(hero => hero.assignment !== 'worker');
+  const pool = idlePool.length ? idlePool : allPool;
+  // 候補裡可能有傷兵：換一個受傷的人進來只會讓下一晚更難守。
+  const healthy = reserve.filter(hero => !hero.injured);
+  if (!healthy.length) { addLog('候補名單裡的人都在養傷，先讓它們休養完再換。'); return afterChange(); }
+  const worst = pool.reduce((a, b) => (combatPower(b) < combatPower(a) ? b : a));
+  const best = healthy.reduce((a, b) => (combatPower(b) > combatPower(a) ? b : a));
+  const worstPower = combatPower(worst);
+  const bestPower = combatPower(best);
+  if (bestPower <= worstPower) {
+    addLog(`候補最強 ${best.name}（戰力 ${bestPower}）沒有比隊上最弱 ${worst.name}（戰力 ${worstPower}）強，不用換。`);
+    return afterChange();
+  }
+  state.roster = state.roster.filter(hero => hero.uid !== worst.uid);
+  worst.assignment = 'idle';
+  worst.injured = worst.injured || false;
+  worst.manualReserve = true;
+  reserve.push(worst);
+  state.reserveRoster = reserve.filter(hero => hero.uid !== best.uid);
+  best.assignment = 'idle';
+  best.manualReserve = false;
+  state.roster.push(best);
+  addLog(`換人：${best.name}（戰力 ${bestPower}）補進隊伍；${worst.name}（戰力 ${worstPower}）移到候補。新同伴預設待命，要守城請設「駐守防守」。`);
+  afterChange();
+}
+
 function moveHeroToReserve(heroId) {
   const hero = state.roster.find(h => h.uid === Number(heroId));
   if (!hero) return;
@@ -2555,7 +3126,7 @@ function moveHeroToReserve(heroId) {
   state.reserveRoster = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
   hero.manualReserve = true;
   state.reserveRoster.push(hero);
-  addLog(`${hero.name} 移到候補名單（名額 ${state.roster.length}/${rosterCap()}）；抽到的新同伴可用名冊「召回候補」補進隊伍，手動移出的角色不會被自動召回。`);
+  addLog(`${hero.name} 移到候補名單（名冊 ${rosterCapText()}）；抽到的新同伴可用名冊「召回候補」補進隊伍，手動移出的角色不會被自動召回。`);
   closeModal();
   afterChange();
 }
@@ -2574,7 +3145,7 @@ function repairMilestoneGrants() {
   missing.forEach(jobId => {
     const hero = grantCompanion(jobId);
     if (!hero) return;
-    if (state.roster.length > rosterCap()) {
+    if (!rosterHasRoomFor(hero)) {
       state.roster = state.roster.filter(h => h.uid !== hero.uid);
       state.reserveRoster = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
       hero.assignment = 'idle';
@@ -2583,21 +3154,25 @@ function repairMilestoneGrants() {
     }
     repaired.push(hero.name);
   });
-  if (repaired.length) pushLog(`補發里程碑同伴：${repaired.join('、')}（先前存檔未保留，現已補回；名額滿時會先待在候補名單）。`);
+  if (repaired.length) addLog(`補發里程碑同伴：${repaired.join('、')}（先前存檔未保留，現已補回；名額滿時會先待在候補名單）。`);
   return repaired.length;
 }
 
 // 候補名單原本只能「召回第一位」，玩家想指定的藥劑師常常排在後面 → 改成可指定對象召回。
 function recallReserveHero(heroId) {
   if (!Array.isArray(state.reserveRoster)) return false;
-  if (state.roster.length >= rosterCap()) { addLog(`同伴名額已滿（${state.roster.length}/${rosterCap()}）：先在同伴詳情按「移至候補」騰出名額。`); render(); return false; }
   const index = state.reserveRoster.findIndex(h => h.uid === Number(heroId));
   if (index < 0) return false;
+  if (!rosterHasRoomFor(state.reserveRoster[index])) {
+    addLog(`名冊已滿（${rosterCapText()}）：先在同伴詳情按「移至候補」騰出位子。`);
+    render();
+    return false;
+  }
   const [hero] = state.reserveRoster.splice(index, 1);
   hero.assignment = 'idle';
   hero.manualReserve = false;
   state.roster.push(hero);
-  addLog(`候補名單：${hero.name} 回到隊伍（名額 ${state.roster.length}/${rosterCap()}）。`);
+  addLog(`候補名單：${hero.name} 回到隊伍（名冊 ${rosterCapText()}）。`);
   refreshRelatedModal();
   afterChange();
   return true;
@@ -2732,6 +3307,7 @@ function heroStats(hero) {
     stats.def += Math.round((e.baseStats.def || 0) * qMult) + (sub.def || 0) + ((e.slot === 'shield' || e.slot === 'armor') ? refine : 0);
     stats.hp += Math.round((e.baseStats.hp || 0) * qMult) + (sub.hp || 0) + (e.slot === 'armor' ? refine * 10 : 0) + (e.slot === 'shield' ? refine * 5 : 0);
     const refineTrait = refineTraitBonus(e.slot, refine);
+    stats.heal += (e.baseStats.heal || 0) + (sub.heal || 0);
     stats.crit += (e.baseStats.crit || 0) + (sub.crit || 0) + refineTrait.crit;
     stats.dodge += (e.baseStats.dodge || 0) + (sub.dodge || 0) + refineTrait.dodge;
     stats.critDmg += (e.baseStats.critDmg || 0) + (sub.critDmg || 0);
@@ -2762,6 +3338,8 @@ function heroStats(hero) {
     stats.atk += bonus.atk || 0;
     stats.def += bonus.def || 0;
     stats.hp += bonus.hp || 0;
+    stats.heal += bonus.heal || 0;
+    stats.critDmg += bonus.critDmg || 0;
     stats.crit += bonus.crit || 0;
     stats.dodge += bonus.dodge || 0;
     stats.hit += bonus.hit || 0;
@@ -2783,11 +3361,39 @@ function activeSetBonuses(hero) {
   const active = [];
   Object.entries(counts).forEach(([setId, count]) => {
     const set = EQUIP_SETS[setId];
-    [2, 3].forEach(tier => {
-      if (count >= tier && set.bonus[tier]) active.push({ setId, tier, ...set.bonus[tier] });
+    // v710：原本寫死 [2, 3]，4/5 件套的加成永遠不會生效（湊滿 4 件卻只算 3 件）。
+    Object.keys(set.bonus).map(Number).sort((a, b) => a - b).forEach(tier => {
+      if (count >= tier) active.push({ setId, tier, ...set.bonus[tier] });
     });
   });
   return active;
+}
+
+// v715：4／5 件套不只是一堆屬性，給一個被動技能（在 RO 戰鬥 iframe 內執行）。
+// 只加「效果」，不動命中／閃避／暴擊／傷害公式本體。
+const SET_SKILLS = {
+  'verdant-aegis': { setId: 'verdant', name: '森語・溢療成盾', desc: '治療溢出轉成護盾（上限 25% 最大生命）' },
+  'iron-bastion': { setId: 'ironguard', name: '鐵衛・不動壁壘', desc: '每 6 秒獲得 3 秒 6% 減傷' },
+  'arcane-echo': { setId: 'arcane', name: '秘術・魔爆迴響', desc: '暴擊時追加 30% 攻擊力真傷' },
+  'gale-tempo': { setId: 'gale', name: '疾風・追風節奏', desc: '擊殺後 4 秒攻速 +20%' }
+};
+
+function setSkillOf(hero) {
+  if (!hero) return [];
+  const tiers = {};
+  activeSetBonuses(hero).forEach(bonus => {
+    tiers[bonus.setId] = Math.max(tiers[bonus.setId] || 0, bonus.tier);
+  });
+  const out = [];
+  if ((tiers.verdant || 0) >= 4) out.push('verdant-aegis');
+  if ((tiers.ironguard || 0) >= 5) out.push('iron-bastion');
+  if ((tiers.arcane || 0) >= 5) out.push('arcane-echo');
+  if ((tiers.gale || 0) >= 4) out.push('gale-tempo');
+  return out;
+}
+
+function setSkillText(hero) {
+  return setSkillOf(hero).map(id => SET_SKILLS[id]?.name).filter(Boolean).join('、');
 }
 
 function equippedSetSummary(hero) {
@@ -3054,6 +3660,16 @@ function productionOf(hero, resource) {
   return Math.max(0, Math.round(base * hero.rarityMult * levelMult + (stats.production[resource] || 0)));
 }
 
+// 派班要看「這個人生產的東西對不對口」：鍛造師站農田只有基礎值，
+// 實測一鍵派班把鍛造師派去種田，產量和戰鬥型差不多。2=對口生產職、1=生產職但不同資源、0=非生產職。
+function productionFitScore(hero, buildingId) {
+  const def = BUILDINGS[buildingId];
+  if (!hero) return -1;
+  if (!def || !def.resource) return isHomeSupportJob(hero.job) ? 2 : 0;
+  if (productionOf(hero, def.resource) > 0) return 2;
+  return isHomeSupportJob(hero.job) ? 1 : 0;
+}
+
 function productionDisplay(hero, resource) {
   const prod = productionOf(hero, resource);
   if (prod > 0) return resourceText(resource, prod);
@@ -3110,7 +3726,8 @@ function stageInfo(hero) {
     canPromote: (hero.type === 'hero' || hero.isPlayer) && (branchLocked || next < stages.length),
     nextLevel: branchLocked ? ADV_STAGE_LEVELS[1] || 8 : ADV_STAGE_LEVELS[next] || 0,
     currentName: stages[stage]?.name || hero.name,
-    nextName: branchLocked ? '選擇轉職分支' : stages[next]?.name || null
+    // 實機提示寫成「下一轉『選擇轉職分支』還差 Lv.8」：把選單標題當成職業名，玩家看不懂。
+    nextName: branchLocked ? '九條分支之一' : stages[next]?.name || null
   };
 }
 
@@ -3161,6 +3778,12 @@ function expToReachLevel(hero, targetLevel) {
 function promotionState(hero) {
   const info = stageInfo(hero);
   const materialKey = hero.isPlayer ? 'traveler' : hero.job;
+  // 看名冊的這一刻就把「守城勝場該給的主角結晶」補到位，不然舊檔要等到隔天早上才會補，
+  // 玩家當下按轉職只會被拒絕（而且看不出為什麼）。
+  if (hero.isPlayer) {
+    const winCrystals = Math.min(4, Math.floor((Number(state.stats.wins) || 0) / 6));
+    if (winCrystals > (Number(state.advancement.traveler) || 0)) state.advancement.traveler = winCrystals;
+  }
   const material = state.advancement[materialKey] || 0;
   const branchLocked = hero.isPlayer && hero.job === 'traveler';
   const cost = branchLocked ? branchPromotionCost() : { coin: 20 + info.next * 15, essence: info.next };
@@ -3172,7 +3795,12 @@ function promotionState(hero) {
   if (!info.canPromote) {
     reasons.push('已達原型最終階段');
   } else {
-    if (!levelEnough) reasons.push(`需要 Lv.${info.nextLevel}（尚差 ${expToPromote} EXP）`);
+    if (!levelEnough) {
+      // 只寫「尚差 414 EXP」玩家無法判斷要練多久；用目前夜戰一場的實際收益換算成晚數。
+      const perNight = Math.max(6, Math.round(expNextThreshold(hero) * 0.25));
+      const nights = Math.max(1, Math.ceil(expToPromote / perNight));
+      reasons.push(`需要 Lv.${info.nextLevel}（尚差 ${expToPromote} EXP，約 ${nights} 晚夜戰／或去大世界練等）`);
+    }
     if (!materialEnough) reasons.push('缺少轉職結晶');
     if (!resource.enough) reasons.push(resource.hint);
   }
@@ -3197,7 +3825,7 @@ function openBranchChoice(heroId) {
   if (!hero || !hero.isPlayer || hero.job !== 'traveler') return;
   const info = stageInfo(hero);
   if (hero.level < info.nextLevel) { addLog(`${hero.name} 需要 Lv.${info.nextLevel} 才能選擇轉職分支。`); return afterChange(); }
-  if ((state.advancement.traveler || 0) < 1) { addLog(`缺少${hero.name}的主角轉職結晶，可先完成第一次守城取得。`); return afterChange(); }
+  if ((state.advancement.traveler || 0) < 1) { addLog(`缺少${hero.name}的主角轉職結晶：守城勝利每 6 場給 1 個，大世界區域首領也會掉。`); return afterChange(); }
   const choices = PROTAGONIST_BRANCHES.map(branchId => {
     const job = JOBS.find(j => j.id === branchId);
     const meta = JOB_META[branchId];
@@ -3223,7 +3851,7 @@ function chooseBranch(heroId, branchId) {
   if (hero.level < info.nextLevel) { addLog(`${hero.name} 需要 Lv.${info.nextLevel} 才能選擇轉職分支。`); return afterChange(); }
   const material = state.advancement.traveler || 0;
   const cost = branchPromotionCost();
-  if (material < 1) { addLog(`缺少${hero.name}的主角轉職結晶，可先完成第一次守城取得。`); return afterChange(); }
+  if (material < 1) { addLog(`缺少${hero.name}的主角轉職結晶：守城勝利每 6 場給 1 個，大世界區域首領也會掉。`); return afterChange(); }
   if (!payCost(cost)) return;
   state.advancement.traveler = material - 1;
   hero.job = branch.id;
@@ -3277,7 +3905,7 @@ function promoteHero(heroId) {
   const materialKey = hero.isPlayer ? 'traveler' : hero.job;
   const material = state.advancement[materialKey] || 0;
   const cost = { coin: 20 + info.next * 15, essence: info.next };
-  if (material < 1) { addLog(`缺少${hero.name}的轉職結晶，可挑戰區域首領取得。`); return afterChange(); }
+  if (material < 1) { addLog(`缺少${hero.name}的轉職結晶（目前 0/1）：守城勝利每 6 場給 1 個，大世界區域首領也會掉。`); return afterChange(); }
   if (!payCost(cost)) return;
   state.advancement[materialKey] = material - 1;
   hero.advanceStage = info.next;
@@ -3290,6 +3918,7 @@ function promoteHero(heroId) {
   if (promotedStage.icon) hero.icon = promotedStage.icon;
   addLog(`${hero.icon} ${hero.name} 晉升為 ${info.nextName}，HP/攻擊/防禦提升 12%。`);
   afterChange();
+  refreshRelatedModal();
 }
 
 function combatPower(hero) {
@@ -3326,7 +3955,11 @@ function isWorkerJob(jobId) {
   return WORKER_JOB_REGEX.test(jobId);
 }
 function defenderRole(hero) {
-  return isWorkerJob(hero?.job) ? 'worker' : 'combat';
+  // 生產系職業（農夫、礦工、藥劑師、鍛造師…）以前一律當「工人」，
+  // 戰鬥時會被留在鎮內不出手，導致藥劑師整晚站著、戰報永遠「治療 0」。
+  // 現在：帶治療技能的生產職業照樣算戰鬥單位，只有純生產職業才留守。
+  if (!isWorkerJob(hero?.job)) return 'combat';
+  return heroSkillProfile(hero) === 'heal' ? 'combat' : 'worker';
 }
 
 const TAUNT_DEFENDER_JOBS = new Set(['knight', 'angelknight', 'beastrider', 'berserker', 'gateguard', 'earthwalker', 'hearn', 'eleora', 'chaosannihilation']);
@@ -3416,14 +4049,16 @@ function defenseReadinessPreview() {
   const avgPower = pool.length ? Math.round(pool.reduce((sum, m) => sum + (m.power || 0), 0) / pool.length) : 10;
   const avgHp = pool.length ? Math.round(pool.reduce((sum, m) => sum + (m.hp || 0), 0) / pool.length) : 40;
   const bossIds = ['siege-rhino', 'siege-octopus', 'boss'];
-  const bossTemplate = wave % 5 === 0
+  const bossTemplate = isSiegeBossWave(wave)
     ? bossIds.map(id => MONSTERS.find(m => m.id === id)).filter(Boolean)[Math.floor((wave - 1) / 5) % bossIds.length]
     : null;
   const bossPower = bossTemplate ? Math.round((bossTemplate.power || 0) * combatScale * 1.08) : 0;
   const bossHp = bossTemplate ? Math.round((bossTemplate.hp || 0) * 2.15 * hpScale) : 0;
   const normalCount = bossTemplate ? Math.max(0, enemyCount - 1) : enemyCount;
-  const enemyPower = bossPower + Math.round(avgPower * combatScale * normalCount);
-  const enemyHpEstimate = bossHp + Math.round(avgHp * 1.72 * hpScale * normalCount);
+  // v747：原本 enemyPower 沒乘 atkMult，實測出現「敵總戰力 203、我方 2785、守得住」的夜晚
+  // 卻承傷 3,400。至少要把攻擊倍率算進去，讓兩個數字在同一個尺度上。
+  const enemyPower = bossPower + Math.round(avgPower * combatScale * (threat.atkMult || 1) * normalCount);
+  const enemyHpEstimate = bossHp + Math.round(avgHp * 1.72 * hpScale * (threat.hpLengthPush || 1) * normalCount);
   const powerGap = Math.max(0, enemyPower - totalPower);
   const wall = state.defense.wall;
   const tower = state.defense.tower;
@@ -3785,7 +4420,7 @@ function archiveSafetyPreview() {
     if (!Number.isFinite(Number(amount)) || Number(amount) < 0) addIssue('error', 'resource', `${RESOURCE_LABELS[key] || key} 數值異常`);
     if (key !== 'coin' && Number(amount) > cap) addIssue('warning', 'resource', `${RESOURCE_LABELS[key] || key} 超過倉庫上限 ${Math.floor(Number(amount) || 0)}/${cap}`);
   });
-  if (!Number.isInteger(Number(state.stamina)) || Number(state.stamina) < 0 || Number(state.stamina) > 100) addIssue('error', 'stamina', '體力超出合法範圍');
+  if (!Number.isInteger(Number(state.stamina)) || Number(state.stamina) < 0 || Number(state.stamina) > STAMINA_MAX) addIssue('error', 'stamina', '體力超出合法範圍');
   const heroIds = new Set(state.roster.map(hero => Number(hero.uid)));
   state.equipment.forEach(eq => {
     if (!EQUIPMENT_POOL.some(template => template.id === eq.templateId)) addIssue('error', 'equipment', `未知裝備模板 ${eq.uid}`);
@@ -3801,7 +4436,7 @@ function archiveSafetyPreview() {
     if (eq && !eq.slots.map(Number).includes(Number(card.uid))) addIssue('error', 'card', `卡片 ${card.name} 的鑲嵌關係不一致`);
     if (!Number.isInteger(Number(card.level)) || Number(card.level) < 1 || Number(card.level) > MAX_SOCKET_CARD_LEVEL) addIssue('error', 'card', `卡片 ${card.name} 等級超出範圍`);
   });
-  if (state.roster.length > rosterCap()) addIssue('warning', 'roster', `同伴名額 ${state.roster.length}/${rosterCap()} 超出上限`);
+  if (combatRosterCount() > rosterCap()) addIssue('warning', 'roster', `名冊 ${rosterCapText()} 超出上限`);
   const validAssignments = ['idle', 'defense', 'world', 'outpost', ...Object.keys(state.buildings || {})];
   state.roster.forEach(hero => {
     if (!validAssignments.includes(hero.assignment)) addIssue('warning', 'roster', `${hero.name} 的編制狀態異常`);
@@ -4181,7 +4816,22 @@ function adjustedRecipeCost(cost) {
 }
 
 function emptyCombatReport() {
-  return { attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0, skills: 0, moves: 0, targetSwitches: 0 };
+  // defenderStatused：我方被上狀態的次數（跟「我方施加狀態」的 statuses 分開，避免一晚被算成幾百次）。
+  return { attacks: 0, damage: 0, taken: 0, heal: 0, crits: 0, misses: 0, statuses: 0, taunted: 0, skills: 0, moves: 0, targetSwitches: 0, defenderStatused: 0, dotTaken: 0, setSkillProcs: 0 };
+}
+
+// iframe 送來的是「本場累計」計數，這裡只累加增量；同一場用 report._setSkillSeen 記住上次的值。
+function addSetSkillProcs(report, totals) {
+  if (!report || !totals) return;
+  const seen = report._setSkillSeen || (report._setSkillSeen = {});
+  let delta = 0;
+  ['shield', 'bastion', 'echo', 'tempo'].forEach(key => {
+    const now = Math.max(0, Math.round(Number(totals[key]) || 0));
+    const before = Math.max(0, Number(seen[key]) || 0);
+    if (now > before) delta += now - before;
+    seen[key] = now;
+  });
+  if (delta > 0) addReportStat(report, 'setSkillProcs', delta);
 }
 
 function addReportStat(report, key, amount = 1) {
@@ -4202,6 +4852,7 @@ function combatReportAnalysis(report) {
   const skills = Number(r.skills) || 0;
   const moves = Number(r.moves) || 0;
   const targetSwitches = Number(r.targetSwitches) || 0;
+  const setSkillProcs = Number(r.setSkillProcs) || 0;
   const missRate = attacks > 0 ? misses / attacks : 0;
   const healRatio = taken > 0 ? heal / taken : 1;
   const sustainGap = Math.max(0, taken - heal);
@@ -4214,10 +4865,25 @@ function combatReportAnalysis(report) {
   // 隊伍裡明明有藥劑師、但本晚沒人受傷時，戰報原本照樣寫「補上治療角色」，玩家會以為補師沒作用。
   const squadUnits = state.battle?.defenders || state.world?.defenders || [];
   const squadHealers = squadUnits.filter(unit => unit.skillProfile === 'heal' || /heal|tonic|elixir|potion/i.test(String(unit.skill?.id || ''))).length;
+  // 實機第 22 晚：藥劑師明明在守軍名單、也「戰鬥型／不嘲諷」，但治療量 0 而且全滅。
+  // 真正原因是她 HP 53 開場就被 8 隻怪集火倒下 —— 原本的文案卻叫玩家「確認藥劑師設駐守防守」，
+  // 玩家照做一百次也沒用。這裡先分辨「她是倒了」還是「根本沒參戰」。
+  const squadHealersDown = squadUnits.filter(unit => (unit.skillProfile === 'heal' || /heal|tonic|elixir|potion/i.test(String(unit.skill?.id || ''))) && unit.dead).length;
   if (heal < taken * 0.6 && taken > 10) {
-    if (squadHealers > 0 && heal === 0) {
-      causes.push('有治療角色但本晚治療量 0（承傷太輕，沒人需要補）');
-      recommendations.push('想把治療換成輸出也可以；承傷變高時記得把藥劑師放回守城');
+    if (squadHealers > 0 && heal === 0 && squadHealersDown > 0) {
+      causes.push(`治療角色開場就被擊倒（${squadHealersDown} 名，血量太低撐不住集火），本晚治療量 0`);
+      recommendations.push('先給治療角色加血裝備（她血量太低）、升級城牆吸收傷害，或先減少同時上場的脆皮人數');
+    } else if (squadHealers > 0 && heal === 0) {
+      // 真正的原因通常不是「沒人需要補」，而是補師被當工人留在鎮內（role: worker）沒參戰。
+      causes.push('有治療角色但本晚治療量 0（補師沒實際參戰或沒人掉到需要補的血線）');
+      recommendations.push('確認藥劑師設「駐守防守」而不是生產工人；承傷偏高時治療才有意義');
+    } else if (squadHealers > 0) {
+      // 已經有補師卻補不回來：問題在補師等級／治療裝備，不是「沒帶補師」。
+      const healPct = Math.round((heal / Math.max(1, taken)) * 100);
+      causes.push(`治療量跟不上承傷（覆蓋 ${healPct}%）`);
+      recommendations.push(healPct >= 30
+        ? '續航吃緊但還撐得住：連續兩晚失敗時先全隊休養，或換更高階藥劑師'
+        : '補師等級與治療裝備偏低：可換更高階藥劑師，或先備好治療藥水');
     } else {
       causes.push('治療不足以覆蓋承傷');
       recommendations.push('補上治療角色或保留治療藥水');
@@ -4236,7 +4902,7 @@ function combatReportAnalysis(report) {
     recommendations.push('攜帶中毒、燃燒、減益或控制角色測試');
   }
   if (attacks === 0 && damage === 0 && taken === 0) causes.push('尚無戰鬥資料');
-  const text = `戰報分析：傷害 ${damage}｜承傷 ${taken}｜治療 ${heal}｜未命中 ${Math.round(missRate * 100)}%｜嘲諷 ${taunted}｜狀態 ${statuses}｜技能 ${skills}｜走位 ${moves}｜目標切換 ${targetSwitches}${causes.length ? `｜${causes.join('、')}` : '｜節奏平穩'}`;
+  const text = `戰報分析：傷害 ${damage}｜承傷 ${taken}｜治療 ${heal}｜未命中 ${Math.round(missRate * 100)}%｜嘲諷 ${taunted}｜狀態 ${statuses}｜技能 ${skills}｜走位 ${moves}｜目標切換 ${targetSwitches}${setSkillProcs ? `｜套裝技能觸發 ${setSkillProcs}` : ''}${causes.length ? `｜${causes.join('、')}` : '｜節奏平穩'}`;
   return { report: r, metrics: { attacks, damage, taken, heal, crits, misses, statuses, taunted, skills, moves, targetSwitches, missRate, healRatio, sustainGap }, causes, recommendations, text };
 }
 
@@ -4259,10 +4925,12 @@ function reportHtml(report) {
     ['暴擊', r.crits],
     ['未命中', r.misses],
     ['狀態觸發', r.statuses],
+    ['我方中狀態', r.defenderStatused],
     ['嘲諷吸引', r.taunted],
     ['技能施放', r.skills],
     ['走位/狀態切換', r.moves],
-    ['目標切換', r.targetSwitches]
+    ['目標切換', r.targetSwitches],
+    ['套裝技能觸發', r.setSkillProcs]
   ];
   return `<div class="loot-section"><span>戰鬥回報</span><div class="loot-chips">${rows.map(([label, value]) => `<span class="loot-chip">${label} ${Number(value) || 0}</span>`).join('')}</div><div class="stat-line muted">${analysis.text}</div></div>${reportAdviceHtml(r)}`;
 }
@@ -4273,23 +4941,133 @@ function statusLegendHtml() {
 
 const SIEGE_MID_WAVE = 5;
 
+// 首領波（每 5 晚）在第 1～5 晚只會是「精英波」：新手那時通常只有 2 人、沒有治療，
+// 真的塞一隻首領進去就是必敗，而且畫面上完全看不出是設計還是做壞。
+// 從第 10 晚起才是真正的守城首領。所有「wave % 5」判斷都要走這一個入口，避免只在某處改到。
+function isSiegeBossWave(wave) {
+  const w = Math.max(0, Number(wave) || 0);
+  return w % 5 === 0 && w >= 10;
+}
+
 function siegeThreat(wave) {
   const w = Math.max(1, Math.round(Number(wave) || 1));
   const late = Math.max(0, w - SIEGE_MID_WAVE + 1);
+  // 連敗救濟：新手（只有主角 + 保底同伴、沒治療）連兩晚撤退後就會卡在「資源 -20% → 更沒力 → 再撤退」。
+  // 連續撤退 2 次起，敵人的數量與強度都會下調，贏一場就歸零。
+  const streak = Math.max(0, Number(state?.stats?.defeatStreak) || 0);
+  // 實機連敗到 18 晚仍然場場輸：原本救援上限只到 30% 減免，
+  // 對「全普通職、沒有治療」的隊伍完全拉不回來。放寬到最多 55%。
+  const relief = streak >= 1 ? Math.min(0.55, 0.1 * streak) : 0;
   const tier = w <= 4 ? 'tutorial' : w <= 8 ? 'mid' : 'late';
   // 實機試玩：原本 day5/day6 就算四人守城（含 Lv.8 主角）也必敗，
   // 因為怪物數量與 HP 長得比玩家的養成快。這裡把曲線壓到「練一練就守得住」。
   // 實機試玩到第 30 天：6 人守軍戰力 478 對敵 153，後期幾乎躺著守 → 第 25 天後再慢慢加壓，
   // 讓「建城／換裝／補治療」在後期仍然有意義，但不至於一下打回連敗。
   const deep = Math.max(0, w - 25);
+  // 攻城強度改以「玩家自己的守軍戰力」為錨：實機第 65 晚，守軍戰力 400 出頭，
+  // 首領卻已經長到 HP 920 —— 因為難度只看晚數，玩家練不動時晚數照樣往上加。
+  // 現在拿守軍戰力對一條成長參考線：落後的隊伍敵人會被壓下來，練起來就自然回升（最多 +15%）。
+  const squadPower = Math.max(1, accountStrength());
+  // 實玩 D66：守軍戰力 620、敵方 scale 3.11、9 隻怪一晚承傷 1008 直接全滅。
+  // 晚數一路加、玩家戰力卻只從 340 長到 620，期望值太快被晚數甩開 → 基準線改陡。
+  // v750：參考線固定在「玩家目前的天數」，不是「正在計算的那一波」。
+  // 平常 state.day === wave、結果完全一樣；但預覽未來波次（或測試直接算第 10 波）時，
+  // 用當天參考線才不會出現「同一支守軍在第 10 波反而比第 1 波好打」的假象。
+  const anchorDay = Math.max(1, Number(state?.day) || w);
+  const expectedPower = 150 + anchorDay * 10;
+  const powerRatio = squadPower / expectedPower;
+  // v725：錨定玩家總強度是對的方向，但上限 1.15 等於「練到 D145、總強度 4350
+  // 對上參考線 1600（2.7 倍）也只換到 +15%」，夜晚因此 10 秒結束、守城變成簽到。
+  // 這裡改成「超出參考線的部分打折計入」：1.15 以內照舊 1:1，超出部分只算 30%，
+  // 上限 1.6 —— 練得越強敵人越硬，但不會因為玩家練太快就被一拳打爆。
+  const playerFactor = powerRatio <= 1.15
+    ? Math.max(0.5, powerRatio)
+    : Math.min(1.6, 1.15 + (powerRatio - 1.15) * 0.3);
+  // 血量吃更重的權重：練到 2.7 倍參考線時，怪的總血量要跟著長到打得完 20 秒以上，
+  // 否則夜晚會變成「5 秒清場、守城只是簽到」。上限 3.0 避免無限膨脹。
+  // 下限 0.5 → 0.75：參考線 expectedPower 會隨晚數長大，落後的玩家 powerRatio 於是逐晚變小，
+  // 0.5 的下限讓「第 10 晚的怪比第 1 晚還軟」，smoke 的「攻城曲線要遞增」也因此炸掉。
+  // 打折照給（弱隊仍然比較好過），但不能把曲線本身吃掉。
+  // v749：不再對「落後玩家」打折（原本 ratio < 1.15 會把怪物血量壓到 ×0.5～×0.75）。
+  // 問題是參考線 expectedPower 隨晚數長大：不練功的玩家 ratio 逐晚變小，
+  // 於是「第 10 晚的怪比第 1 晚還軟」——這在實際遊戲裡很荒謬，smoke 的遞增曲線也會炸。
+  // 現在只有「練得比參考線強」才加血量（×1 起跳，上限 ×3），落後的救濟交給連敗 relief。
+  // v758：實測練到 2.7 倍參考線時，單隻怪血量 ×1.9、再乘 9 隻，我方 39 秒打 6,203 仍清不完。
+  // 係數 1.2 → 0.95、上限 3.0 → 2.6，讓「清得完」回到 30～45 秒，而不是靠撤退結束。
+  const hpFactor = Math.max(1, Math.min(2.6, 1.15 + (powerRatio - 1.15) * 0.95));
+  const baseCount = Math.max(2, Math.min(
+      w <= 8 ? 3
+        : w <= 20 ? Math.min(9, 3 + Math.ceil((w - 9) / 2))
+          // 實機第 23 晚：4 人守軍、主角 Lv.5、沒有治療，前晚 4 隻已經全滅，
+          // 這一晚直接跳到 7 隻（20 晚前是 4 隻、21 晚起吃「8 隻上限」）。
+          // 一次跳 3 隻玩家根本沒有中間的練功窗口 → 改成 20 晚後每 6 晚 +1，
+          // 30 晚才回到 8 隻。
+          // v758 實測 D146/D147（8 人守軍、戰力 2565、1 補師）：非首領夜固定 9 隻，
+          // 承傷 3,310／3,783 連續兩晚撤退，而第 145 晚（首領波只有 5 隻）卻輕鬆過。
+          // 「平常夜比首領夜更硬」完全反了 → 後期非首領夜上限 9 → 7。
+          : Math.min(7, 5 + Math.floor((w - 20) / 8)),
+      2 + Math.ceil(w * 0.5),
+      Math.min(10, 8 + Math.floor(deep / 5)),
+      // 實機第 51～56 晚（4 人守軍、總戰力 487）：8 隻怪同時圍上來，一晚承傷 739～886、
+      // 攻擊只有 21～47 次，撐不住就直接撤退。修掉跨夜殘血後這已經是「真實長戰」，
+      // 但 4 人打 2 倍數量的怪還是過硬 → 4 人最多 7 隻、5 人 9 隻（×1.75）。
+      // 怪數也不能看「今晚派幾個人」：那同樣能被少派人鑽空子。
+      // 改成看名冊上限（兵營）—— 名額是你花資源升上來的真實力。
+      Math.max(3, Math.round(fieldCap() * 1.15) - (playerFactor < 0.7 ? 1 : 0))
+    ));
+
   return {
     wave: w,
     tier,
     // 第 25 天後敵人也會慢慢變多（上限 10），否則後期永遠是 8 隻、越打越沒壓力。
-    enemyCount: Math.min(2 + Math.ceil(w * 0.5), Math.min(10, 8 + Math.floor(deep / 5))),
-    hpScale: (1 + w * 0.035 + late * 0.012) * (1 + deep * 0.02),
-    combatScale: (0.55 + w * 0.035 + late * 0.012) * (1 + deep * 0.015),
-    bodyHpMult: tier === 'tutorial' ? 1.1 : tier === 'mid' ? 1.2 : 1.3,
+    // 起步期（1～8 晚）玩家通常只有 2 人、主角還只有 Lv.2～4 且沒裝備，
+    // 6 隻怪圍 2 個人的結果是「主角一定倒、然後全員撤退」，連兩晚就卡死。
+    // 這裡把起步期的怪數壓到 2→3 隻，第 9 晚之後才回到正常曲線。
+    // 實機第 18 晚：3 人守軍（主角 Lv.3、凱洛 Lv.3、伐木者 Lv.2）對上 8 隻怪，
+    // 打 507 傷害、承傷 220 仍然全滅 —— 3 人清不掉 8 隻的總血量，城牆先被打爆。
+    // 「人數吃虧」不能只在預估列寫警告，敵人數量要真的跟守軍人數掛鉤：
+    // 守軍 3 人最多 6 隻、4 人 8 隻、5 人以上才 10 隻。少於 3 人也給 3 隻上限，避免一開場就無解。
+    // 實況：spawnNight 用 `Math.max(3, enemyCount - (首領波 ? 4 : 0))` 決定真的來幾隻，
+    // 但預估列直接印 threat.enemyCount → 新檔預估「2 隻」實際 3 隻、首領波預估「7 隻」實際 3 隻。
+    // 玩家第一晚就發現數字對不上，之後的預估全不可信。這裡統一成同一個數字。
+    enemyCount: Math.max(2, baseCount - Math.min(2, Math.max(0, streak - 1))),
+    // 真正會出現在場上的數量（spawnNight 的規則）：首領波少 4 隻小怪，最少 3 隻。
+    actualCount: Math.max(3, Math.max(2, baseCount - Math.min(2, Math.max(0, streak - 1))) - (isSiegeBossWave(w) ? 4 : 0)),
+    // v542 修掉「快照每幀把守軍血量補滿」之後，夜晚才第一次變成真打：
+    // 同一個第 43 晚從「輕鬆守住」變成 6 人全撤退（承傷 863、治療 65）。
+    // 這裡把中後期曲線壓回真實戰鬥該有的難度：怪的傷害與血量成長都調緩，
+    // 讓「6 人中等編成 + 1 補師」能守住普通夜，首領波才需要補牆、補裝備。
+    // 第 9 晚是斷崖：起步保護在第 8→9 晚一刀切掉，怪物同時換成更硬的模板，
+    // 實機第 8 晚承傷 7、第 9 晚承傷 222（直接全滅）。保護改成從第 9 晚線性淡出到第 14 晚。
+    earlyGuard: w <= 8 ? 0.65 : Math.max(0.65, Math.min(1, 1 - Math.max(0, 14 - w) * 0.07)),
+    // v725：血量用比攻擊更陡的係數。原因是「打不打得動」取決於我方輸出，
+    // 而我方輸出跟裝備一起暴漲（D145 守軍戰力 2367、單隻怪只有 730 血，5 隻 10 秒清光）。
+    // 攻擊維持 playerFactor（1.6 上限），避免一次拉太硬直接秒人。
+    powerRatio,
+    // v728：戰鬥長度補正（只影響怪物血量）。值放在 threat 裡，預估列與生成共用同一個數字，
+    // 不然「預估敵方戰力」會跟實際打起來的硬度對不上。
+    hpLengthPush: Math.min(2.0, Math.max(1, 1 + (Math.max(0, powerRatio - 1.3)) * 0.75)),
+    hpScale: (1 + (w <= 20 ? w * 0.024 : 0.48 + (w - 20) * 0.010) + late * 0.003) * (1 + Math.min(0.3, deep * 0.004)) * (1 - relief * 0.5) * hpFactor,
+    playerFactor,
+    // 起步期教學保護：實機第 5～7 晚連續撤退，血量交換是「我方 194 傷害／承傷 215」，
+    // 兩隻角色 209 總血被 3 隻小怪磨光。起步期（1～8 晚）敵人傷害再降 35%，
+    // 讓玩家有餘裕去建城牆、補裝備、開引導任務，而不是每晚上線看角色躺下。
+    // 實機第 12 晚：5 隻怪在「六回合內」打出 218 承傷（我方總血 217），戰鬥約 6 秒就結束，
+    // 我方只打出 5 次攻擊 —— 也就是「一開場就被集火打死」，玩家看到的是滿血進場、瞬間躺平。
+    // 中前期基礎傷害再降（0.45 → 0.35），讓 5 隻怪的火力落在 8 秒以上，玩家才有時間清怪。
+    combatScale: (0.45 + (w <= 20 ? w * 0.02 : 0.4 + (w - 20) * 0.012) + late * 0.002) * (w <= 8 ? 0.65 : Math.max(0.65, Math.min(1, 1 - Math.max(0, 14 - w) * 0.07))) * (1 + Math.min(0.32, deep * 0.004)) * (1 - relief) * (0.72 + 0.28 * playerFactor),
+    relief, defeatStreak: streak,
+    // 只調 combatScale 對「整數化的怪物 atk」幾乎沒用：12 × 0.68 和 12 × 0.63 都會四捨五入成 8，
+    // 所以第 12、13 晚明明調降了係數，實機承傷還是 218 / 220。這裡改成在 atk 上再乘一個折扣，
+    // 前期（1～8 晚）0.6、9～14 晚 0.75，15 晚之後恢復 1。
+    // v726：攻速／傷害要跟上「玩家練得比參考線快」的部分，否則 D145 一場只承傷 491，
+    // 五隻怪打 25 下等於在幫玩家抓癢。這裡用同一個 powerRatio，但只取 0.75 倍、上限 1.9，
+    // 讓「練太強 → 怪更痛」成立，同時避免一刀回到必敗。
+    atkMult: (w <= 8 ? 0.9 : w <= 14 ? 0.85 : 1)
+      * (tier === 'late' ? Math.min(1.5, Math.max(1, powerRatio * 0.6)) : 1),
+    // 前期怪血太薄：8 人滿編 7 次攻擊就清完 3 隻、承傷 0，戰報看起來像「怪物沒打人」。
+    // 教學期血量提到 1.9 倍，讓 D1–8 也能打到 12～20 次攻擊、承傷落在個位數到十幾。
+    bodyHpMult: tier === 'tutorial' ? 1.9 : w <= 14 ? 1.35 : tier === 'mid' ? 1.2 : 1.3,
     reinforcementCount: Math.min(1 + Math.floor(w / 4) + Math.floor(late / 4), 4),
     reinforcementScale: 0.8 + w * 0.06 + late * 0.03
   };
@@ -4331,6 +5109,29 @@ function defensePower() {
   return defenders().reduce((sum, h) => sum + combatPower(h), 0) + towerBonus + defenseBuildingBonuses().bonusPower;
 }
 
+// 隱藏的「帳號總強度」：攻城強度的錨點，數字不顯示給玩家。
+// 你點出的漏洞：原本拿「當晚守軍戰力」當錨，玩家只要故意少派人、讓主力掛傷，
+// 今晚的敵人就自動變弱 —— 空城反而最安全。這裡改成只算「你真正養出來的東西」：
+// 全名冊（含候補、含傷兵）的實戰力、裝備、建築，跟你今晚派幾個人上場無關。
+function accountStrength() {
+  const all = Array.isArray(state.roster) ? state.roster : [];
+  // 只取「最強的 fieldCap() 個人」（＝你真正能上場的上限），不是全名冊總和：
+  // 全名冊會讓「抽到一堆用不上的新兵」也把敵人養強，變成抽卡反而害自己。
+  // 也不看傷兵狀態，掛傷不會讓今晚的怪變弱。
+  const topPower = all
+    .map(h => combatPower(h))
+    .sort((a, b) => b - a)
+    .slice(0, Math.max(2, fieldCap()))
+    .reduce((sum, v) => sum + v, 0);
+  const towerPower = state.defense?.tower?.plot ? (state.defense.tower.power || 0) : 0;
+  const wallPower = state.defense?.wall?.plot ? Math.round((state.defense.wall.maxHp || state.defense.wall.hp || 0) * 0.05) : 0;
+  const barracksPower = (state.defense?.barracks?.level || 0) * 10;
+  // 收集度與大世界推進原本也折算成「總強度」（codex ×2、區域 ×10，上限 200）。
+  // 實玩 D67：圖鑑收到 40+ 隻重複角色，明明場上戰力沒變，playerFactor 被推到 1.15，
+  // 敵人直接被判定「你已經很強」而加壓 —— 抽卡反而害自己。改成只算真正能上場的東西。
+  return Math.max(1, Math.round(topPower + towerPower + wallPower + barracksPower));
+}
+
 function worldSkillBarHtml() {
   const heroes = worldDefenders();
   if (!heroes.length) return '<span class="muted">尚未指派大世界角色</span>';
@@ -4352,6 +5153,13 @@ function zoneById(id) {
 
 function currentZone() {
   return zoneById(state.world && state.world.zoneId);
+}
+
+// 大世界一鍵組隊要對標的「這區大概多強」。野怪是出發時才擲出來的，
+// 這裡用區域等級上限粗估（Lv.10 → 約 230），只用來決定要派幾個人、值不值得出發。
+function zoneThreatEstimate(zone = currentZone()) {
+  const lvMax = Math.max(...(String(zone.level || 'Lv.1').match(/\d+/g) || ['1']).map(Number));
+  return Math.max(80, Math.round(lvMax * 20 * 1.15));
 }
 
 function selectWorldZone(zoneId) {
@@ -4488,7 +5296,13 @@ function zoneLockReasonText(targetZone) {
 
 function worldExpGain(zone, isBoss = false) {
   const base = isEarlyRegularZone(zone) ? 7 : 3;
-  return base + Math.floor((zone?.minLevel || 1) / 10) + (isBoss ? 4 : 0);
+  const minLevel = Number(zone?.minLevel) || 1;
+  // 野外是主要練功來源，卻固定只給 7：等級一高就完全追不上門檻。
+  const scaled = Math.round(expNextThreshold(minLevel) * 0.1);
+  const gain = Math.max(base + Math.floor(minLevel / 10) + (isBoss ? 4 : 0), scaled);
+  // 首領戰要花 25 體力、3-4 分鐘，經驗卻只跟野外一樣，玩家沒有理由打王。
+  // 首領經驗 x1.6（其餘獎勵不動），讓打王本身也是一條養成路線。
+  return isBoss ? Math.round(gain * 1.6) : gain;
 }
 
 function targetEnemy() {
@@ -4797,7 +5611,7 @@ function earlyNightBlocker() {
     if (injuredAll.length) {
       return { key: 'injured-idle', text: `目前沒有可守城的角色：${injuredAll.map(h => h.name).join('、')} 受傷中，先到「👥 同伴」按「治療」或「休息」，再把有裝備的角色設為「駐守防守」。` };
     }
-    return { key: 'no-defense', text: '尚無守城戰力：到「👥 同伴」把角色設為「駐守防守」，或先建哨塔。' };
+    return { key: 'no-defense', text: '尚無守城戰力：到「👥 同伴」把角色設為「駐守防守」，或先建箭塔。' };
   }
   return null;
 }
@@ -4807,30 +5621,194 @@ function siegeEnemyPowerEstimate(wave) {
   const threat = siegeThreat(wave);
   const pool = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
   const avgPower = pool.length ? pool.reduce((sum, m) => sum + m.power, 0) / pool.length : 30;
-  return Math.round(avgPower * threat.combatScale * threat.enemyCount);
+  // v747：乘上 atkMult，否則「敵總戰力 203 對我方 2,785」看起來穩贏，實際承傷 3,400。
+  return Math.round(avgPower * threat.combatScale * (threat.atkMult || 1) * (threat.actualCount || threat.enemyCount));
 }
 function nightSiegeForecast() {
   const wave = Math.max(1, Number(state.day) || 1);
   const threat = siegeThreat(wave);
   const enemyPower = siegeEnemyPowerEstimate(wave);
   const power = defensePower();
-  const ratio = enemyPower > 0 ? power / enemyPower : 1;
-  const verdict = ratio >= 1.1 ? '守得住' : ratio >= 0.8 ? '勉強' : '偏弱';
-  const tip = ratio >= 0.8 ? '' : '：可再派人「駐守防守」、建哨塔／城牆，或先撐過今晚再補';
-  // 每 5 晚是首領波，但畫面上完全看不出來，玩家會以為只是普通一晚，被打爆才發現。
-  const bossNote = wave % 5 === 0 ? '｜⚠️ 首領波：本晚會有守城首領，建議先補治療角色、城牆與嘲諷前排' : '';
   // 戰報治療量一直是 0，玩家卻不知道是「隊伍裡根本沒有治療角」。
   const healers = defenders().filter(h => heroSkillProfile(h) === 'heal').length;
+  // 首領波實際比預估硬很多：第 35 晚顯示「守得住 508 對 247」，結果 6 人全撤退。
+  // 首領要額外算一份戰力，且沒有治療角時再往上加，寧可講話保守也不要騙玩家。
+  const isBossWave = isSiegeBossWave(wave);
+  // 第 5 晚是「精英波」：沒有首領，但怪比平常硬一點，讓玩家知道每 5 晚有節點。
+  let effectiveEnemy = Math.round(enemyPower * (isBossWave ? (healers ? 1.7 : 2.1) : 1));
+  // 戰力總和比不代表打得過：實機第 5 晚顯示「137 對 28（守得住）」，
+  // 結果 5 隻怪圍 2 個人，兩人撤退、承傷 95。這裡把「幾隻怪對幾個人」算進去。
+  const squadSize = Math.max(1, defenders().length);
+  const crowd = (threat.actualCount || threat.enemyCount) / squadSize;
+  const crowdMult = crowd >= 2 ? 1.5 : crowd >= 1.3 ? 1.2 : 1;
+  effectiveEnemy = Math.round(effectiveEnemy * crowdMult);
+  const ratio = effectiveEnemy > 0 ? power / effectiveEnemy : 1;
+  // 閾值上調：以前 1.25 就寫「守得住」，實測照樣翻車；寧可保守。
+  // 實機第 16 晚：2 人守軍戰力 160、敵總戰力 31，畫面寫「守得住」，
+  // 結果 4 隻怪圍 2 個人，只打出 9 次攻擊就兩個都倒。戰力總和比在高壓人數下會說謊，
+  // 所以「守軍 <3 人 且 怪 ≥4 隻」時一律不給「守得住」，最多「勉強（人數吃虧）」。
+  const outnumbered = squadSize < 3 && (threat.actualCount || threat.enemyCount) >= 4;
+  const verdict = outnumbered
+    ? (ratio >= 2.6 ? '勉強（人數吃虧）' : '偏弱（人數吃虧）')
+    : (ratio >= 1.9 ? '守得住' : ratio >= 1.2 ? '勉強' : '偏弱');
+  const crowdNote = crowd >= 1.3 ? `｜⚠️ ${threat.enemyCount} 隻怪對上 ${squadSize} 名守軍：人數吃虧，容易被圍攻` : '';
+  const bossRiskNote = isBossWave && squadSize < 3
+    ? '｜⛔ 首領波守軍不足（建議 3 人以上＋至少 1 個治療）：這一晚撤退機率高'
+    : isBossWave && squadSize >= 3 && !healers
+      ? '｜⛔ 首領波沒有治療角色：長戰會被磨光，建議先完成「裝備鍛造」引導拿進階藥劑師'
+      : '';
+  const eliteNote = wave % 5 === 0 && !isBossWave ? '｜🗡️ 精英波：沒有首領，但怪物比平時硬一些' : '';
+  // v728：玩家練得比同晚參考線快時，敵人血量會被上調（公平縮放）。一定要寫出來，
+  // 否則玩家只會覺得「我變強了怎麼反而打更久」，以為是 bug。
+  // v747：戰力數字對不上體感時，直接給「上一晚實際打了多少」。
+  const lastReport = (state.battle && state.battle.combatReport) || null;
+  // 戰報裡根本沒有 win 欄位（emptyCombatReport 沒有這個 key），所以「撤退」永遠不會顯示：
+  // 實測連輸兩晚，預估列還是寫「上一晚實測…（過關）」，把撤退講成過關。
+  // 改用連敗計數判定：贏一場會歸零，輸一場 +1。
+  const lastLost = Number(state.stats?.defeatStreak) > 0;
+  const lastNote = lastReport && (lastReport.taken || 0) > 0
+    ? `｜📊 上一晚實測：承傷 ${Math.round(lastReport.taken)}／治療 ${Math.round(lastReport.heal || 0)}（${lastLost ? '撤退' : '過關'}）`
+    : '';
+  const stretchNote = (threat.hpLengthPush || 1) > 1.05
+    ? `｜⚖️ 守軍總強度已超出同晚參考線：本晚敵人血量依比例上調 ×${(threat.hpLengthPush).toFixed(1)}（練越強、夜戰越長，不是變難打不死）`
+    : '';
+  // 玩家不知道「家園建築也在算守城戰力」：連續撤退時只知道補人，卻沒發現空地一直空著。
+  const towerState = state.defense?.tower || {};
+  const wallState = state.defense?.wall || {};
+  const buildNote = !towerState.plot
+    ? `｜🏗️ 空地還空著：建 🗼 箭塔（塔戰力）、🧱 城牆（吸收傷害）都能直接加守軍戰力，現在 0`
+    : (!wallState.plot ? '｜🏗️ 還沒有 🧱 城牆：城牆能吸收一部分傷害，建議補上' : '');
+  const reliefNote = threat.relief > 0
+    ? `｜🛟 已連續撤退 ${threat.defeatStreak} 次：本晚敵人已下調（怪數 -${Math.min(2, Math.max(0, threat.defeatStreak - 1))}、強度 -${Math.round(threat.relief * 100)}%），先休養再打`
+    : '';
+  // 新手前幾晚敵人刻意很少（有保底同伴），但畫面上只寫「守得住」，
+  // 玩家會以為整款遊戲都這麼軟。這裡明講是教學波。
+  const waveTag = wave <= 3
+    ? '🔰 教學波（怪物較少，先熟悉指派與城牆）｜'
+    : wave <= 8
+      ? '🌱 起步波（壓力還輕，可開始補生產與裝備）｜'
+      : '';
+  const tip = ratio >= 0.9 ? '' : '：可再派人「駐守防守」、建箭塔／城牆，或先撐過今晚再補';
+  // 難度會跟著守軍戰力浮動，玩家看到敵人變弱要有一個說法，不然會以為系統在放水或壞了。
+  // 校正倍率是內部數字，不給玩家看（否則等於告訴他「少派人就打得到弱怪」）。
+  const calibrateNote = threat.playerFactor < 0.95
+    ? '｜🎚️ 今晚敵人強度已依你的整體戰力自動調整'
+    : '';
+  // 每 5 晚是首領波，但畫面上完全看不出來，玩家會以為只是普通一晚，被打爆才發現。
+  // 實機：首頁只寫「首領波」，玩家完全不知道自己今晚要打誰、多硬（實測 D16 撞上 HP 337 的攻城巨人）。
+  const bossPick = ['siege-rhino', 'siege-octopus', 'boss']
+    .map(id => MONSTERS.find(m => m.id === id))
+    .filter(Boolean)[Math.floor((wave - 1) / 5) % 3];
+  const bossHpForecast = bossPick ? Math.round(bossPick.hp * 1.35 * (threat.hpScale || 1)) : 0;
+  const bossNote = isBossWave
+    ? `｜⚠️ 首領波：本晚 ${bossPick ? `${bossPick.icon || ''}${bossPick.name}（HP 約 ${bossHpForecast}）` : '守城首領'}` +
+      ` 會帶 ${Math.max(0, (threat.actualCount || threat.enemyCount) - 1)} 隻小怪一起來（已算進預估），建議先補治療角色、城牆與嘲諷前排`
+    : '';
   // 玩家看到「治療 0」卻不知道治療角從哪來：進階藥劑師是引導任務「裝備鍛造」的固定獎勵。
   const hasHerbalist = [...state.roster, ...(state.reserveRoster || [])].some(h => JOBS.find(j => j.id === h.job)?.skill && heroSkillProfile(h) === 'heal');
   const refineClaimed = Boolean(state.milestones?.claimed?.['refine-1']);
-  const healSource = !hasHerbalist && !refineClaimed ? '（免費取得：完成引導任務「裝備鍛造」強化一次裝備，會送進階藥劑師）' : '';
+  // 「強化一次裝備」其實拿不到藥劑師：任務鏈是 first-produce → first-defense → 符文鑲嵌(socket-1)
+  // → 裝備鍛造(refine-1)，refine-1 未解鎖時強化 3 次也領不到。實測玩家照字面做完只會覺得系統壞了，
+  // 所以這裡改成「先做哪一條、再做哪一條」，而不是承諾一個步驟就好。
+  const milestoneUnlocked = (id) => {
+    const m = MILESTONES.find(x => x.id === id);
+    if (!m) return false;
+    const prev = m.requires ? MILESTONES.find(x => x.id === m.requires) : null;
+    return !prev || Boolean(state.milestones?.claimed?.[prev.id]);
+  };
+  const socketClaimed = Boolean(state.milestones?.claimed?.['socket-1']);
+  const healSource = !hasHerbalist && !refineClaimed
+    ? (socketClaimed && milestoneUnlocked('refine-1')
+      ? '（免費取得：家園任務「裝備鍛造」已解鎖，強化 1 次裝備後到任務面板領取，會送進階藥劑師）'
+      : '（免費取得：家園任務「符文鑲嵌」→「裝備鍛造」依序完成，進階藥劑師會加入；兩條任務都要在任務面板按「領取獎勵」才算）')
+    : '';
   const healNote = healers
     ? ''
     : hasHerbalist
       ? '｜💧 守軍裡沒有治療角色：把藥劑師類型同伴設「駐守防守」，戰報才會有治療量'
       : `｜💧 目前守軍沒有治療角色：戰報治療量會是 0，續戰只能靠藥水與休養${healSource}`;
-  return { text: `🌙 今晚預估：${threat.enemyCount} 隻怪・敵總戰力約 ${enemyPower}｜我方守軍戰力 ${power}（${verdict}）${tip}${bossNote}${healNote}`, ratio, isBossWave: wave % 5 === 0, healers };
+  // 藥劑師被排去生產時，守城就是零治療；以前系統完全沒說，玩家只覺得「補師沒用」。
+  const healBusy = [...state.roster, ...(state.reserveRoster || [])]
+    .filter(h => heroSkillProfile(h) === 'heal' && h.assignment === 'worker')
+    .map(h => h.name);
+  const busyNote = healBusy.length ? `｜🚧 ${healBusy.join('、')} 目前被編在生產工人，今晚不會補血；想補血請改「駐守防守」` : '';
+  // 實機第 36 天：主角 Lv.10、轉職結晶也在身上，首頁整整一版沒有任何一句「你可以轉職」，
+  // 玩家只看到等級一直漲，卻不知道九條分支從哪裡開；轉職入口埋在「同伴名單 → 詳情 → 晉升」。
+  // 轉完一轉也要接下去寫下一轉門檻，否則轉完就斷線（最終 Boss 要四轉）。
+  const mainHeroForAdv = state.roster.find(h => h.isPlayer);
+  const advInfo = mainHeroForAdv ? stageInfo(mainHeroForAdv) : null;
+  const advCrystals = Number(state.advancement?.traveler || 0);
+  const isFreshTraveler = Boolean(mainHeroForAdv && mainHeroForAdv.job === 'traveler');
+  const advMaterialHint = advCrystals >= 1 ? '轉職結晶已在身上' : `轉職結晶 1 個（${isFreshTraveler ? '第一次守城會給' : '打區域首領／活動首領會掉'}）`;
+  let advNote = '';
+  if (mainHeroForAdv && advInfo) {
+    if (!advInfo.canPromote) {
+      advNote = `｜⚔️ 主角已到原型最終階段（${advInfo.currentName || mainHeroForAdv.job}）`;
+    } else if (mainHeroForAdv.level >= advInfo.nextLevel && advCrystals >= 1) {
+      advNote = `｜⚔️ 主角 Lv.${mainHeroForAdv.level} 已可轉職：同伴名單 → 主角 → 「晉升」${isFreshTraveler ? '選九條分支之一' : `升為 ${advInfo.nextName}`}（${advMaterialHint}）`;
+    } else {
+      const gaps = [];
+      if (mainHeroForAdv.level < advInfo.nextLevel) gaps.push(`Lv.${advInfo.nextLevel}（目前 Lv.${mainHeroForAdv.level}）`);
+      if (advCrystals < 1) gaps.push(advMaterialHint);
+      advNote = `｜⚔️ 主角下一轉「${advInfo.nextName || '—'}」還差 ${gaps.join('＋')}`;
+    }
+  }
+  // 實機第 36 天：名單 6 人，實際只有 4 人駐守，預估列只寫「7 隻怪對上 4 名守軍」，
+  // 玩家看不出是那兩個閒著的人在拖累人數。這裡直接把沒上場的人點名。
+  const idleBench = state.roster.filter(h => h.assignment === 'idle' && !h.injured).map(h => h.name);
+  // 名冊放寬到 29 格之後，實測待命名單一次列 30 個人名，整段預估被沖成一大坨文字，
+  // 反而看不到「守軍 7/11、還差 4 個人」這個真正的訊息。超過 3 人就只點名前 3 位。
+  const benchShort = idleBench.length > 3
+    ? `${idleBench.slice(0, 3).join('、')} 等 ${idleBench.length} 人`
+    : idleBench.join('、');
+  const freeSlots = Math.max(0, fieldCap() - defenders().length);
+  const benchNote = idleBench.length
+    ? `｜🪑 ${benchShort} 待命、今晚不會上場${freeSlots > 0 ? `（守軍 ${defenders().length}/${fieldCap()}，還空 ${freeSlots} 個位子，按「按戰力自動補滿守軍」最快）` : ''}：到同伴名單按「駐守防守」就能一起守`
+    : '';
+  // 第 28 晚實機：藥劑師 Lv.2 只有 66 HP，8 隻怪一開場就被集火倒下，戰報治療量 0。
+  // 這件事在開打前就看得出來（她的血量不到敵方總戰力的一半），先講清楚玩家才有得補。
+  const frail = defenders()
+    .map(h => ({ name: h.name, hp: Number(heroStats(h).hp) || 0, heal: heroSkillProfile(h) === 'heal' }))
+    .filter(m => m.hp > 0 && (m.heal ? m.hp < enemyPower * 0.9 : m.hp < enemyPower * 0.35))
+    .sort((a, b) => a.hp - b.hp);
+  const frailNote = frail.length
+    ? `｜🩹 ${frail.slice(0, 2).map(m => `${m.name} 只有 ${m.hp} HP${m.heal ? '（治療職）' : ''}`).join('、')}：敵方總戰力 ${enemyPower}，開場容易被集火倒下。先給 ${frail[0].name} 加血裝備、升級 🧱 城牆吸收傷害，或減少同時上場的人數`
+    : '';
+  // 城牆被打掉後不會自己長回來（失敗時只留 35%），玩家卻只看得到「守得住」
+  // 就去打了，隔晚牆更薄。這裡把耐久與修法直接寫在預估裡。
+  const wallNow = state.defense?.wall || {};
+  const wallMissing = Math.max(0, Math.round((wallNow.maxHp || 0) - (wallNow.hp || 0)));
+  const wallNote = wallNow.plot && wallMissing > (wallNow.maxHp || 0) * 0.25
+    ? `｜🧱 城牆只剩 ${Math.max(0, Math.round(wallNow.hp))}/${wallNow.maxHp} 耐久：本晚吸收的傷害會變少，先修再打`
+    : '';
+  // 戰報一直寫「嘲諷吸引 0」，因為 defenderTaunting() 只認前排/盾職，
+  // 而新角色預設全是「後排」。玩家要自己到名單點站位才會有人擋，這條提示原本不存在。
+  const frontCount = defenders().filter(h => h.position === 'front').length;
+  // 實機：主角一路裸裝（Lv.4 只有 43 HP、戰力 30），預估卻只寫「守得住」，
+  // 玩家打到第 39、40 晚連敗才發現。背包裝上武器＋鎧甲＋飾品後 HP 43→186、戰力 30→169。
+  const mainHero = defenders().find(h => h.isPlayer);
+  const mainGearCount = mainHero
+    ? state.equipment.filter(eq => Number(eq.boundHero) === Number(mainHero.uid)).length
+    : 0;
+  const mainGearNote = mainHero && mainGearCount < 2
+    ? `｜🧭 主角 ${mainHero.name} 只穿了 ${mainGearCount} 件裝備（HP ${heroStats(mainHero).hp}／戰力 ${combatPower(mainHero)}）：先到 🎒 背包 → 「裝備給 星界旅人」裝武器與鎧甲，這一項對勝負影響最大`
+    : '';
+  // 實機第 53～59 晚（4 人守軍、總戰力 487）連敗：主角 5 件滿裝，但凱洛只有鐵劍＋皮甲、
+  // 藥劑師只有護符＋皮甲、伐木者只有 1 件皮甲，背包裡圓盾／布帽／披風全空著。
+  // 玩家完全看不出「敗因是同伴裸裝」——所以把薄裝的同伴直接點名，而不是只查主角。
+  const thinGear = defenders()
+    .map(h => ({ h, n: state.equipment.filter(eq => Number(eq.boundHero) === Number(h.uid)).length }))
+    .filter(({ h, n }) => n < 2 && !h.isPlayer)
+    .sort((a, b) => a.n - b.n);
+  const partyGearNote = thinGear.length
+    ? `｜🎽 ${thinGear.slice(0, 3).map(({ h, n }) => `${h.name} 只穿了 ${n} 件`).join('、')}：背包按角色分頁可直接裝備，坦克優先補盾與鎧甲`
+    : '';
+  const gearNote = `${mainGearNote}${partyGearNote}`;
+  const tauntNote = defenders().length && frontCount === 0
+    ? `｜🛡️ 守軍全在「後排」：沒有前排擋怪，怪物會直接咬血量最低的人`
+      + ` <button class="ghost small" data-action="auto-frontline">🛡️ 顧問建議前排（站位自己按）</button>`
+    : '';
+  return { text: `${waveTag}🌙 今晚預估：${threat.actualCount || threat.enemyCount} 隻怪・敵總戰力約 ${enemyPower}｜我方守軍戰力 ${power}（${verdict}）${tip}${eliteNote}${stretchNote}${lastNote}${reliefNote}${bossNote}${calibrateNote}${crowdNote}${buildNote}${bossRiskNote}${healNote}${busyNote}${benchNote}${frailNote}${advNote}${gearNote}${tauntNote}`, ratio, wallNote, isBossWave, healers, effectiveEnemy, healBusy, crowd, frail, wallNote, tauntNote, frontCount, threat };
 }
 
 // 主力全在遠征時，夜晚守城只剩工人；這件事原本完全沒提示，玩家會莫名被打爆倉庫。
@@ -4838,8 +5816,26 @@ function earlyNightWarning() {
   if (earlyNightBlocker()) return null;
   const away = worldDefenders();
   if (!away.length) return null;
+  // 實測 D154：守軍已經 11/11、戰力 3,550，每天還是被「遠征中 2 人不會回防」洗一次。
+  // 牆站滿、戰力也高過當天預期強度時，這句只是噪音，直接不顯示。
+  const wallCap = fieldCap();
+  const expectedToday = 150 + Number(state.day || 1) * 10;
+  if (defenders().length >= wallCap && defensePower() >= expectedToday) return null;
   const names = away.map(h => h.name).join('、');
-  return `⚠️ 遠征中 ${away.length} 人（${names}）不會回防：今晚守軍戰力只有 ${defensePower()}。想穩一點，先讓主力改「駐守防守」，或讓工人換成有裝備的戰鬥角色。`;
+  // 只講「不會回防」還不夠：玩家要一位一位點同伴改成駐守，晚上就這樣被打爆過一次（D143 六人重傷）。
+  // 直接在警告裡給一顆召回鍵。
+  return `⚠️ 遠征中 ${away.length} 人（${names}）不會回防：今晚守軍戰力只有 ${defensePower()}。`
+    + `想穩一點可以把主力叫回來 <button class="ghost small" data-action="recall-expedition">🏃 召回遠征隊</button>`;
+}
+
+// 守軍裸裝（實玩 D144：牆上三個人 0 件裝備，背包卻有 75 件）→ 給一顆守軍換裝鍵。
+function defenseGearWarning() {
+  if (earlyNightBlocker()) return null;
+  const thin = defenders().filter(h => state.equipment.filter(eq => Number(eq.boundHero) === Number(h.uid)).length < 2);
+  const unbound = state.equipment.filter(e => e.boundHero == null).length;
+  if (!thin.length || !unbound) return null;
+  return `🎽 守軍 ${thin.length} 人裝備不足（${thin.slice(0, 3).map(h => h.name).join('、')}），背包還有 ${unbound} 件沒人穿。`
+    + ` <button class="ghost small" data-action="auto-gear-defense">🧠 開守軍換裝顧問</button>`;
 }
 
 function worldStartBlocker() {
@@ -4873,10 +5869,39 @@ function worldActionHintText() {
   const startBlocker = worldStartBlocker();
   const bossBlocker = worldBossBlocker();
   const boss = zone.boss ? `${zone.boss.name}（Lv.${zone.bossLevel}）` : '區域首領';
-  if (startBlocker) return `⛔ 無法出發：${startBlocker.text}`;
-  const ready = `✅ 可出發：${zone.name}｜遠征 ${squad.length} 人・總戰力 ${worldPower()}｜野外 15 體力`;
+  const inField = (state.world?.mode === 'roam' || state.world?.mode === 'combat')
+    ? '｜🏃 想收工可按「撤退回城」，回城後才能入夜'
+    : '';
+  if (startBlocker) return `⛔ 無法出發：${startBlocker.text}${inField}`;
+  // 只看戰力會出現「明明上一區首領打到只剩 1 個人活著，下一區還是 ✅ 可出發」：
+  // 補一條等級落差警示，讓玩家知道首領血量跳級了（不擋人，只是先講清楚）。
+  const squadLevel = squad.length ? partyLevel() : 0;
+  const levelGap = squad.length > 0 && squadLevel < zone.minLevel;
+  const ready = `${levelGap ? '⚠️' : '✅'} 可出發：${zone.name}｜遠征 ${squad.length} 人・總戰力 ${worldPower()}｜野外 15 體力`;
   if (bossBlocker) return `${ready}｜⛔ 首領暫停：${bossBlocker.text}`;
-  return `${ready}｜首領 25 體力，本區首領 ${boss}`;
+  const gapNote = levelGap
+    ? `｜⚠️ 建議等級 Lv.${zone.minLevel} 以上（小隊平均 Lv.${squadLevel}）：這區首領 Lv.${zone.bossLevel} 血量會明顯變厚，先去夜晚練等或補滿遠征同伴再來`
+    : '';
+  return `${ready}｜首領 25 體力，本區首領 ${boss}${gapNote}${finalPrepNote(zone)}`;
+}
+
+// 實玩 D139：門檻過了（四轉＋Lv36）之後，日蝕神域／星淵海天的首領 Lv.62／67，
+// 提示只寫「建議 Lv.50」，但玩家看不出「我這隊到底差多少、該把誰拉上來」。
+// 這裡直接算出理論最強 4 人與本區敵方預估，把差距講白。
+function finalPrepNote(zone) {
+  if (!zone || !zone.requiresCleared) return '';
+  const gate = finalBossGateState();
+  if (!gate.passed) return '';
+  const pool = state.roster.filter(h => !h.injured && h.assignment !== 'outpost');
+  if (!pool.length) return '';
+  const top = [...pool].sort((a, b) => combatPower(b) - combatPower(a)).slice(0, 4);
+  const sum = top.reduce((acc, h) => acc + combatPower(h), 0);
+  const threat = zoneThreatEstimate(zone);
+  const avg = Math.round(top.reduce((acc, h) => acc + h.level, 0) / top.length);
+  const verdict = sum >= threat
+    ? '戰力夠了，缺的是等級與裝備'
+    : `還差 ${threat - sum} 戰力：先把主力練到建議等級或補裝備`;
+  return `｜🏅 終盤準備：理論最強 4 人（${top.map(h => `${h.name} Lv.${h.level}`).join('、')}）平均 Lv.${avg}・總戰力 ${sum}，本區敵方預估 ${threat}；${verdict}`;
 }
 
 function worldReadinessHtml() {
@@ -4893,17 +5918,31 @@ function worldReadinessHtml() {
     : partyLevel() >= zone.minLevel
       ? `等級符合 Lv.${zone.minLevel} 建議`
       : `建議提升至 Lv.${zone.minLevel} 以上`;
-  const chips = [
-    `<span class="chip">遠征 ${squad.length} 人｜總戰力 ${preview.totalPower}｜平均 Lv.${preview.avgLevel}</span>`,
-    `<span class="chip">家園駐守 ${home.length} 人${home.length ? '' : '（首領戰需要）'}</span>`,
-    `<span class="chip">隨隊同伴 ${companionCount}/${companionCap}（主角${protagonistStageLabel(protagonistStage())}＋保底 1 名）</span>`,
-    `<span class="chip">首領對策 ${preview.counters}｜前排 ${preview.tauntCount}｜治療 ${preview.healerCount}</span>`,
-    `<span class="chip">${levelText}</span>`
-  ];
-  preview.risks.forEach(risk => chips.push(`<span class="chip">⚠️ ${risk}</span>`));
-  expedition.risks.forEach(risk => chips.push(`<span class="chip">⚠️ ${risk}</span>`));
-  if (injured > 0) chips.push(`<span class="chip">受傷 ${injured} 名（未列入）</span>`);
-  return `<div class="world-readiness-title">遠征準備</div><div class="chips">${chips.join('')}</div><div class="stat-line muted">${preview.text}<br>${expedition.text}</div>`;
+  // v822：原本是「遠征 3 人｜總戰力 4200｜平均 Lv.42」「家園駐守 6 人」「隨隊同伴 1/1（主角四轉＋保底 1 名）」
+  // 五條長 chip 疊起來，數字埋在句子中間。改成 6 格數值表 + 狀態旗標 + 風險清單，
+  // 完整句子收進「完整預覽」折疊區（文字一個字都沒丟，smoke 仍找得到「遠征準備」「家園駐守」「首領對策」）。
+  const levelOk = Boolean(squad.length) && partyLevel() >= zone.minLevel;
+  const flags = [
+    `<span class="wr-flag${preview.tauntCount ? ' is-ok' : ' is-bad'}">前排 ${preview.tauntCount}</span>`,
+    `<span class="wr-flag${preview.healerCount ? ' is-ok' : ' is-bad'}">治療 ${preview.healerCount}</span>`,
+    `<span class="wr-flag${preview.counters ? ' is-ok' : ' is-warn'}">剋制 ${preview.counters}</span>`,
+    injured > 0 ? `<span class="wr-flag is-warn">受傷 ${injured}</span>` : '',
+    `<span class="wr-flag wr-cap">隨隊上限 ${companionCap}（主角${protagonistStageLabel(protagonistStage())}＋保底 1）</span>`
+  ].filter(Boolean).join('');
+  const riskChips = [...new Set([...preview.risks, ...expedition.risks])]
+    .map(risk => `<span class="chip wr-risk">⚠️ ${risk}</span>`).join('');
+  return `<div class="world-readiness-title">遠征準備</div>
+    <div class="wr-grid">
+      <div class="wr-cell"><b>${squad.length}</b><i>遠征</i></div>
+      <div class="wr-cell wr-power"><b>${preview.totalPower}</b><i>總戰力</i></div>
+      <div class="wr-cell"><b>Lv.${preview.avgLevel}</b><i>平均等級</i></div>
+      <div class="wr-cell"><b>${home.length}</b><i>家園駐守</i></div>
+      <div class="wr-cell" title="隨隊同伴 ${companionCount}/${companionCap}（主角${protagonistStageLabel(protagonistStage())}＋保底 1 名）"><b>${companionCount}/${companionCap}</b><i>隨隊同伴</i></div>
+      <div class="wr-cell"><b>${preview.counters}</b><i>首領對策</i></div>
+    </div>
+    <div class="wr-flags">${flags}<span class="wr-flag wr-level-flag${levelOk ? ' is-ok' : ' is-warn'}">${levelText}</span></div>
+    ${riskChips ? `<div class="chips wr-risks">${riskChips}</div>` : ''}
+    <details class="wr-detail"><summary>完整預覽文字</summary><div class="muted">${preview.text}<br>${expedition.text}</div></details>`;
 }
 
 function snapshotDefender(hero) {
@@ -4980,10 +6019,13 @@ function roWorldSnapshotMessage() {
     advanceStage: Number(hero?.advanceStage ?? playerBase?.advanceStage ?? 0),
     spriteUrl: heroSpriteSheet(hero || playerBase),
     aspd: Math.max(0.65, 1.15 + (defender?.crit || 0) / 100),
-    moveSpeed: 3.1,
+    // 實玩：金穗平原首領戰 12 隻打了約 12 分鐘，瓶頸是走位與追怪而不是傷害公式，
+    // 因此只提速移動（3.1→4.4），命中／閃避／暴擊／傷害公式一律不動。
+    moveSpeed: 4.4,
     skill: defender?.skill || null,
     skillProfile: defender?.skillProfile || (hero ? heroSkillProfile(hero) : null),
     skillCooldown: defender?.skillCooldown || 0,
+    setSkills: setSkillOf(hero),
     potions: { ...state.potions }
   };
   player.leveledUpAt = hero && hero.level > oldLevel ? Date.now() : null;
@@ -5013,6 +6055,7 @@ function roWorldSnapshotMessage() {
       skill: defender.skill || null,
       skillProfile: defender.skillProfile || (partyHero ? heroSkillProfile(partyHero) : null),
       skillCooldown: defender.skillCooldown || 0,
+      setSkills: setSkillOf(partyHero),
       spriteUrl: partyHero ? heroSpriteSheet(partyHero) : '',
       statuses: statusList(defender).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })),
       alive: !defender.dead
@@ -5023,6 +6066,7 @@ function roWorldSnapshotMessage() {
   return {
     type: 'ro:snapshot',
     battle: 'world',
+    battleId: w && w.battleId != null ? w.battleId : null,
     active: roActiveBattle(),
     zone: { id: zone.id, name: zone.name, level: zone.level, index: zoneIndex, biome: zone.biome },
     player,
@@ -5040,8 +6084,10 @@ function roWorldSnapshotMessage() {
       atk: enemy.atk,
       def: enemy.def || 0,
       aspd: Math.max(0.65, 1 + (enemy.crit || 0) / 100),
-      moveSpeed: enemy.boss ? 1.4 : 2.0,
-      isAggressive: Boolean(enemy.boss || enemy.elite),
+      moveSpeed: enemy.boss ? 1.8 : 2.6,
+      // 實玩：野外 13 隻只有首領／精英會主動追人，其餘在外圈遊走，玩家 80% 時間在繞場找怪
+      // （281 秒只清 6 隻）。世界遭遇戰一律改成主動接近，加快節奏；傷害公式不動。
+      isAggressive: true,
       spriteUrl: enemy.spriteUrl || '',
       boss: Boolean(enemy.boss),
       elite: Boolean(enemy.elite),
@@ -5052,12 +6098,30 @@ function roWorldSnapshotMessage() {
   };
 }
 
+// 實玩：快照裡的 player 是由戰鬥單位展開（{...playerBase}），單位物件會夾帶 DOM 節點快取，
+// postMessage 直接丟出「HTMLDivElement object could not be cloned」→ render 中斷，
+// 撤退回城後畫面還停在「自動索敵中」、連「迎接早晨」都不更新。這裡做一次可克隆性檢查後再送。
+function postRoMessage(iframe, message) {
+  if (!iframe?.contentWindow) return;
+  let payload = message;
+  try {
+    if (typeof structuredClone === 'function') structuredClone(message);
+  } catch (err) {
+    payload = JSON.parse(JSON.stringify(message));
+    if (!postRoMessage.warned) {
+      postRoMessage.warned = true;
+      console.warn('RO 快照含不可克隆的值，已降級為純資料傳送', err?.message || err);
+    }
+  }
+  iframe.contentWindow.postMessage(payload, '*');
+}
+
 function syncRoBattleFrame() {
   const frame = document.getElementById('roBattleFrame');
   const iframe = document.getElementById('roBattleIframe');
   const message = roWorldSnapshotMessage();
   if (frame) frame.classList.toggle('ro-active', message.active);
-  if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, '*');
+  postRoMessage(iframe, message);
 }
 
 function roDefenseSnapshotMessage() {
@@ -5081,6 +6145,7 @@ function roDefenseSnapshotMessage() {
     moveSpeed: 3.1,
     skill: defender?.skill || null,
     skillCooldown: defender?.skillCooldown || 0,
+    setSkills: setSkillOf(hero),
     potions: { ...state.potions }
   };
   const enemies = (state.enemy?.units || []).filter(enemy => enemy.hp > 0).map((enemy, index) => {
@@ -5131,15 +6196,19 @@ function roDefenseSnapshotMessage() {
       skill: defender.skill || null,
       skillProfile: defender.skillProfile || (hero ? heroSkillProfile(hero) : null),
       skillCooldown: defender.skillCooldown || 0,
+      setSkills: setSkillOf(hero),
       spriteUrl: hero ? heroSpriteSheet(hero) : '',
       statuses: statusList(defender).map(({ type, turns, power, def }) => ({ type, label: def.label, icon: def.icon, turns, power })),
       alive: !defender.dead
     };
-  }).slice(1);
+    // player 取「第一個還活著的守軍」，所以不能無腦 slice(1)：主角一倒，player 會變成
+    // 原本的 party[0]，同一個人在 player 與 party 各算一次（實機第 53 晚兩個人同時上場）。
+  }).filter(item => !defender || String(item.uid) !== String(defender.uid));
 
   return {
     type: 'ro:snapshot',
     battle: 'defense',
+    battleId: state.battle && state.battle.battleId != null ? state.battle.battleId : null,
     // 夜晚攻城不該因為玩家切到別的頁面就停擺（以前會卡死：沒有任何按鈕能推進戰鬥）
     active: Boolean(state.enemy) && aliveDefenderList.length > 0,
     zone: { id: 'home-siege', name: '城牆守備' },
@@ -5159,12 +6228,31 @@ function refreshDefenseEnemyTotals() {
   state.enemy.power = alive.reduce((sum, enemy) => sum + enemy.power, 0);
 }
 
+// 除錯觀察窗（只讀，不影響遊戲）：確認「守軍 4 人」是否真的 4 個人都被送進 RO 戰場。
+if (typeof window !== 'undefined') {
+  window.__defenseDiag = () => {
+    const msg = roDefenseSnapshotMessage();
+    return {
+      day: state.day,
+      phase: state.phase,
+      postNight: Boolean(state.postNight),
+      enemyUnits: (state.enemy?.units || []).filter(u => u.hp > 0).length,
+      rosterDefense: defenders().map(h => `${h.name}(Lv.${h.level})`),
+      snapshotActive: Boolean(msg.active),
+      snapshotPlayer: msg.player ? `${msg.player.name || 'player'} hp ${msg.player.hp}/${msg.player.maxHp}` : null,
+      snapshotParty: (msg.party || []).map(p => `${p.name} hp ${p.hp}/${p.maxHp} alive ${p.alive}`),
+      battleDefenders: (state.battle?.defenders || []).map(d => `${d.name} hp ${Math.round(d.hp)}/${d.maxHp} dead ${d.dead}`),
+      wall: `${state.defense.wall.hp}/${state.defense.wall.maxHp}`
+    };
+  };
+}
+
 function syncDefenseBattleFrame() {
   const frame = document.getElementById('defenseBattleFrame');
   const iframe = document.getElementById('defenseBattleIframe');
   const message = roDefenseSnapshotMessage();
   if (frame) frame.classList.toggle('ro-active', message.active);
-  if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, '*');
+  postRoMessage(iframe, message);
 }
 
 function applyRoLoot(drop) {
@@ -5179,7 +6267,7 @@ function applyRoLoot(drop) {
   } else if (drop.type === 'sp') {
     state.potions.sp = Math.max(0, state.potions.sp + amount);
   } else if (drop.type === 'equipment') {
-    const template = EQUIPMENT_POOL.find(item => item.id === drop.templateId) || EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+    const template = EQUIPMENT_POOL.find(item => item.id === drop.templateId) || randomLootTemplate();
     const eq = makeEquipment(template.id);
     eq.quality = drop.quality || 'common';
     state.equipment.push(eq);
@@ -5250,6 +6338,14 @@ function handleWorldRoMessage(data) {
       const squad = worldDefenders().length ? worldDefenders() : [heroById(w.defenders[0]?.uid)].filter(Boolean);
       squad.forEach((hero, index) => gainExp(hero, index === 0 ? exp : Math.max(1, Math.round(exp * 0.7))));
     }
+    // 實玩：13 隻怪的野外戰要打兩分半，主戰報面板全程停在「小隊自動索敵接戰中」，
+    // 玩家看不出還有幾隻、有沒有在推進（進度只寫在角落的 #worldFightProgress）。
+    const aliveLeft = w.enemies.filter(item => item.hp > 0);
+    if (aliveLeft.length) {
+      const bossLeft = w.enemies.find(item => item.boss && item.hp > 0);
+      w.report = `${w.isBoss ? '首領戰' : '野外遭遇戰'}：已擊退 ${w.enemies.length - aliveLeft.length}/${w.enemies.length}｜剩 ${aliveLeft.length} 隻・敵方戰力 ${Math.round(aliveLeft.reduce((sum, item) => sum + (item.power || 0), 0))}`
+        + (bossLeft ? `｜${bossLeft.name} ${Math.max(0, Math.round(bossLeft.hp))}/${Math.round(bossLeft.maxHp || 0)}` : '');
+    }
     if (w.enemies.length && w.enemies.every(item => item.hp <= 0)) {
       w.lootPending = true;
       w.lootAt = Date.now();
@@ -5276,6 +6372,7 @@ function handleWorldRoMessage(data) {
   }
   if (data.type === 'ro:combatState') {
     w.combatReport = w.combatReport || emptyCombatReport();
+    if (data.setSkills) addSetSkillProcs(w.combatReport, data.setSkills);
     if (data.state && data.state !== w.lastCombatState) addReportStat(w.combatReport, 'moves', 1);
     if (data.targetEid != null && data.targetEid !== w.lastCombatTarget) addReportStat(w.combatReport, 'targetSwitches', 1);
     w.lastCombatState = data.state || null;
@@ -5342,7 +6439,19 @@ function handleDefenseRoMessage(data) {
     afterChange();
     return;
   }
-  if (data.type === 'ro:combatState') return;
+  if (data.type === 'ro:combatState') {
+    // 以前守城直接丟掉 combatState，戰報「走位／目標切換」永遠是 0，看起來像沒在打。
+    state.battle = state.battle || {};
+    const battle = state.battle;
+    battle.combatReport = battle.combatReport || emptyCombatReport();
+    if (data.setSkills) addSetSkillProcs(battle.combatReport, data.setSkills);
+    if (data.state && data.state !== battle.lastCombatState) addReportStat(battle.combatReport, 'moves', 1);
+    if (data.targetEid != null && data.targetEid !== battle.lastCombatTarget) addReportStat(battle.combatReport, 'targetSwitches', 1);
+    battle.lastCombatState = data.state || null;
+    battle.lastCombatTarget = data.targetEid ?? null;
+    afterChange();
+    return;
+  }
   if (data.type !== 'ro:playerDamage' && data.type !== 'ro:playerStatus' && !state.enemy) return;
 
   if (data.type === 'ro:bossPhase') {
@@ -5394,24 +6503,36 @@ function handleDefenseRoMessage(data) {
     state.battle = state.battle || {};
     state.battle.combatReport = state.battle.combatReport || emptyCombatReport();
     if (data.type === 'ro:playerStatus') {
-      addReportStat(state.battle.combatReport, 'statuses', Array.isArray(data.statuses) ? data.statuses.length : 1);
+      // 「狀態觸發」原本把「我方被攻擊時身上掛著幾個狀態」也算進去，
+      // 一晚被圍毆上百次就變成 354 次，看起來像放了一整晚技能。
+      // 這裡只記「隊友身上冒出狀態」的受傷事件，攻擊施加狀態仍計在 ro:enemyDamage。
+      if (Array.isArray(data.statuses) && data.statuses.length) addReportStat(state.battle.combatReport, 'defenderStatused', data.statuses.length);
       if (Number(data.heal) > 0) addReportStat(state.battle.combatReport, 'heal', Number(data.heal));
       if (Boolean(data.taunted)) addReportStat(state.battle.combatReport, 'taunted', 1);
     } else {
       addReportStat(state.battle.combatReport, 'taken', Number(data.amount) || 0);
       if (data.miss) addReportStat(state.battle.combatReport, 'misses', 1);
+      if (Array.isArray(data.statuses) && data.statuses.length) addReportStat(state.battle.combatReport, 'defenderStatused', data.statuses.length);
       if (Number(data.heal) > 0) addReportStat(state.battle.combatReport, 'heal', Number(data.heal));
       if (Boolean(data.taunted)) addReportStat(state.battle.combatReport, 'taunted', 1);
     }
     // 依 uid 對應到被攻擊的那名防守者（主角或同伴），把各自 HP 寫回主程式；
     // 僅在沒有帶 uid（舊版 iframe）時才退回首位存活防守者。
-    const defender = defenderList.find(d => String(d.uid) === String(data.uid))
-      || defenderList.find(d => !d.dead)
-      || defenderList[0];
+    // 實機：iframe 回報的 uid 對不到守軍時，舊寫法會退回「第一個還活著的防守者」，
+    // 於是別人的 HP 被寫到這個人身上、把他記成倒下（戰報出現「伐木者 HP 0／133 倒下」
+    // 但畫面上他明明滿血）。有 uid 卻對不到就只記統計、不寫血量。
+    const defender = data.uid == null
+      ? (defenderList.find(d => !d.dead) || defenderList[0])
+      : defenderList.find(d => String(d.uid) === String(data.uid));
     if (defender) {
+      const beforeHp = Number(defender.hp) || 0;
       const nextHp = Number(data.hp ?? defender.hp);
       const nextSp = Number(data.sp ?? defender.sp);
       defender.hp = Math.max(0, Number.isFinite(nextHp) ? nextHp : defender.hp);
+      // 中毒／灼燒這類持續傷害只會走 ro:playerStatus，以前完全不算「承傷」，
+      // 於是戰報出現「承傷 38、兩名成員卻全部撤退」這種玩家不可能相信的數字。
+      // 持續傷害已經由 iframe 的 ro:playerDamage 逐次送來（tickCombatStatuses），
+      // 這裡再從 HP 差補一次就會重複計算（實機曾出現承傷 14721／15798）。維持只信 playerDamage。
       defender.sp = Math.max(0, Number.isFinite(nextSp) ? nextSp : defender.sp);
       if (Number.isFinite(Number(data.maxHp))) defender.maxHp = Math.max(1, Number(data.maxHp));
       if (Number.isFinite(Number(data.maxSp))) defender.maxSp = Math.max(1, Number(data.maxSp));
@@ -5446,7 +6567,11 @@ function handleDefenseRoMessage(data) {
   }
   if (data.type === 'ro:lootDone') {
     if (state.enemy.units.every(enemy => enemy.hp <= 0)) {
-      if ((state.battle?.roRound || 0) < NIGHT_MIN_ROUNDS) spawnNightReinforcement();
+      const waveNo = Number(state.enemy.wave) || state.day;
+      // 前 8 晚不補兵：新手 8 人打 3 隻本來就會幾秒秒光，
+      // 一補兵戰報就變「全清 5 隻」跟預估 3 隻對不上，玩家只覺得數字在亂跳。
+      // 中後期怪硬、打得到 6 回合，補兵才有意義。
+      if ((state.battle?.roRound || 0) < NIGHT_MIN_ROUNDS && waveNo > 8) spawnNightReinforcement();
       else settleNight(true);
     }
     afterChange();
@@ -5680,13 +6805,23 @@ function placementState(def) {
 function setHomePlot(id, plot) {
   const current = homeBuildingState(id);
   if (!current) return false;
+  if (!PLOT_IDS.includes(plot)) {
+    addLog('這塊地不存在（畫面資料過期），請關掉視窗重新選一次空地。');
+    return false;
+  }
   if (id === 'trap' && !isUnlocked('trap')) { addLog('守住第 1 晚後，才能放置守備陷阱。'); return false; }
   const isNew = !current.plot;
   if (isNew && !payCost(PLOT_BUILD_COSTS[id] || {})) return false;
   const occupant = buildingAtPlot(plot, id);
-  if (occupant) homeBuildingState(occupant.id).plot = null;
+  let displaced = null;
+  if (occupant) {
+    // 實機：連續把新建設放到同一塊空地時，前一棟被默默移回未放置、資源不退，
+    // 日誌卻只寫「已配置到空地 5」，玩家會以為兩棟都放好了。
+    homeBuildingState(occupant.id).plot = null;
+    displaced = BUILDINGS[occupant.id]?.name || HOME_BUILDING_DEFS.find(d => d.id === occupant.id)?.name || occupant.id;
+  }
   current.plot = plot;
-  return true;
+  return { ok: true, displaced };
 }
 function plotLabel(plotId) { return `空地 ${PLOT_IDS.indexOf(plotId) + 1}`; }
 
@@ -5702,6 +6837,25 @@ function clampResources() {
     if (k === 'coin') return;
     state.resources[k] = Math.min(cap, Math.max(0, Math.floor(state.resources[k] || 0)));
   });
+}
+
+// v736：玩家看得到資源數字，卻看不到「生產線有沒有在動」。
+// D145 實測：4 座生產建築都建好了、worker 全部 null（全員在守城與遠征），
+// 資源只在守城與大世界拿，家園生產等於停擺，而畫面上完全沒有提示。
+function productionStatus() {
+  const list = Object.entries(state.buildings || {})
+    .filter(([id, b]) => b && b.plot && BUILDINGS[id] && BUILDINGS[id].resource)
+    .map(([id, b]) => ({
+      id,
+      name: BUILDINGS[id].name,
+      icon: BUILDINGS[id].icon,
+      level: b.level || 1,
+      worker: b.worker ?? null,
+      hero: b.worker != null ? heroById(b.worker) : null
+    }));
+  const idle = list.filter(row => !row.hero || row.hero.assignment !== row.id || row.hero.injured);
+  const idleHeroes = state.roster.filter(h => !h.injured && h.assignment === 'idle');
+  return { list, staffed: list.length - idle.length, idle, idleHeroes };
 }
 
 function productionTick() {
@@ -5761,7 +6915,13 @@ function productionTick() {
       leveledUp: hero.level > before.level
     });
   });
-  if (reward.members.length) state.homeReward = reward;
+  // 實機第 37 晚：守城一結束，生產週期立刻跑一次把 state.homeReward 蓋成「本次生產收穫」，
+  // 玩家永遠看不到該晚的傷害／承傷／治療戰報。生產改用獨立槽位，當天已有守城戰報就不覆蓋。
+  if (reward.members.length) {
+    state.productionReward = reward;
+    const keepDefense = state.homeReward && state.homeReward.source === 'defense' && state.homeReward.day === state.day;
+    if (!keepDefense) state.homeReward = reward;
+  }
 }
 
 function staminaReminderEnabled() {
@@ -5774,6 +6934,67 @@ function enterSiegeStandby(openPrompt = true) {
   state.prepareLeft = SIEGE_PREPARE_SECONDS;
   addLog('偵測到怪物接近，進入攻城準備階段：可先指派守城角色、檢查裝備與站位。');
   if (openPrompt) openSiegeWarning();
+}
+
+// 只有「真的會痛」的情況才攔：首領波、或敵人血量已因超出參考線被上調，且守軍裡沒有治療。
+// v742：守軍 0 人時原本只丟一行 log，玩家按了入夜看起來「沒反應」；
+// 而 0 人最常見的原因就是「全員受傷」（上一晚被打爆）。這裡直接給一顆修好的按鈕。
+function openNoDefenderModal() {
+  const injured = state.roster.filter(h => h.injured);
+  const healthy = state.roster.filter(h => !h.injured);
+  const onWorld = healthy.filter(h => h.assignment === 'world');
+  const shield = healthy.filter(h => (heroStats(h).def || 0) > 0 && (heroSkillProfile(h) === 'heal' || heroSkillProfile(h) === 'tank'));
+  openModal(`<h2>🛡️ 守軍 0 人，這一晚擋不住</h2>
+    <div class="stat-line">可上場同伴 <strong>${healthy.length}</strong> 人｜受傷 <strong>${injured.length}</strong> 人｜守軍戰力 <strong>0</strong></div>
+    <p class="muted">${healthy.length
+      ? `全部同伴都活著但沒人駐守防守：${onWorld.length ? `其中 ${onWorld.length} 位在遠征隊` : '請把同伴設成「駐守防守」'}。`
+      : '所有同伴都受傷了：先休養（免費）或付費治療，再重新編回守軍。'}</p>
+    ${injured.length ? `<p class="muted">受傷：${injured.map(h => h.name).slice(0, 5).join('、')}${injured.length > 5 ? ' 等' : ''}</p>` : ''}
+    <div class="unit-actions">
+      ${injured.length ? '<button data-action="heal-and-redefend">一鍵休養並重編守軍</button>' : ''}
+      ${onWorld.length ? '<button data-action="recall-expedition">召回遠征隊（改駐守）</button>' : ''}
+      <button data-action="auto-defenders">自動排守軍</button>
+      <button data-close>我自己編</button>
+    </div>`);
+}
+
+function needsHealerConfirm() {
+  if (state.phase !== 'day') return false;
+  const preview = defenseReadinessPreview();
+  if (preview.healCount > 0) return false;
+  const threat = siegeThreat(state.day);
+  const stretched = (threat.hpLengthPush || 1) > 1.05;
+  return isSiegeBossWave(state.day) || stretched;
+}
+
+function openHealerConfirm() {
+  const preview = defenseReadinessPreview();
+  const threat = siegeThreat(state.day);
+  const isBossWave = isSiegeBossWave(state.day);
+  const healersOnBench = state.roster.filter(hero => hero.assignment !== 'defense' && (heroStats(hero).heal || 0) > 0);
+  const bossLine = isBossWave ? '本晚是首領波（首領會帶隨從一起來）' : '';
+  const stretchLine = (threat.hpLengthPush || 1) > 1.05 ? `敵人血量已依你的總強度上調 ×${threat.hpLengthPush.toFixed(1)}` : '';
+  const reason = [bossLine, stretchLine].filter(Boolean).join('、') || '長戰壓力偏高';
+  openModal(`<h2>💧 這一晚沒有治療，確定要打？</h2>
+    <div class="stat-line">守軍 <strong>${defenders().length}</strong> 人｜防守戰力 <strong>${preview.totalPower || defensePower()}</strong>｜治療角色 <strong>0</strong></div>
+    <p class="muted">${reason}。實測：同樣編制有補師打完、沒補師會被磨光（全員受傷撤退）。</p>
+    <p class="muted">${healersOnBench.length ? `你還有 ${healersOnBench.length} 位會治療的同伴沒上場：${healersOnBench.map(h => h.name).slice(0, 4).join('、')}${healersOnBench.length > 4 ? ' 等' : ''}。` : '目前沒有可換的治療同伴：可以先去「裝備鍛造」引導拿進階藥劑師，或補城牆／嘲諷前排硬扛。'}</p>
+    <div class="unit-actions">
+      ${healersOnBench.length ? '<button data-action="start-night-get-healer">先換治療上場</button>' : ''}
+      <button data-action="start-night-force">仍然入夜（承擔風險）</button>
+      <button data-close>回佈置</button>
+    </div>`, { });
+}
+
+function openHealerPickList(preview) {
+  const bench = state.roster
+    .filter(hero => hero.assignment !== 'defense' && (heroStats(hero).heal || 0) > 0)
+    .sort((a, b) => (heroStats(b).heal || 0) - (heroStats(a).heal || 0));
+  const rows = bench.map(hero => {
+    const stats = heroStats(hero);
+    return `<div class="row"><span>${hero.name}・${hero.job || ''} Lv.${hero.level}</span><span class="muted">治療 ${stats.heal}｜${hero.assignment === 'world' ? '遠征中' : hero.assignment === 'production' ? '生產中' : '待命'}</span><button data-action="assign-hero" data-uid="${hero.uid}" data-assignment="defense">派去防守</button></div>`;
+  }).join('');
+  openModal(`<h2>💧 選一位治療上場</h2><p class="muted">目前守軍 ${defenders().length} 人、治療 0 人。派去防守後守軍會變 ${defenders().length + 1} 人；派完直接按「立即守城」。</p>${rows || '<p class="muted">沒有可換的治療同伴。</p>'}<div class="unit-actions"><button data-close>知道了</button><button data-action="start-night">立即守城</button></div>`);
 }
 
 function openSiegeWarning() {
@@ -5803,29 +7024,55 @@ function startNight() {
   state.prepareLeft = 0;
   const wave = state.day;
   const threat = siegeThreat(wave);
-  // 首領波（每 5 晚）除了首領本身更硬，還會擠滿小怪 → 早期幾乎必敗。首領波減 2 隻小怪。
-  const count = Math.max(4, threat.enemyCount - (wave % 5 === 0 ? 2 : 0));
+  // 首領波（每 5 晚）除了首領本身更硬，還會擠滿小怪 → 幾乎必敗。
+  // 實機第 35 晚（deep=10、敵數上限已升到 10）：首領 + 7 隻小怪直接把 6 人守軍打到全員撤退，
+  // 承傷 838、治療 6。首領波改成「隻數明顯少、個體更硬」，把壓力集中在首領身上。
+  const count = Math.max(3, threat.enemyCount - (isSiegeBossWave(wave) ? 4 : 0));
   const hpScale = threat.hpScale;
   const combatScale = threat.combatScale;
-  const bossHpMult = 1.75;
+  // 實機第 40 晚首領波（4 人守軍、總戰力 340）：首領 852 HP + 3 隻隨從，
+  // 60 次攻擊打出 1063 傷害仍然全滅，城牆先被打穿 —— 前期首領波對 4 人編成來說過硬。
+  // 首領血量倍率 1.75 → 1.35（852 → 657），讓「打得完但很硬」而不是「打不動」。
+  const bossHpMult = 1.35;
   const bossCombatMult = 1.0;
+  // v728：前幾版一路加 hpScale／atkMult，D145 的夜戰還是 20 秒打完、只承傷 922。
+  // 原因是「玩家練得比參考線快」這件事只被折價計入，而戰鬥長度取決於我方輸出。
+  // 這裡改成明確的「戰鬥長度補正」：只有當守軍強度超過參考線 1.3 倍才開始拉長，
+  // 打不過的玩家（ratio < 1）完全不受影響，避免把落後的玩家再壓一層。
   const available = MONSTERS.filter(m => m.minWave <= wave && !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
+  // v745：同一晚、同一份守軍，實測兩場一場承傷 3900 全滅、一場 2822 過關 —— 變異太大。
+  // 原因是小怪模板完全隨機，抽到一排高攻怪就翻車。這裡把「極端高攻」限制在最多一隻，
+  // 其餘從中間 60% 取，讓同一晚的難度落在同一個帶狀區間。
+  const byAtk = available.slice().sort((a, b) => (a.atk || 0) - (b.atk || 0));
+  const midStart = Math.floor(byAtk.length * 0.2);
+  const midEnd = Math.max(midStart + 1, Math.ceil(byAtk.length * 0.8));
+  const midPool = byAtk.slice(midStart, midEnd);
+  const brutePool = byAtk.slice(midEnd);
+  let bruteLeft = 1;
   const siegeBossPool = ['siege-rhino', 'siege-octopus', 'boss'].map(id => MONSTERS.find(m => m.id === id));
   const units = [];
 
   for (let i = 0; i < count; i += 1) {
-    const isBoss = wave % 5 === 0 && i === 0;
-    const template = isBoss ? siegeBossPool[Math.floor((wave - 1) / 5) % siegeBossPool.length] : available[Math.floor(Math.random() * available.length)];
+    const isBoss = isSiegeBossWave(wave) && i === 0;
+    let template;
+    if (isBoss) template = siegeBossPool[Math.floor((wave - 1) / 5) % siegeBossPool.length];
+    else if (brutePool.length && bruteLeft > 0 && Math.random() < 0.22) { template = brutePool[Math.floor(Math.random() * brutePool.length)]; bruteLeft -= 1; }
+    else {
+      const pool = midPool.length ? midPool : available;
+      template = pool[Math.floor(Math.random() * pool.length)];
+    }
     units.push({
       id: template.id,
       name: template.name,
       icon: template.icon,
       race: template.race,
       weakness: [...template.weakness],
-      hp: Math.round(template.hp * (isBoss ? bossHpMult : (threat.bodyHpMult || 1.72)) * hpScale),
-      maxHp: Math.round(template.hp * (isBoss ? bossHpMult : (threat.bodyHpMult || 1.72)) * hpScale),
-      atk: Math.round(template.atk * combatScale * (isBoss ? bossCombatMult : 1)),
-      power: Math.round(template.power * combatScale * (isBoss ? bossCombatMult : 1)),
+      // 實機第 65 晚首領 HP 920（6 人隊只有 Lv.10）：首領 HP 吃完整 hpScale 太狠，
+      // 打掉 629 還是輸。首領的成長係數砍到六成，晚數越高差距越明顯。
+      hp: Math.round(template.hp * (isBoss ? bossHpMult : (threat.bodyHpMult || 1.72)) * (isBoss ? 1 + (hpScale - 1) * 0.6 : hpScale * (threat.hpLengthPush || 1))),
+      maxHp: Math.round(template.hp * (isBoss ? bossHpMult : (threat.bodyHpMult || 1.72)) * (isBoss ? 1 + (hpScale - 1) * 0.6 : hpScale * (threat.hpLengthPush || 1))),
+      atk: Math.max(1, Math.round(template.atk * combatScale * (isBoss ? bossCombatMult : 1) * (threat.atkMult || 1))),
+      power: Math.max(1, Math.round(template.power * combatScale * (isBoss ? bossCombatMult : 1) * (threat.atkMult || 1))),
       dodge: template.dodge ?? 5,
       crit: template.crit ?? 5,
       critDmg: template.critDmg ?? 150,
@@ -5847,6 +7094,8 @@ function startNight() {
 
   state.enemy = {
     count,
+    baseCount: count,
+    spawnedTotal: count,
     wave,
     units,
     hp: units.reduce((sum, u) => sum + u.hp, 0),
@@ -5856,7 +7105,10 @@ function startNight() {
     lastDamage: 0,
     lastWallDamage: 0
   };
-  state.battle = { defenders: [], combatReport: emptyCombatReport() };
+  // 實機：iframe 跨夜沿用上一場的殘血（甚至 0 血），主程式這晚明明重建了滿血守軍，
+  // 戰鬥卻幾秒全滅 → 休養只清「受傷」標記、血量照樣是 0，形成整段連敗。
+  // 每場發一個新的 battleId，iframe 收到不同 id 就整段重置成快照裡的滿血值。
+  state.battle = { defenders: [], combatReport: emptyCombatReport(), battleId: state.uid++ };
   state.phase = 'night';
   state.timeLeft = 18;
   if (state.page !== 'home') {
@@ -5871,7 +7123,11 @@ function spawnNightReinforcement() {
   const wave = state.day;
   const threat = siegeThreat(wave);
   const available = MONSTERS.filter(m => !m.siegeBoss && !m.worldOnly && m.id !== 'boss');
-  const count = Math.min(threat.reinforcementCount, available.length);
+  // 實機 D1：8 人守軍兩三下清空 3 隻 → reinforcementCount 只有 1 →
+  // 補 1 隻、又秒掉 → 戰報寫「全清：1 隻」，玩家以為預估 3 隻是假的。
+  // 補兵至少要有原本一波的六成，才真的打得到 6 回合。
+  const spawnedBefore = Math.max(1, Number(state.enemy.spawnedTotal) || state.enemy.units.length || 3);
+  const count = Math.min(Math.max(threat.reinforcementCount, Math.ceil(spawnedBefore * 0.6)), available.length);
   const scale = threat.reinforcementScale;
   const units = state.enemy.units.filter(u => u.hp > 0);
   for (let i = 0; i < count; i += 1) {
@@ -5896,6 +7152,7 @@ function spawnNightReinforcement() {
     });
   }
   state.enemy.units = units;
+  state.enemy.spawnedTotal = spawnedBefore + count;
   state.enemy.count = units.length;
   state.enemy.hp = units.reduce((sum, u) => sum + u.hp, 0);
   state.enemy.maxHp = units.reduce((sum, u) => sum + u.maxHp, 0);
@@ -6080,7 +7337,7 @@ function rollLootQuality(wave, isBoss) {
 function dropLoot(wave, isBoss, reward = null) {
   const equipChance = isBoss ? 1 : Math.min(0.35 + wave * 0.02, 0.55);
   if (Math.random() < equipChance) {
-    const template = EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+    const template = randomLootTemplate();
     const eq = makeEquipment(template.id);
     eq.quality = rollLootQuality(wave, isBoss);
     state.equipment.push(eq);
@@ -6125,9 +7382,46 @@ function clearBattleFeedback() {
 }
 
 function settleNight(win) {
+  // 實機第 25 晚：log 出現兩次「防守失敗！」（一次來自 iframe 全滅判定、一次來自父頁 tick），
+  // 資源被扣兩次、defeatStreak 也跳兩格，最後 phase 卡在 night、按「迎接早晨」沒反應。
+  // 結算只能發生一次。
+  if (state.postNight) return;
   const wave = state.day;
-  const isBoss = wave % 5 === 0;
+  const isBoss = isSiegeBossWave(wave);
+  // 實玩 D53–D60：一晚全滅就把全隊打成傷兵，隔天守軍 0 人必然再輸，
+  // 於是「輸 → 全傷 → 空城 → 再輸」無限連敗，玩家直接被鎖死在城裡。
+  // 空城夜不再判定失敗：只算「沒人守城的夜晚」，不扣資源、不記敗場，改成溫和提示。
+  const noDefenseNight = defenders().length === 0;
+  // 實機第 40 晚（首領波）：守軍倒了 3 人、伐木者滿血，牆被打穿才判負，
+  // 但戰報只寫「4 名成員受傷撤退」，玩家完全看不出輸在城防。
+  const wallBefore = { hp: Math.max(0, Math.round(state.defense.wall.hp)), max: state.defense.wall.maxHp };
+  // 撤退時只寫「N 名成員受傷撤退」，玩家不知道是誰倒下、為什麼撐不住。
+  // 只把「真的 0 血」的人列成倒下：實機出現過 dead 標記與血量不一致（活人寫成 HP 0／133）。
+  const fallen = (state.battle?.defenders || []).filter(d => d.dead && Number(d.hp) <= 0).map(d => `${d.name}（HP 0／${Math.round(d.maxHp || 0)}）`);
+  const lowestAlive = (state.battle?.defenders || []).filter(d => Number(d.hp) > 0)
+    .sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0];
   const beforeMembers = defenders().map(h => ({ uid: h.uid, name: h.name, level: h.level, exp: h.exp, threshold: expNextThreshold(h) }));
+  // 首領波打完只寫「守城成功」，玩家不知道今晚那隻首領到底死了還是跑掉：
+  // 預估列有「⚠️ 首領波」，戰報卻整段沒有首領，看起來像首領根本沒出現。
+  const bossUnit = isBoss
+    ? (state.enemy?.units || []).find(u => u.id === 'boss' || MONSTERS.some(m => m.id === u.id && m.siegeBoss))
+    : null;
+  // 戰報只有「攻擊 39 次／傷害 1316」這種數字：玩家算不出 7 隻怪到底清了幾隻，
+  // 看到「守城成功」就以為全清，下一晚又冒出同樣 7 隻時只覺得系統在騙人。
+  const siegeUnits = state.enemy?.units || [];
+  // units 會被補兵時的 filter 洗成「存活 + 新補」，長度不等於今晚來過的總數，
+  // 所以戰報吃 spawnedTotal：預估 3 隻就是 3 隻，補兵也算進去。
+  const siegeAlive = siegeUnits.filter(u => Number(u.hp) > 0).length;
+  const siegeTotal = Math.max(Number(state.enemy?.spawnedTotal) || 0, siegeUnits.length);
+  const siegeKilled = Math.max(0, siegeTotal - siegeAlive);
+  const clearNote = siegeTotal
+    ? (siegeKilled >= siegeTotal
+      ? `全清：${siegeTotal} 隻怪物全部擊退${Math.max(0, siegeTotal - (Number(state.enemy?.baseCount) || siegeTotal)) ? `（含城門外補兵 ${Math.max(0, siegeTotal - (Number(state.enemy?.baseCount) || siegeTotal))} 隻）` : ''}`
+      : `未全清：${siegeTotal} 隻中擊退 ${siegeKilled} 隻，剩 ${siegeTotal - siegeKilled} 隻天亮撤退（守城判定是「撐過夜晚」，不是全清）`)
+    : '';
+  const bossNote = bossUnit
+    ? `${bossUnit.icon || '👑'} 本晚首領 ${bossUnit.name}：HP ${Math.max(0, Math.round(bossUnit.hp))}／${Math.round(bossUnit.maxHp || 0)}${Number(bossUnit.hp) <= 0 ? '（已擊退）' : '（殘存撤退）'}`
+    : '';
   const reward = {
     source: 'defense',
     win,
@@ -6141,9 +7435,54 @@ function settleNight(win) {
     expGain: 0,
     members: [],
     injured: 0,
+    bossNote,
+    clearNote,
     report: state.battle?.combatReport || emptyCombatReport(),
-    detail: win ? '本次守城成功的補給、掉落與防守成員 EXP。' : '防守失敗：倉庫資源減少兩成，受傷角色已撤退休養，本次未獲守城 EXP 與戰利品。'
+    detail: win
+      ? '本次守城成功的補給、掉落與防守成員 EXP。'
+      : `防守失敗：倉庫資源減少兩成，受傷角色已撤退休養，本次未獲守城 EXP 與戰利品。${fallen.length ? ` 倒下：${fallen.join('、')}。` : ''}${lowestAlive ? ` 撐到最後：${lowestAlive.name}（剩 ${Math.max(0, Math.round(lowestAlive.hp))}/${Math.round(lowestAlive.maxHp || 0)}）。` : ''}`
   };
+  if (noDefenseNight) {
+    // 空城夜：城裡沒有守軍，怪物直接進城搜刮但不結算成「防守失敗」。
+    state.postNight = true;
+    state.phase = 'night';
+    state.stats.idleNights = (Number(state.stats.idleNights) || 0) + 1;
+    // 空城夜也要計入連敗救援，否則「空城 → 難度不降 → 隔天治傷回來還是輸」會無限循環。
+    state.stats.defeatStreak = (Number(state.stats.defeatStreak) || 0) + 1;
+    state.homeReward = {
+      source: 'defense',
+      win: false,
+      idle: true,
+      day: wave,
+      title: '空城過夜紀錄',
+      headline: '今晚城牆上沒有人：怪物進城搜刮後離去（不算防守失敗）',
+      resources: {},
+      equipment: [],
+      cards: [],
+      crystals: [],
+      bonuses: [],
+      expGain: 0,
+      members: [],
+      injured: 0,
+      bossNote: '',
+      clearNote: '',
+      report: emptyCombatReport(),
+      detail: '沒有守軍的夜晚不扣資源、不記敗場。請按「全部休養並重新駐守」把傷兵治好再上城，或先建箭塔撐住。'
+    };
+    addLog('🌙 空城夜：城牆上沒有守軍，怪物搜刮後離去（不扣資源、不計敗場）。先按「全部休養並重新駐守」補人。');
+    // 實機 D103–D106：輸一晚之後全員重傷，接下來每晚都是空城，而「休養」只有一個小按鈕，
+    // 玩家沒按就無限空城（每晚照發補給、卻永遠打不到仗）。空城這一晚等於全隊休養，
+    // 這裡直接把傷兵治好（不自動編回守軍，編隊仍由玩家決定），讓卡住的循環自己解開。
+    const restingAll = state.roster.filter(h => h.injured);
+    if (restingAll.length) {
+      restingAll.forEach(h => { h.injured = false; });
+      addLog(`🩹 空城這晚全隊休養：${restingAll.map(h => h.name).join('、')} 已恢復，下個夜晚可以重新駐守。`);
+      state.homeReward.detail += ` 另外：這晚沒有戰鬥，${restingAll.length} 名傷兵休養後已恢復。`;
+      state.homeReward.bonuses.push(`傷兵休養恢復 ×${restingAll.length}`);
+    }
+    render();
+    return;
+  }
   if (win) {
     const awardResource = (key, amount) => {
       state.resources[key] = (state.resources[key] || 0) + amount;
@@ -6157,16 +7496,34 @@ function settleNight(win) {
     awardResource('dust', 1 + Math.floor(wave / 2));
     awardResource('shard', 1);
     awardResource('scrap', 2);
-    awardResource('coin', 15 + wave * 3);
+    awardResource('coin', 22 + wave * 6);
     state.defense.wall.hp = state.defense.wall.maxHp;
     if (wave % 3 === 1) {
       awardResource('essence', 1);
       reward.bonuses.push('週期結晶獎勵：結晶 1');
     }
     state.stats.wins += 1;
+    state.stats.defeatStreak = 0;
     dropLoot(wave, isBoss, reward);
-    defenders().forEach(h => gainExp(h, 6));
-    reward.expGain = 6;
+    // 原本固定 6 EXP：實測第 35 天主角還停在 Lv.4（exp 56/80），
+    // 而 Stage 4 需要 Lv.36（累計約 1.2 萬 EXP）——照這條曲線要三千多晚才可能四轉。
+    // 改成跟著「自己下一級門檻」走，約 4 晚升一級，等級越高單場給越多。
+    // 0.30 的夜戰經驗在 Lv23 之後掉到「一晚拿不到 1/4 條」，實測 D84→D90 只升 1 級，
+    // 到 Lv36（四轉）要 60 晚以上，對原型來說太拖。提到 0.36，其餘公式不動。
+    // 夜戰經驗跟著「第幾晚」小幅成長：後面幾晚怪物數量與血量都變厚，經驗卻固定，
+    // 玩家會覺得「越晚越虧」。0.36 起跳，每 1 晚 +0.002，上限 0.52（約第 80 晚封頂）。
+    const nightExpRate = 0.36 + Math.min(0.16, (Number(state.wave) || 1) * 0.002);
+    const nightExp = h => Math.max(6, Math.round(expNextThreshold(h) * nightExpRate));
+    defenders().forEach(h => gainExp(h, nightExp(h)));
+    // 實玩缺口：主角被派去大世界（assignment='world'）就不在守軍裡，整晚 0 經驗，
+    // D67 主角還卡在 Lv.15、二轉與後續四轉全部走不到。隊長出門打仗也算參戰，給七成。
+    const pcHero = playerHero();
+    if (pcHero && !defenders().some(h => h.uid === pcHero.uid)) {
+      const travelExp = Math.max(4, Math.round(nightExp(pcHero) * 0.85));
+      gainExp(pcHero, travelExp);
+      reward.bonuses.push(`${pcHero.name} 遠征在外：仍獲得 ${travelExp} EXP`);
+    }
+    reward.expGain = defenders().length ? Math.max(...defenders().map(nightExp)) : 6;
     reward.members = defenders().map(h => {
       const before = beforeMembers.find(m => m.uid === h.uid) || { level: h.level, exp: h.exp, threshold: expNextThreshold(h) };
       return {
@@ -6174,27 +7531,72 @@ function settleNight(win) {
         level: h.level,
         beforeLevel: before.level,
         exp: h.exp,
-        expGain: 6,
+        expGain: nightExp(h),
         threshold: expNextThreshold(h),
         leveledUp: h.level > before.level
       };
     });
     reward.bonuses.push(isBoss ? '守城首領討伐成功' : '夜戰防守補給');
+    // 實玩：轉職提示寫「可先完成第一次守城取得」，但守城從來不發主角轉職結晶，只有大世界首領會掉。
+    // 結果主角 Lv.8 想一轉，按鈕永遠是灰的、也沒有任何提示 → 後續 2/3/4 轉與最終 Boss 全部走不到。
+    // 改成守城勝利累計：每 6 場勝利 1 個（最多 4 個），並按「總勝場」冪等補齊，舊檔重載也會追上。
+    const siegeWins = Number(state.stats.wins) || 0;
+    const crystalEarned = Math.min(4, Math.floor(siegeWins / 6));
+    const crystalHave = Number(state.advancement.traveler) || 0;
+    if (crystalEarned > crystalHave) {
+      state.advancement.traveler = crystalEarned;
+      reward.bonuses.push(`🧭 主角轉職結晶 ×${crystalEarned - crystalHave}`);
+      addLog(`守城第 ${siegeWins} 場勝利：取得主角轉職結晶 ×${crystalEarned - crystalHave}（名冊裡可替主角轉職）。`);
+    }
     state.homeReward = reward;
     addLog(`防守成功！來犯怪物已被擊退，獲得補給與材料。`);
   } else {
+    state.stats.defeatStreak = (Number(state.stats.defeatStreak) || 0) + 1;
     const injured = new Set(beforeMembers.map(m => m.uid));
     (state.battle?.defenders || []).filter(d => d.dead).forEach(d => injured.add(d.uid));
-    Object.keys(state.resources).forEach(k => { state.resources[k] = Math.max(0, Math.floor(state.resources[k] * 0.8)); });
-    state.defense.wall.hp = Math.round(state.defense.wall.maxHp * 0.35);
-    defenders().forEach(h => { h.injured = true; h.assignment = 'idle'; });
-    (state.battle?.defenders || []).filter(d => d.dead).forEach(d => {
+    // 撤退罰兩成資源原本連「金幣」一起打：實機金幣 41 晚只剩 143，
+    // 而金幣正是抽卡唯一貨幣 → 越輸越抽不起，永遠沒有翻身的抽卡機會。
+    // 素材照扣（城牆、裝備還是要玩家自己想辦法），金幣與星辰塵保留。
+    Object.keys(state.resources).forEach(k => {
+      if (k === 'coin' || k === 'dust') return;
+      state.resources[k] = Math.max(0, Math.floor(state.resources[k] * 0.8));
+    });
+    // 沒建城牆的夜晚，守城失敗照樣把「不存在的牆」打成 35%：
+    // 實機玩家第 22 天第一次建牆，一放上去就看到 42/120，還以為牆一建就壞。
+    state.defense.wall.hp = state.defense.wall.plot
+      ? Math.round(state.defense.wall.maxHp * 0.35)
+      : state.defense.wall.maxHp;
+    // 金幣原本只在「勝利」時發（15 + 3×晚數），連敗的晚上一個金幣都沒有，
+    // 而金幣是抽卡唯一貨幣 → 實機 D43–D48 連敗六晚，金幣整整卡在 143 動不了，
+    // 十連永遠是灰的。失敗也給一半守城津貼，抽卡才有翻身的機會。
+    const pityCoin = Math.max(8, Math.round((22 + wave * 6) * 0.5));
+    state.resources.coin = Math.floor((Number(state.resources.coin) || 0) + pityCoin);
+    // 實機第 25–30 晚連敗：輸的夜晚完全不給 EXP，主角卡在 Lv.6 六晚不動，
+    // 而「升級 → 血量變多」正是玩家唯一能靠自己拉近差距的手段。
+    // 失敗給勝利 40% 的 EXP（不是零，也不能比勝利多），至少讓玩家覺得這幾晚沒有白打。
+    const pityExp = h => Math.max(2, Math.round(expNextThreshold(h) * 0.10));
+    defenders().forEach(h => gainExp(h, pityExp(h)));
+    // 實玩 D53–D55：輸一晚之後「所有上城的人」全部變成傷兵，隔天守軍 0 人，
+    // 於是必輸 → 再全傷 → 連敗到天亮，玩家完全沒有翻身的門。改成只有真的倒下
+    // 或殘血（<25%）的人才需要休養，活得好好的人明晚還能再上城。
+    const battleLog = (state.battle?.defenders || []);
+    defenders().forEach(h => {
+      const snap = battleLog.find(d => Number(d.uid) === Number(h.uid));
+      const lowHp = snap && Number(snap.hp) > 0 && Number(snap.maxHp) > 0 && Number(snap.hp) <= Number(snap.maxHp) * 0.25;
+      if (!snap || lowHp) { h.injured = true; h.assignment = 'idle'; }
+    });
+    battleLog.filter(d => d.dead).forEach(d => {
       const hero = heroById(d.uid);
       if (hero) { hero.injured = true; hero.assignment = 'idle'; }
     });
     reward.injured = injured.size;
+    // 倒下名單要同時滿足「標記 dead」與「血量真的歸零」：只信其中一個會把活人寫成陣亡。
+    const deadList = (state.battle?.defenders || []).filter(d => d.dead && Number(d.hp) <= 0);
+    const wallBroke = wallBefore.hp <= 0;
+    reward.wallLoss = { before: wallBefore.hp, max: wallBefore.max, broke: wallBroke };
+    reward.detail += ` 城防：城牆 ${wallBefore.hp}/${wallBefore.max}${wallBroke ? '（被打穿，守軍還沒全倒就先破牆）' : ''}；守軍倒下 ${deadList.length}/${(state.battle?.defenders || []).length} 人（其餘是撤退後一并休養）。`;
     state.homeReward = reward;
-    addLog(`防守失敗！倉庫損失兩成資源，受傷角色需要食物治療。`);
+    addLog(`防守失敗！${wallBroke ? `城牆被打穿（${wallBefore.hp}/${wallBefore.max}）` : '守軍被打退'}，倉庫損失兩成資源，受傷角色需要食物治療。`);
   }
   state.enemy = null;
   clearBattleFeedback();
@@ -6204,20 +7606,51 @@ function settleNight(win) {
   state.prepareLeft = 0;
 }
 
+// 舊檔補課：守城勝利現在會發主角轉職結晶，但已經打到中後期的存檔不會再回頭結算那幾場。
+// 每天早上按「總勝場」冪等補齊（每 6 勝 1 個、上限 4），避免玩家明明打了 20 幾場卻卡在 0 個。
+function syncSiegeCrystals() {
+  const wins = Number(state.stats.wins) || 0;
+  const earned = Math.min(4, Math.floor(wins / 6));
+  const have = Number(state.advancement.traveler) || 0;
+  if (earned > have) {
+    state.advancement.traveler = earned;
+    addLog(`守城累計 ${wins} 勝：補發主角轉職結晶 ×${earned - have}（現有 ${earned} 個，名冊可轉職）。`);
+  }
+}
+
 function finalizeMorning() {
-  if (!state.postNight) return;
+  if (!state.postNight) {
+    // 守城還在打（或分頁在背景被瀏覽器暫停）時，「迎接早晨」按鈕是亮的，按下去卻完全沒反應，
+    // 玩家只會覺得壞掉。這裡至少要把原因講出來。
+    const alive = (state.enemies || []).filter(e => (e.hp ?? 0) > 0).length;
+    addLog(alive
+      ? `夜晚還沒結束：還有 ${alive} 隻怪物沒被擊退，守城打完才會天亮。切到別的分頁或把視窗縮到背景時，瀏覽器會暫停戰鬥動畫，回到這個分頁就會繼續打。`
+      : '夜晚還沒結束：先等守城戰鬥跑完。切到別的分頁／把視窗縮到背景時，瀏覽器會暫停戰鬥動畫，回到這個分頁才會繼續。');
+    render();
+    return;
+  }
+  syncSiegeCrystals();
   state.postNight = false;
   state.phase = 'day';
   state.day += 1;
   state.timeLeft = 45;
-  state.stamina = 100;
+  state.stamina = STAMINA_MAX;
+  // v741：守城 iframe 從頭到尾是同一個（大世界打完會 clone 一個新的，守城沒有）。
+  // 每打完一晚 canvas 內部快取都留在舊 document 裡，連續玩幾十晚 RSS 只會往上爬。
+  // 這裡在天亮、人數與繪製都已經收工之後換一個乾淨的 iframe。
+  recycleBattleFrame('defenseBattleIframe');
   // 連敗時倉庫會被砍兩成，若食物歸零就沒辦法付治療費 → 每天早上給一份保底補給。
   const relief = 8 + Math.min(12, state.day);
-  state.resources.food = Math.min(120, (state.resources.food || 0) + relief);
-  state.resources.wood = Math.min(120, (state.resources.wood || 0) + Math.round(relief * 0.5));
+  // 這裡原本把上限寫死 120：玩家蓋了倉庫（上限 200）之後，每天早晨補給反而把
+  // 食物 198 壓回 120、木材 125 壓回 120，像是每天被默默扣資源。
+  const morningCap = resourceCap();
+  state.resources.food = Math.min(morningCap, (state.resources.food || 0) + relief);
+  state.resources.wood = Math.min(morningCap, (state.resources.wood || 0) + Math.round(relief * 0.5));
   addLog(`早晨補給：村民送來 🌾 食物 ${relief}、🌲 木材 ${Math.round(relief * 0.5)}。`);
   state.staminaReminderSnoozed = false;
   recallReserve();
+  // 新的一天先存一份每日備份，再渲染（此刻 state.day 已是新的一天）。
+  archiveDailySave('morning');
   afterChange();
 }
 
@@ -6394,6 +7827,8 @@ function startWorldSkirmish(autoEngage = true, isBoss = false) {
   w.power = worldPower();
   w.enemyPower = enemies.reduce((sum, u) => sum + u.power, 0);
   w.combatReport = emptyCombatReport();
+  // 新一場遭遇：換 battleId，iframe 才會把血量重置成這次快照（不沿用上一場殘血）。
+  w.battleId = state.uid++;
   w.lastDamage = 0;
   w.lastDefenderDamage = 0;
   w.report = isBoss
@@ -6700,7 +8135,7 @@ function settleWorld(win) {
     const equipChance = Math.min(0.22 + zone.minLevel * 0.004, 0.35);
     const cardChance = Math.min(0.18 + zone.minLevel * 0.003, 0.3);
     if (Math.random() < equipChance) {
-      const template = EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+      const template = randomLootTemplate();
       const eq = makeEquipment(template.id);
       eq.quality = Math.random() < 0.25 ? 'rare' : 'common';
       state.equipment.push(eq);
@@ -6738,7 +8173,7 @@ function settleWorld(win) {
         addLog(`首領掉落鑲嵌卡「${cardTemplate.name}」（機率 50%）。`);
       }
       if (Math.random() < 0.5) {
-        const template = EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)];
+        const template = randomLootTemplate();
         const eq = makeEquipment(template.id);
         eq.quality = Math.random() < 0.35 ? 'holo' : 'rare';
         state.equipment.push(eq);
@@ -6802,7 +8237,25 @@ function settleWorld(win) {
   w.defenders = [];
   w.enemies = [];
   state.roster.forEach(h => { h.worldSkillCooldown = 0; });
+  // 實機量測：一場首領戰 renderer RSS 從 437MB 漲到 1.5GB，第二場直接 3.0GB（VM 只有 4GB），
+  // 第三場就被 OOM 砍掉。戰鬥畫布的內部快取不會隨 GC 回收，最快解法是「打完就換一個乾淨的
+  // iframe」——舊 document 連同 canvas 一起丟掉，下一場從零開始。
+  recycleBattleFrame('roBattleIframe');
   checkMainEnding();
+}
+
+function recycleBattleFrame(id) {
+  const frame = document.getElementById(id);
+  if (!frame || !frame.parentNode) return;
+  const src = frame.getAttribute('src') || '';
+  if (!src || src === 'about:blank') return;
+  const fresh = frame.cloneNode(false);
+  fresh.setAttribute('src', 'about:blank');
+  frame.parentNode.replaceChild(fresh, frame);
+  setTimeout(() => {
+    const now = document.getElementById(id);
+    if (now) now.setAttribute('src', src);
+  }, 150);
 }
 
 function addLog(text) {
@@ -6891,11 +8344,15 @@ function homeUpgradePreview(def) {
     return { level, next, current, nextValue, text: `塔戰力 ${current} → ${nextValue}（+8，配置後生效）` };
   }
   if (def.id === 'barracks') {
-    const current = rosterCap();
-    const nextValue = 2 + next * 2;
+    const current = fieldCap();
+    const nextValue = 3 + next * 2;
+    // 上場人數是 max(兵營 3+等級×2, 新手福利 8)：兵營 2 級時還是 8，寫「8 → 8」玩家會以為升級沒用。
+    const effectiveNext = Math.max(current, nextValue);
+    const unlockLevel = Math.floor((current - 3) / 2) + 1;
+    const equalNote = effectiveNext === current ? `（新手福利已經給到 ${current}，上場人數要等兵營升到 ${unlockLevel} 級才會再增加）` : '';
     const bonus = (level - 1) * 5;
     const nextBonus = level * 5;
-    return { level, next, current, nextValue, text: `同伴名額 ${current} → ${nextValue}；英雄戰力 +${bonus}% → +${nextBonus}%` };
+    return { level, next, current, nextValue: effectiveNext, text: `上場 ${current} → ${effectiveNext} 人（名冊 ${rosterCap()} → ${archiveSlotBonus() + effectiveNext} 格）${equalNote}；英雄戰力 +${bonus}% → +${nextBonus}%` };
   }
   if (def.id === 'warehouse') {
     const placed = Boolean(b.plot);
@@ -6918,19 +8375,79 @@ function upgradeBuilding(id) {
   afterChange();
 }
 
+// v800：D155 五座生產建築全部還是 Lv1（農田／伐木場／石礦場／鐵礦坑／工藝坊），
+// 玩家只有「點開建築 → 升級」一條路，五座就是五次開關彈窗。給一顆貪婪式一鍵升級：
+// 每次挑「目前等級最低且付得起」的生產建築升一級，最多 maxSteps 級，避免一次點掉全部資源。
+function productionBuildingIds() {
+  return Object.keys(BUILDINGS).filter(id => state.buildings[id]);
+}
+function buildingBatchPlan(maxSteps = 8) {
+  const levels = {};
+  productionBuildingIds().forEach(id => { levels[id] = state.buildings[id].level; });
+  const pool = { ...state.resources };
+  const steps = [];
+  for (let i = 0; i < maxSteps; i += 1) {
+    const candidates = productionBuildingIds()
+      .filter(id => levels[id] < 30)
+      .sort((a, b) => levels[a] - levels[b] || a.localeCompare(b));
+    let picked = null;
+    for (const id of candidates) {
+      const cost = buildingUpgradeCost(id, levels[id]);
+      if (Object.entries(cost).every(([k, v]) => (pool[k] || 0) >= v)) { picked = { id, cost }; break; }
+    }
+    if (!picked) break;
+    Object.entries(picked.cost).forEach(([k, v]) => { pool[k] -= v; });
+    steps.push({ id: picked.id, from: levels[picked.id], to: levels[picked.id] + 1 });
+    levels[picked.id] += 1;
+  }
+  const spend = {};
+  steps.forEach(step => {
+    Object.entries(buildingUpgradeCost(step.id, step.from)).forEach(([k, v]) => { spend[k] = (spend[k] || 0) + v; });
+  });
+  return { steps, spend };
+}
+function upgradeAllBuildings() {
+  const plan = buildingBatchPlan();
+  if (!plan.steps.length) {
+    addLog('一鍵升級：目前資源不夠升任何生產建築（每一級要木材 18×等級、石頭 12×等級、鐵 4×等級）。');
+    render();
+    return;
+  }
+  plan.steps.forEach(step => {
+    const b = state.buildings[step.id];
+    Object.entries(buildingUpgradeCost(step.id, b.level)).forEach(([k, v]) => { state.resources[k] -= v; });
+    b.level += 1;
+  });
+  const summary = plan.steps.map(step => `${BUILDINGS[step.id].name} Lv${step.from}→${step.to}`).join('、');
+  addLog(`一鍵升級 ${plan.steps.length} 級：${summary}（花費 ${resourceEntriesText(plan.spend)}）。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
 function upgradeDefense(type) {
   const d = state.defense[type];
   const cost = defenseUpgradeCost(type, d.level);
   if (!payCost(cost)) return;
+  const capBefore = type === 'barracks' ? rosterCap() : 0;
   d.level += 1;
   if (type === 'wall') { d.maxHp += 40; d.hp += 40; }
   if (type === 'tower') d.power += 8;
-  addLog(`${type === 'wall' ? '城牆' : type === 'tower' ? '箭塔' : '兵營'}升到 ${d.level} 級。`);
-  if (type === 'barracks' && Array.isArray(state.reserveRoster) && state.reserveRoster.length) {
-    addLog(`兵營擴編：同伴名額提升到 ${rosterCap()} 名。`);
-    recallReserve();
+  if (type !== 'barracks') addLog(`${type === 'wall' ? '城牆' : '箭塔'}升到 ${d.level} 級。`);
+  if (type === 'barracks') {
+    const capNow = rosterCap();
+    // 名額沒真的變大時，不要寫「提升到 8 名」（玩家花了鐵礦卻覺得沒反應，會以為是 bug）。
+    if (capNow > capBefore) {
+      addLog(`兵營擴編：同伴名額提升到 ${capNow} 名（英雄戰力 +${(d.level - 1) * 5}%）。`);
+      if (Array.isArray(state.reserveRoster) && state.reserveRoster.length) recallReserve();
+    } else {
+      const unlockLevel = Math.floor((capNow - 3) / 2) + 1;
+      addLog(`兵營升到 ${d.level} 級：名額仍是 ${capNow} 名（新手福利已經先給 ${capNow}，要升到 ${unlockLevel} 級才會再增加名額）；英雄戰力 +${(d.level - 1) * 5}%。`);
+    }
   }
+  // 只 afterChange() 時，開著的建築詳情還寫「耐久 120/120、120→160」，玩家
+  // 看不出升級到底有沒有成功（要關掉再開才更新）。升級完直接重繪這個視窗。
   afterChange();
+  refreshRelatedModal();
 }
 
 function upgradeFacility(type) {
@@ -6941,6 +8458,7 @@ function upgradeFacility(type) {
   facility.level += 1;
   addLog(type === 'warehouse' ? `倉庫升到 ${facility.level} 級，資源上限提高。` : `陷阱升到 ${facility.level} 級，開場傷害提高。`);
   afterChange();
+  refreshRelatedModal();
 }
 
 function spendStamina(amount, reason) {
@@ -7104,7 +8622,10 @@ function assignHero(heroId, assignment, buildingId) {
   if (buildingId) {
     state.buildings[buildingId].worker = hero.uid;
     // 里程碑要「達成過就算」，否則把工人調去守城會讓第一筆生產退回未達成，後面的引導全部卡住。
-    if (BUILDINGS[buildingId] && BUILDINGS[buildingId].kind === 'production') {
+    // 注意：BUILDINGS 這個 map 沒有 kind 欄位（kind 在 PRODUCTION_BUILDINGS 那個陣列的元素上），
+    // 所以原本的 `BUILDINGS[id].kind === 'production'` 永遠 false，producedOnce 從沒被寫過。
+    // 生產建築都帶 resource，改用這個判斷。
+    if (BUILDINGS[buildingId] && BUILDINGS[buildingId].resource) {
       state.stats.producedOnce = Math.max(1, Number(state.stats.producedOnce) || 0);
     }
   }
@@ -7887,10 +9408,114 @@ function openTitleMenu() {
   setupTitleScene();
 }
 
+// 每日召喚補給：實機 36 晚只抽到 2 次單抽（都是普通職），十連從頭到尾是灰的。
+// 抽卡系統最好看的部分玩家一年看不到一次 → 每天登入固定給一次抽卡貨幣。
+const DAILY_GIFT = { coin: 120, dust: 10, stamina: 30 };
+// 實測 D154：金幣 76,228、體力永遠卡在 160（上限），十連一次要 40 體力，
+// 結果玩家手上滿滿的金幣卻什麼都不能做，抽卡被體力鎖死。給「金幣換體力」。
+const STAMINA_PURCHASE = { coin: 500, stamina: 10, dailyLimit: 3 };
+function staminaPurchaseInfo() {
+  const today = localDayKey();
+  const record = state.staminaPurchase && state.staminaPurchase.date === today ? state.staminaPurchase : { date: today, count: 0 };
+  const used = Math.max(0, Math.min(STAMINA_PURCHASE.dailyLimit, Number(record.count) || 0));
+  const fullStamina = Number(state.stamina) >= STAMINA_MAX;
+  const poor = (Number(state.resources.coin) || 0) < STAMINA_PURCHASE.coin;
+  return { today, used, left: STAMINA_PURCHASE.dailyLimit - used, fullStamina, poor, canBuy: !fullStamina && !poor && used < STAMINA_PURCHASE.dailyLimit };
+}
+function buyStamina() {
+  const info = staminaPurchaseInfo();
+  if (info.fullStamina) { addLog(`體力已經滿了（${state.stamina}/${STAMINA_MAX}），先花掉再換。`); return afterChange(); }
+  if (info.used >= STAMINA_PURCHASE.dailyLimit) { addLog(`今天已經換滿 ${STAMINA_PURCHASE.dailyLimit} 次體力，明天再來。`); return afterChange(); }
+  if (info.poor) { addLog(`金幣不足：換 ${STAMINA_PURCHASE.stamina} 體力需要 ${STAMINA_PURCHASE.coin} 金幣。`); return afterChange(); }
+  const before = Number(state.stamina) || 0;
+  state.resources.coin -= STAMINA_PURCHASE.coin;
+  state.stamina = Math.min(STAMINA_MAX, before + STAMINA_PURCHASE.stamina);
+  state.staminaPurchase = { date: info.today, count: info.used + 1 };
+  addLog(`💰 用 ${STAMINA_PURCHASE.coin} 金幣換 ${state.stamina - before} 體力（今天第 ${info.used + 1}/${STAMINA_PURCHASE.dailyLimit} 次）。`);
+  afterChange();
+}
+function localDayKey(date = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+function dailyGiftInfo() {
+  const gift = state.dailyGift && typeof state.dailyGift === 'object' ? state.dailyGift : {};
+  const today = localDayKey();
+  const last = String(gift.lastDate || '');
+  const streak = Math.max(0, Math.round(Number(gift.streak) || 0));
+  let continuing = false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(last)) {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    continuing = last === localDayKey(yesterday);
+  }
+  const canClaim = last !== today;
+  return { today, last, streak, canClaim, nextStreak: canClaim ? (continuing ? streak + 1 : 1) : streak };
+}
+function claimDailyGift() {
+  const info = dailyGiftInfo();
+  if (!info.canClaim) { addLog('今日的召喚補給已經領過了，明天再來。'); return afterChange(); }
+  const streak = info.nextStreak;
+  const bonus = streak % 7 === 0;
+  const coin = DAILY_GIFT.coin * (bonus ? 2 : 1);
+  const dust = DAILY_GIFT.dust * (bonus ? 2 : 1);
+  // awardResource 只是 settleNight 裡的區域函式，全域呼叫會直接丟 ReferenceError
+  // （實機：金幣加了、星辰塵沒加、領取記錄沒寫，按鈕一直停在「可領取」）。
+  const cap = resourceCap();
+  state.resources.coin = Math.floor((Number(state.resources.coin) || 0) + coin);
+  state.resources.dust = Math.min(cap, Math.floor((Number(state.resources.dust) || 0) + dust));
+  const beforeStamina = Number(state.stamina) || 0;
+  state.stamina = Math.min(STAMINA_MAX, beforeStamina + DAILY_GIFT.stamina);
+  state.dailyGift = { lastDate: info.today, streak };
+  addLog(`🎁 每日召喚補給（連續 ${streak} 天）：金幣 +${coin}、星辰塵 +${dust}、體力 +${state.stamina - beforeStamina}${bonus ? '（連續 7 天加倍）' : ''}。`);
+  afterChange();
+}
+
+// 實機踩到：手動換人時先按「移至候補」換掉一位，名額就滿了，想召回的人按鈕是灰的；
+// 結果稀有主力（蜜柑）留在候補、守軍全是普通職，一晚被打掉 257 血。
+// 一鍵換人：把候補裡最該上場的人（稀有度 → 有技能 → 等級）換掉隊上最弱的非主角成員。
+function swapInBestReserve() {
+  const reserve = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+  if (!reserve.length) { addLog('候補名單是空的，沒有可召回的人。'); return afterChange(); }
+  const order = Object.keys(RARITIES);
+  const rank = h => order.indexOf(h.rarity || 'common');
+  // 實玩：原本只比稀有度，結果「1 級稀有生產 NPC」被當成最強換進來，還把 Lv7 的普通戰鬥職踢出隊，
+  // 按一次「一鍵換進來」戰力反而下降。改成先看有沒有戰鬥／輔助價值，再比戰力、等級、稀有度。
+  const valueOf = h => {
+    const job = JOBS.find(j => j.id === h.job) || {};
+    const prod = Object.values(job.production || {}).reduce((a, b) => a + b, 0);
+    const isCombat = job.type === 'hero' || ((job.combat?.atk || 0) >= 6 && prod <= 2);
+    const support = job.skill ? 1 : 0;
+    return { useful: isCombat || support ? 1 : 0, power: combatPower(h) * (support ? 1.18 : 1) };
+  };
+  const better = (a, b) => {
+    const va = valueOf(a), vb = valueOf(b);
+    return vb.useful - va.useful || vb.power - va.power || (Number(b.level) || 1) - (Number(a.level) || 1) || rank(b) - rank(a);
+  };
+  const best = reserve.slice().sort(better)[0];
+  const inRoster = state.roster.filter(h => !h.isPlayer);
+  if (rosterHasRoomFor(best) || !inRoster.length) {
+    best.assignment = 'idle';
+    state.roster.push(best);
+    state.reserveRoster = reserve.filter(h => h.uid !== best.uid);
+    addLog(`候補召回：${best.name}（${RARITIES[best.rarity]?.name || '普通'}）已進隊伍。`);
+    return afterChange();
+  }
+  const worst = inRoster.slice().sort((a, b) => better(b, a))[0];
+  worst.assignment = 'idle';
+  state.reserveRoster = reserve.filter(h => h.uid !== best.uid);
+  state.reserveRoster.push(worst);
+  best.assignment = worst.assignment === 'defense' ? 'defense' : 'idle';
+  state.roster = state.roster.filter(h => h.uid !== worst.uid);
+  state.roster.push(best);
+  addLog(`交換完成：${best.name}（${RARITIES[best.rarity]?.name || '普通'}）進隊伍，${worst.name} 移至候補（可在名冊召回）。`);
+  afterChange();
+}
+
 const SUMMON_SINGLE_COST = 80;
-const SUMMON_TEN_COST = 720;
+const SUMMON_TEN_COST = 600;
 const SUMMON_SINGLE_STAMINA = 10;
-const SUMMON_TEN_STAMINA = 100;
+const SUMMON_TEN_STAMINA = 40;
 
 let gachaLastResults = [];
 let gachaFx = null;
@@ -8130,12 +9755,35 @@ function recruit(count = 1) {
   const rarityOrder = Object.keys(RARITIES);
   const results = [];
   let reserved = false;
+  // 十連保底：實機第一次十連（720 金幣 + 100 體力）10 抽全部是普通職，一張稀有都沒有。
+  // 新手階段（stage 0）池子裡幾乎只有普通職，等於十連純虧。
+  // 保證十連最後一抽至少稀有：優先挑「還沒擁有、有技能（治療／輔助）」的稀有支援職。
+  const ownedJobIds = new Set([...state.roster, ...(state.reserveRoster || [])].map(h => h.job));
+  const guaranteeRareJob = (() => {
+    if (summonCount !== 10) return null;
+    const rarePool = JOBS.filter(j => (j.type === 'npc' || j.pool === 'special')
+      && j.pool !== 'reward-only' && j.pool !== 'ultra-future' && j.pool !== 'ultra-limited'
+      && (j.tierRarity === 'rare' || j.rarity === 'rare'));
+    if (!rarePool.length) return null;
+    const missing = rarePool.filter(j => !ownedJobIds.has(j.id));
+    const pool = missing.length ? missing : rarePool;
+    // 實玩：十連保底原本優先挑「有技能」的稀有支援職，結果整批還是生產 NPC，玩家抽卡等於沒補戰力。
+    // 改為先給「能打的稀有戰鬥職」，真的沒有才退回支援職。權重與稀有度機率完全沒動。
+    const isCombat = j => j.type === 'hero' || ((j.combat?.atk || 0) >= 6
+      && Object.values(j.production || {}).reduce((a, b) => a + b, 0) <= 2);
+    const combatPool = pool.filter(isCombat);
+    const finalPool = combatPool.length ? combatPool : pool;
+    return finalPool.slice().sort((x, y) => (y.skill ? 1 : 0) - (x.skill ? 1 : 0))[0];
+  })();
+  const rareIdx = rarityOrder.indexOf('rare');
   for (let draw = 0; draw < summonCount; draw += 1) {
-    const job = weightedRecruitJob(recruitPool);
-    const rarityId = job.tierRarity || job.rarity || rollRarity();
+    const needsGuarantee = Boolean(guaranteeRareJob) && draw === summonCount - 1
+      && !results.some(r => rarityOrder.indexOf(r.rarityId) >= rareIdx);
+    const job = needsGuarantee ? guaranteeRareJob : weightedRecruitJob(recruitPool);
+    const rarityId = needsGuarantee ? 'rare' : (job.tierRarity || job.rarity || rollRarity());
     const owned = [...state.roster, ...(state.reserveRoster || [])].some(h => h.job === job.id);
     const duplicate = owned;
-    const typeLabel = job.type === 'special' ? '特殊召喚角色' : job.type === 'final' ? '最終職業' : job.type === 'hero' ? '戰鬥英雄' : '家園支援 NPC';
+    const typeLabel = needsGuarantee ? '十連保底・稀有支援角色' : jobTypeLabel(job);
     let hero = null;
     let prodText = '無生產加成';
     let bonusShard = 0;
@@ -8147,7 +9795,7 @@ function recruit(count = 1) {
       state.resources.essence += bonusEssence;
     } else {
       hero = makeCharacter(job.id, rarityId, state);
-      const goesReserve = state.roster.length >= rosterCap();
+      const goesReserve = !rosterHasRoomFor(hero);
       if (goesReserve) {
         state.reserveRoster = state.reserveRoster || [];
         hero.assignment = 'idle';
@@ -8159,6 +9807,9 @@ function recruit(count = 1) {
       prodText = Object.entries(job.production || {}).map(([k, v]) => resourceText(k, Math.max(1, Math.round(v * hero.rarityMult)), '+')).join('、') || '無生產加成';
       if (goesReserve) prodText += `（名額已滿 → 候補名單，目前 ${state.reserveRoster.length} 人）`;
     }
+    // 圖鑑／收集度：每次抽到都累加（重複也算「覺醒 +1」），抽卡才有長期累積感。
+    state.codex = state.codex || {};
+    state.codex[job.id] = (state.codex[job.id] || 0) + 1;
     results.push({
       jobId: job.id,
       jobName: job.name,
@@ -8175,6 +9826,12 @@ function recruit(count = 1) {
 
   results.sort((a, b) => rarityOrder.indexOf(b.rarityId) - rarityOrder.indexOf(a.rarityId) || Number(a.duplicate) - Number(b.duplicate));
   const highest = results.reduce((best, result) => rarityOrder.indexOf(result.rarityId) > rarityOrder.indexOf(best.rarityId) ? result : best, results[0]);
+  // 抽完只看得到立繪視窗，關掉之後日誌完全沒有紀錄（實測抽到重複只加到碎片，
+  // 玩家回頭查不到「我剛剛抽到什麼」）。這裡補一行可回溯的摘要。
+  const shardGain = results.reduce((sum, r) => sum + (r.bonusShard || 0), 0);
+  const essenceGain = results.reduce((sum, r) => sum + (r.bonusEssence || 0), 0);
+  addLog(`召喚 ${results.length} 次：${results.map(r => `${r.duplicate ? '重複' : '新'} ${r.icon} ${r.jobName}（${RARITIES[r.rarityId].name}）`).join('、')}`
+    + `${shardGain ? `；重複轉卡片碎片 +${shardGain}` : ''}${essenceGain ? `、結晶 +${essenceGain}` : ''}`);
   pendingRecruit = {
     count: results.length,
     results,
@@ -8194,13 +9851,20 @@ function recruitResultHtml(results) {
   const rarityOrder = Object.keys(RARITIES);
   const highest = results.reduce((best, result) => rarityOrder.indexOf(result.rarityId) > rarityOrder.indexOf(best.rarityId) ? result : best, results[0]);
   const newCount = results.filter(result => !result.duplicate).length;
+  // 名額滿的時候，「抽到新角色」其實等於「進候補名單繼續排隊」（實測十連後候補 27 人）。
+  // 結果面板沒有出口，玩家只能自己想到去同伴名單，所以直接把出口放在這裡。
+  const rosterFull = combatRosterCount() >= rosterCap();
+  const reserveCount = Array.isArray(state.reserveRoster) ? state.reserveRoster.length : 0;
+  const fullNote = rosterFull && newCount > 0
+    ? `<p class="muted">⚠️ 名冊已滿（${rosterCapText()}）：這 ${newCount} 位新同伴裡，戰鬥型會先進候補名單（目前 ${reserveCount} 人），家園人手類會直接進隊。想現在換人，按下面的「去名單換人」。</p>`
+    : '';
   if (results.length === 1 && !results[0].duplicate) {
-    return `<div class="modal-hero reveal-result rarity-${results[0].rarityId}">${avatarHtml(results[0].jobId, results[0].rarityId)}<div><h2 class="rarity-${results[0].rarityId}">${results[0].icon} ${results[0].jobName}</h2><p>職業：${results[0].typeLabel}</p><p>稀有度：${RARITIES[results[0].rarityId].name}｜運氣加成：生產或戰鬥數值 ×${results[0].hero.rarityMult}</p><p>生產：${results[0].prodText}</p><button data-close>繼續</button></div></div>`;
+    return `<div class="modal-hero reveal-result rarity-${results[0].rarityId}">${avatarHtml(results[0].jobId, results[0].rarityId)}<div><h2 class="rarity-${results[0].rarityId}">${results[0].icon} ${results[0].jobName}</h2><p>職業：${results[0].typeLabel}</p><p>稀有度：${RARITIES[results[0].rarityId].name}｜運氣加成：生產或戰鬥數值 ×${results[0].hero.rarityMult}</p><p>生產：${results[0].prodText}</p>${fullNote}<div class="unit-actions">${rosterFull ? '<button data-action="open-roster">去名單換人</button>' : ''}<button data-close>繼續</button></div></div></div>`;
   }
   if (results.length === 1) {
     return `<h2>重複角色轉換</h2><p>重複的 ${results[0].icon} ${results[0].jobName}（${RARITIES[results[0].rarityId].name}）轉換成 ${results[0].bonusShard} 張卡片碎片${results[0].bonusEssence ? ` 與 ${results[0].bonusEssence} 結晶` : ''}。</p><div class="unit-actions"><button data-close>繼續</button></div>`;
   }
-  return `<div class="modal-hero reveal-result recruit-result-modal rarity-${highest.rarityId}"><h2>十連召喚結果｜${newCount} 名新同伴</h2><div class="recruit-result-grid">${results.map(recruitResultCardHtml).join('')}</div><div class="unit-actions"><button data-action="reveal-all-result-cards">一鍵翻開</button><button data-close>繼續</button></div></div>`;
+  return `<div class="modal-hero reveal-result recruit-result-modal rarity-${highest.rarityId}"><h2>十連召喚結果｜${newCount} 名新同伴</h2>${fullNote}<div class="recruit-result-grid">${results.map(recruitResultCardHtml).join('')}</div><div class="unit-actions"><button data-action="reveal-all-result-cards">一鍵翻開</button>${rosterFull ? '<button data-action="open-roster">去名單換人</button>' : ''}<button data-close>繼續</button></div></div>`;
 }
 
 function revealPendingCard() {
@@ -8261,6 +9925,271 @@ function previewRitual(rarityId, count = 1) {
     stage: `${rarity.name}召喚特效預覽：星塵先向卡包集結，封印撕裂後再點擊漂浮卡揭示。`
   };
   scheduleRitualOpening(pendingRecruit);
+}
+
+// 實玩 D142：背包躺著 104 件沒人穿的裝備，遠征 4 人裡 3 人只有 0–2 件，
+// 終盤首領一直卡在 11/12。玩家要一件一件點開背包比素質才能變強，這裡給一鍵。
+function gearScore(eq) {
+  const b = eq.baseStats || {};
+  const sb = eq.subStats || {};
+  const atk = (b.atk || 0) + (sb.atk || 0);
+  const def = (b.def || 0) + (sb.def || 0);
+  const hp = (b.hp || 0) + (sb.hp || 0);
+  const crit = sb.crit || 0;
+  const critDmg = sb.critDmg || 0;
+  const quality = { common: 0, rare: 1, holo: 2, ultra: 3, secret: 4 }[eq.quality] || 0;
+  return atk * 3 + def * 2 + hp * 0.25 + crit * 1.5 + critDmg * 0.8 + quality * 6 + (eq.refine || 0) * 8;
+}
+
+function autoGearHeroes(heroList) {
+  const targets = (heroList || []).filter(Boolean);
+  if (!targets.length) return { swaps: 0, sockets: 0, before: 0, afterGear: 0, after: 0, names: [] };
+  const before = targets.reduce((acc, h) => acc + combatPower(h), 0);
+  const slots = [...new Set(state.equipment.map(e => e.slot))];
+  let swaps = 0;
+  for (const hero of targets) {
+    for (const slot of slots) {
+      const equipped = state.equipment.find(e => e.boundHero === hero.uid && e.slot === slot);
+      const pool = state.equipment.filter(e => e.boundHero == null && e.slot === slot);
+      if (!pool.length) continue;
+      const best = [...pool].sort((a, b) => gearScore(b) - gearScore(a))[0];
+      if (equipped && gearScore(equipped) >= gearScore(best)) continue;
+      if (equipped) equipped.boundHero = null;
+      best.boundHero = hero.uid;
+      swaps += 1;
+    }
+  }
+  const afterGear = targets.reduce((acc, h) => acc + combatPower(h), 0);
+  // 同一件事：背包還有 87 張沒鑲的卡（攻擊/暴擊/暴傷），空槽不補就是白白浪費。
+  // 只挑跟戰鬥有關的卡（純產出卡留給家園建築用），每個空槽挑分數最高的一張。
+  const cardScore = (c) => {
+    const e = c.effects || {};
+    return (e.atk || 0) * 3 + (e.def || 0) * 2 + (e.hp || 0) * 0.2
+      + (e.crit || 0) * 1.5 + (e.critDmg || 0) * 0.8 + (e.raceDmg || 0) * 0.5;
+  };
+  let sockets = 0;
+  for (const hero of targets) {
+    const worn = state.equipment.filter(e => e.boundHero === hero.uid);
+    for (const eq of worn) {
+      for (let i = 0; i < eq.slots.length; i += 1) {
+        if (eq.slots[i] != null) continue;
+        const pool = (state.socketCards || []).filter(c => !c.boundEquip && c.slot === eq.slot && cardScore(c) > 0);
+        if (!pool.length) continue;
+        const best = [...pool].sort((a, b) => cardScore(b) - cardScore(a))[0];
+        eq.slots[i] = best.uid;
+        best.boundEquip = eq.uid;
+        state.stats.socketed = (state.stats.socketed || 0) + 1;
+        sockets += 1;
+      }
+    }
+  }
+  const after = targets.reduce((acc, h) => acc + combatPower(h), 0);
+  return { swaps, sockets, before, afterGear, after, names: targets.map(h => h.name) };
+}
+
+function autoGearExpedition() {
+  const party = worldDefenders();
+  return autoGearHeroes(party.length ? party : [state.roster.find(h => h.isPlayer)].filter(Boolean));
+}
+
+// ── v703 顧問制 ───────────────────────────────────────────────────────────
+// 玩家回饋：「全部都變主動的，玩家感覺都不用去思考搭配」。
+// 所以把三個一鍵代打降級成顧問：顧問只做貪心比對（gearScore 不看套裝共鳴、
+// 不看職業相性、不看站位技能），會端出「屬性看起來賺、實際戰力反而掉」的建議；
+// 每一列都標真實戰力差，換哪幾件由玩家決定，全部採納會變弱。
+let gearAdvisorScope = 'world';
+let partyDraft = [];
+
+function gearAdvisorTargets(scope) {
+  if (scope === 'defense') return defenders();
+  const squad = worldDefenders();
+  return squad.length ? squad : [state.roster.find(h => h.isPlayer)].filter(Boolean);
+}
+
+function gearAdvisorPlan(hero) {
+  const slots = [...new Set(state.equipment.map(e => e.slot))];
+  const rows = [];
+  for (const slot of slots) {
+    const equipped = state.equipment.find(e => Number(e.boundHero) === Number(hero.uid) && e.slot === slot) || null;
+    const pool = state.equipment.filter(e => e.boundHero == null && e.slot === slot);
+    if (!pool.length) continue;
+    const best = [...pool].sort((a, b) => gearScore(b) - gearScore(a))[0];
+    if (equipped && gearScore(equipped) >= gearScore(best)) continue;
+    // 真實戰力差（含套裝共鳴）：先換上算一次，再換回來
+    const before = combatPower(hero);
+    if (equipped) equipped.boundHero = null;
+    best.boundHero = hero.uid;
+    const after = combatPower(hero);
+    best.boundHero = null;
+    if (equipped) equipped.boundHero = hero.uid;
+    // 實測：顧問會建議「皮革護甲（菁英）→ 皮革護甲（菁英） +0」這種換了等於沒換的項目，
+    // 一條一條看下去很浪費時間。實際戰力沒有變好就不列。
+    if (after - before <= 0) continue;
+    rows.push({ hero, slot, from: equipped, to: best, delta: after - before });
+  }
+  return rows;
+}
+
+function gearAdvisorRows(scope) {
+  const targets = gearAdvisorTargets(scope);
+  const rows = [];
+  targets.forEach(hero => gearAdvisorPlan(hero).forEach(row => {
+    if (!rows.some(r => r.hero.uid === row.hero.uid && r.slot === row.slot)) rows.push(row);
+  }));
+  rows.sort((a, b) => b.delta - a.delta);
+  return { targets, rows };
+}
+
+function advisorRoleTag(hero) {
+  const prof = heroSkillProfile(hero);
+  return { heal: '治療', shield: '坦克', summon: '召喚', aoe: '範圍', attack: '輸出' }[prof] || '輸出';
+}
+
+// 顧問用的是同一組權重，看不出「坦穿暴擊弓、治療穿重甲」這種不合定位的搭配。
+// 這裡只做提示，不影響排序——要不要聽，玩家自己判斷。
+function advisorFitNote(hero, eq) {
+  const role = advisorRoleTag(hero);
+  const b = eq.baseStats || {};
+  const sb = eq.subStats || {};
+  const atk = (b.atk || 0) + (sb.atk || 0);
+  const def = (b.def || 0) + (sb.def || 0);
+  const hp = (b.hp || 0) + (sb.hp || 0);
+  const crit = sb.crit || 0;
+  if (role === '坦克' && atk > def + hp * 0.2) return '偏攻擊，可能擋不住';
+  if (role === '坦克' && crit >= 4) return '偏暴擊，坦克用不到';
+  if ((role === '治療' || role === '輸出') && def > atk * 1.2) return '偏防禦，輸出會變鈍';
+  if (role === '治療' && crit >= 5) return '治療不吃暴擊';
+  return '';
+}
+
+function eqShortName(eq) {
+  if (!eq) return '（空）';
+  const q = (EQUIP_QUALITY[eq.quality] && EQUIP_QUALITY[eq.quality].name) || '';
+  return `${eq.name}${eq.refine ? `+${eq.refine}` : ''}${q ? `（${q}）` : ''}`;
+}
+
+function applyAdvisorSwap(heroUid, equipUid) {
+  const hero = heroById(heroUid);
+  const eq = equipById(equipUid);
+  if (!hero || !eq) return null;
+  const before = combatPower(hero);
+  state.equipment.filter(e => Number(e.boundHero) === Number(hero.uid) && e.slot === eq.slot).forEach(e => { e.boundHero = null; });
+  eq.boundHero = hero.uid;
+  return { hero, eq, delta: combatPower(hero) - before };
+}
+
+function openGearAdvisor(scope = 'world') {
+  gearAdvisorScope = scope;
+  const { targets, rows } = gearAdvisorRows(scope);
+  if (!targets.length) {
+    addLog(scope === 'defense' ? '🏰 城牆上沒有守軍：先派人「駐守防守」再談換裝。' : '🌍 目前沒有遠征隊：先派人到大世界探索。');
+    return afterChange();
+  }
+  const before = targets.reduce((a, h) => a + combatPower(h), 0);
+  // 好的建議排前面；會虧的也要露出來（這才是顧問的破口），但最多 3 條免得洗版。
+  const goodRows = rows.filter(r => r.delta > 0).slice(0, 7);
+  const badRows = rows.filter(r => r.delta <= 0).slice(0, 3);
+  const shown = goodRows.concat(badRows);
+  const badCount = rows.filter(r => r.delta <= 0).length;
+  const unbound = state.equipment.filter(e => e.boundHero == null).length;
+  const rowHtml = shown.map(r => {
+    const bad = r.delta <= 0;
+    return `<div class="advisor-row${bad ? ' is-bad' : ''}">`
+      + `<span class="advisor-who">${r.hero.name}<em>${slotName(r.slot)} · ${advisorRoleTag(r.hero)}${advisorFitNote(r.hero, r.to) ? ` ⚠ ${advisorFitNote(r.hero, r.to)}` : ''}</em></span>`
+      + `<span class="advisor-swap">${eqShortName(r.from)}<i>→</i><b>${eqShortName(r.to)}</b></span>`
+      + `<span class="advisor-delta ${bad ? 'down' : 'up'}">${bad ? '' : '+'}${r.delta}</span>`
+      + `<button class="ghost small" data-action="advisor-swap" data-hero="${r.hero.uid}" data-eq="${r.to.uid}">換這件</button>`
+      + `</div>`;
+  }).join('');
+  const html = `<div class="advisor-head">🧠 換裝顧問<span>${scope === 'defense' ? '守軍' : '遠征隊'}：${targets.map(h => h.name).join('、')}｜總戰力 ${before}</span></div>`
+    + `<p class="advisor-lead">顧問只看屬性加權：<b>不會算套裝共鳴</b>、也<b>不分職業定位</b>（坦拿到暴擊弓它照樣說變強）。`
+    + `換哪幾件、要不要拆套裝，由你自己決定；背包還有 ${unbound} 件沒人穿。</p>`
+    + (rowHtml || '<p class="advisor-empty">這隊目前已經沒有「屬性上更強」的散裝可換了。</p>')
+    + (rows.length > shown.length ? `<p class="advisor-more">還有 ${rows.length - shown.length} 件更弱的建議沒列出來（換了多半不划算）。</p>` : '')
+    + (badCount ? `<p class="advisor-warn">⚠️ 上面紅字那幾件照換會<b>掉戰力</b>（多半是拆掉套裝共鳴）——全部 ${badCount} 件都在背包裡，顧問看不出來。</p>` : '')
+    + `<div class="advisor-actions">`
+    + `<button class="primary" data-action="advisor-socket">🔮 先鑲戰鬥卡到空槽</button>`
+    + `<button class="ghost" data-action="advisor-all">全部採納${badCount ? `（含 ${badCount} 件虧的）` : ''}</button>`
+    + `<button class="ghost" data-close>我自己去背包挑</button>`
+    + `</div>`;
+  openModal(html);
+}
+
+function socketBattleCards(heroList) {
+  const targets = (heroList || []).filter(Boolean);
+  const before = targets.reduce((a, h) => a + combatPower(h), 0);
+  const score = (c) => {
+    const e = c.effects || {};
+    return (e.atk || 0) * 3 + (e.def || 0) * 2 + (e.hp || 0) * 0.2
+      + (e.crit || 0) * 1.5 + (e.critDmg || 0) * 0.8 + (e.raceDmg || 0) * 0.5;
+  };
+  let sockets = 0;
+  for (const hero of targets) {
+    const worn = state.equipment.filter(e => Number(e.boundHero) === Number(hero.uid));
+    for (const eq of worn) {
+      for (let i = 0; i < eq.slots.length; i += 1) {
+        if (eq.slots[i] != null) continue;
+        const pool = (state.socketCards || []).filter(c => !c.boundEquip && c.slot === eq.slot && score(c) > 0);
+        if (!pool.length) continue;
+        const best = [...pool].sort((a, b) => score(b) - score(a))[0];
+        eq.slots[i] = best.uid;
+        best.boundEquip = eq.uid;
+        state.stats.socketed = (state.stats.socketed || 0) + 1;
+        sockets += 1;
+      }
+    }
+  }
+  return { sockets, before, after: targets.reduce((a, h) => a + combatPower(h), 0) };
+}
+
+function partyAdvisorTarget(zone) {
+  const lvMax = Math.max(...(String(zone.level || 'Lv.1').match(/\d+/g) || ['1']).map(Number));
+  return Math.max(80, Math.round(lvMax * 20 * 1.15));
+}
+
+function openWorldPartyAdvisor() {
+  const hurt = state.roster.filter(h => h.injured);
+  if (hurt.length) {
+    hurt.forEach(h => { h.injured = false; });
+    addLog(`🩹 先休養 ${hurt.length} 名傷兵（免費）：${hurt.map(h => h.name).join('、')} 已恢復。`);
+  }
+  partyDraft = worldDefenders().map(h => h.uid);
+  renderWorldPartyAdvisor();
+}
+
+function renderWorldPartyAdvisor() {
+  const zone = currentZone();
+  const target = partyAdvisorTarget(zone);
+  const pool = state.roster.filter(h => !h.injured && h.assignment !== 'world');
+  // 純戰力排序：治療不再被硬塞第一位（v697 的教訓——Lv.3 祭司會擠掉 Lv.12 主力），
+  // 治療只在下面用一行提示提醒玩家，帶不帶由他自己判斷。
+  const ranked = [...pool].sort((a, b) => combatPower(b) - combatPower(a));
+  const hasHealer = state.roster.some(h => partyDraft.includes(h.uid) && heroSkillProfile(h) === 'heal');
+  const picked = ranked.filter(h => partyDraft.includes(h.uid));
+  const total = picked.reduce((a, h) => a + combatPower(h), 0);
+  const wallLeft = defenders().length;
+  const rowsHtml = ranked.slice(0, 12).map(h => {
+    const on = partyDraft.includes(h.uid);
+    const prof = heroSkillProfile(h);
+    const roleZh = { heal: '治療', shield: '坦／護盾', summon: '召喚', aoe: '範圍', attack: '輸出' }[prof] || '輸出';
+    return `<div class="advisor-row${on ? ' is-on' : ''}">`
+      + `<span class="advisor-who">${h.name}<em>Lv.${h.level}・${roleZh}${h.assignment === 'defense' ? '・城牆上' : ''}</em></span>`
+      + `<span class="advisor-swap">戰力 ${combatPower(h)}</span>`
+      + `<span class="advisor-delta ${on ? 'up' : ''}">${on ? '已選' : ''}</span>`
+      + `<button class="ghost small" data-action="party-draft-toggle" data-hero="${h.uid}">${on ? '移除' : '加入'}</button>`
+      + `</div>`;
+  }).join('');
+  const html = `<div class="advisor-head">🧭 出征名單<span>${zone.name}（${zone.level}）｜預估敵方戰力 ${target}</span></div>`
+    + `<p class="advisor-lead">這是我照「治療優先、再看戰力」排的候選，<b>要帶誰由你決定</b>（最多 4 人）。`
+    + `目前小隊 ${partyDraft.length} 人・合計戰力 <b>${total}</b>${total < target ? '，<b class="down">低於預估敵方</b>，硬打很可能全滅' : '，打這個區域夠用'}。`
+    + `從城牆抽人會讓守軍剩 ${Math.max(0, wallLeft - picked.filter(h => h.assignment === 'defense').length)} 人。</p>`
+    + (hasHealer ? '' : '<p class="advisor-more">⚠️ 名單裡沒有治療：首領長戰容易在第三階段掉人，想穩一點就自己補一個。</p>')
+    + (rowsHtml || '<p class="advisor-empty">名冊上沒有可派的人。</p>')
+    + `<div class="advisor-actions">`
+    + `<button class="primary" data-action="party-draft-confirm"${partyDraft.length ? '' : ' disabled'}>帶這 ${partyDraft.length} 人出發</button>`
+    + `<button class="ghost" data-close>再想想</button>`
+    + `</div>`;
+  openModal(html);
 }
 
 function equipItem(equipId, heroId) {
@@ -8370,6 +10299,107 @@ function decomposeEquipment(equipId) {
   refreshRelatedModal();
 }
 
+// v798：D155 有 38 件沒人穿的裝備，只能一件一件點「分解換材料」。
+// 玩家實際行為是「全部都不要」——但怕誤砍，所以只分解「未穿、未綁定、未鎖定」；
+// 鎖定就是玩家的保護傘，已鑲的卡片一律退回背包。
+function decomposableLooseGear() {
+  return state.equipment.filter(eq => eq && !eq.boundHero && !eq.locked);
+}
+function decomposeLooseGearTotal(list) {
+  const total = {};
+  list.forEach(eq => {
+    const reward = decomposeReward(eq);
+    Object.entries(reward).forEach(([k, v]) => { total[k] = (total[k] || 0) + v; });
+  });
+  return total;
+}
+function decomposeLooseGear() {
+  const list = decomposableLooseGear();
+  if (!list.length) { addLog('目前沒有可分解的未穿裝備（已裝備或已鎖定的不會列入）。'); render(); return; }
+  const total = decomposeLooseGearTotal(list);
+  const locked = state.equipment.filter(eq => !eq.boundHero && eq.locked).length;
+  // v799：實測時裝備碎片剛好 520/520，分解 39 件回收 100 片全部溢出丟掉，玩家只會覺得白做。
+  const cappedKeys = Object.entries(total)
+    .filter(([k]) => (Number(state.resources[k]) || 0) >= resourceCap())
+    .map(([k]) => `${resourceText(k, state.resources[k])}/${resourceCap()}`);
+  const ok = confirm(`要分解 ${list.length} 件未穿裝備？\n\n預估回收：${resourceEntriesText(total)}\n`
+    + (cappedKeys.length ? `\n⚠️ 這些已經滿了，回收會溢出浪費：${cappedKeys.join('、')}。先升級倉庫或加工掉再分解。\n` : '')
+    + (locked ? `\n已鎖定 ${locked} 件會保留（想留著的先按「🔒 鎖定裝備」）。\n` : '\n')
+    + '裝備上的鑲嵌卡會退回背包。');
+  if (!ok) return;
+  let cardsBack = 0;
+  list.forEach(eq => {
+    (eq.slots || []).filter(Boolean).forEach(cardUid => {
+      const card = cardById(cardUid);
+      if (card) { card.boundEquip = null; cardsBack += 1; }
+    });
+  });
+  Object.entries(total).forEach(([k, v]) => state.resources[k] = (state.resources[k] || 0) + v);
+  const removeIds = new Set(list.map(eq => eq.uid));
+  state.equipment = state.equipment.filter(eq => !removeIds.has(eq.uid));
+  state.stats.decomposes = (state.stats.decomposes || 0) + list.length;
+  addLog(`分解 ${list.length} 件未穿裝備，獲得 ${resourceEntriesText(total)}${cardsBack ? `；${cardsBack} 張鑲嵌卡退回背包` : ''}。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
+// v713：套裝部件專屬洗練。一般重鑄是純隨機（rollSubStats），
+// 玩家湊齊套裝後沒有任何手段把它推向自己的定位——坦的套裝可能洗出暴擊。
+// 這裡給四個方向，各自有固定成本，讓「這件要往哪個方向推」變成一個決定。
+const SET_REFORGE = {
+  assault: { name: '攻擊向', icon: '⚔️', hint: '攻擊、暴擊、暴傷', cost: { scrap: 3, coin: 30, essence: 1 } },
+  guard: { name: '防禦向', icon: '🛡️', hint: '防禦、血量、閃避', cost: { scrap: 3, coin: 30, essence: 1 } },
+  mend: { name: '治療向', icon: '🌿', hint: '治療、血量、命中', cost: { scrap: 3, coin: 30, essence: 1 } },
+  harvest: { name: '生產向', icon: '🌾', hint: '資源產出', cost: { scrap: 2, coin: 20 } }
+};
+
+function rollDirectedSubStats(slot, dir) {
+  const r = (min, range) => min + Math.floor(Math.random() * range);
+  const sub = {};
+  if (dir === 'assault') {
+    sub.atk = r(4, 5);
+    sub.crit = r(3, 4);
+    if (Math.random() < 0.5) sub.critDmg = r(8, 8);
+  } else if (dir === 'guard') {
+    sub.def = r(3, 4);
+    sub.hp = r(16, 15);
+    if (Math.random() < 0.4) sub.dodge = r(3, 3);
+  } else if (dir === 'mend') {
+    sub.heal = r(2, 3);
+    sub.hp = r(12, 11);
+    if (Math.random() < 0.4) sub.hit = r(2, 3);
+  } else {
+    const keys = ['food', 'wood', 'stone', 'iron', 'dust'];
+    sub.production = { [keys[Math.floor(Math.random() * keys.length)]]: 2 };
+  }
+  return sub;
+}
+
+function reforgeSetPiece(equipId, dir) {
+  const eq = equipById(equipId);
+  const plan = SET_REFORGE[dir];
+  if (!eq || !plan) return;
+  if (!eq.set || !EQUIP_SETS[eq.set]) { addLog('這件不是套裝部件：散裝請用一般「重鑄副屬性」。'); return; }
+  const costState = resourceCostState(plan.cost);
+  if (!costState.enough) { addLog(`洗練材料不足：${costState.hint}。`); return; }
+  if (!payCost(plan.cost)) return;
+  eq.subStats = rollDirectedSubStats(eq.slot, dir);
+  const parts = [];
+  const sub = eq.subStats || {};
+  if (sub.atk) parts.push(`攻擊 +${sub.atk}`);
+  if (sub.def) parts.push(`防禦 +${sub.def}`);
+  if (sub.hp) parts.push(`血量 +${sub.hp}`);
+  if (sub.heal) parts.push(`治療 +${sub.heal}`);
+  if (sub.crit) parts.push(`暴擊 +${sub.crit}%`);
+  if (sub.critDmg) parts.push(`暴傷 +${sub.critDmg}%`);
+  if (sub.dodge) parts.push(`閃避 +${sub.dodge}%`);
+  if (sub.hit) parts.push(`命中 +${sub.hit}%`);
+  Object.entries(sub.production || {}).forEach(([k, v]) => parts.push(`${resourceText(k, v, '+')}`));
+  addLog(`🧩 套裝洗練：「${eq.name}」→ ${plan.name}（${parts.join('、')}）。`);
+  afterChange();
+  refreshRelatedModal();
+}
+
 function reforgeEquipment(equipId) {
   const eq = equipById(equipId);
   if (!eq) return;
@@ -8447,6 +10477,29 @@ function craft(recipeId) {
   afterChange();
 }
 
+// 實測 D152：木材／石頭／鐵／皮革／食物全部卡在 360/360（倉庫上限），加工卻只能一次一次點，
+// 玩家不會為了清 30 份木材點 5 次。給「×5 一鍵加工」，把滿出來的材料真的換成建材。
+function craftBatch(recipeId, times = 5) {
+  const recipe = RECIPES.find(r => r.id === recipeId);
+  if (!recipe) return;
+  const affordable = cost => Object.entries(cost).every(([k, v]) => (state.resources[k] || 0) >= v);
+  let made = 0;
+  const spent = {};
+  for (let i = 0; i < times; i++) {
+    const cost = adjustedRecipeCost(recipe.cost);
+    if (!affordable(cost)) break;
+    Object.entries(cost).forEach(([k, v]) => { state.resources[k] -= v; spent[k] = (spent[k] || 0) + v; });
+    if (recipe.result) Object.entries(recipe.result).forEach(([k, v]) => { state.resources[k] = (state.resources[k] || 0) + v; });
+    made += 1;
+  }
+  if (!made) { addLog(`材料不夠，${recipe.name} 一份都做不出來。`); return afterChange(); }
+  clampResources();
+  const spentText = Object.entries(spent).map(([k, v]) => `${RESOURCE_LABELS[k] || k} −${v}`).join('、');
+  const gotText = Object.entries(recipe.result || {}).map(([k, v]) => `${RESOURCE_LABELS[k] || k} +${v * made}`).join('、');
+  addLog(`🛠 批量製作「${recipe.name}」×${made}：${spentText}${gotText ? `，${gotText}` : ''}。`);
+  afterChange();
+}
+
 function claimMilestone(id) {
   const milestone = MILESTONES.find(m => m.id === id);
   if (!milestone || state.milestones.claimed[id] || !milestone.check(state)) return;
@@ -8488,7 +10541,7 @@ function worldQuestProgress(quest) {
 }
 
 function nextStepsTrackerHtml() {
-  const claimableMilestones = MILESTONES.filter(m => !state.milestones.claimed[m.id] && m.check(state)).length;
+  const claimableMilestones = claimableMilestoneList().length;
   const claimableQuests = WORLD_QUESTS.filter(q => !state.worldQuests[q.id] && q.check(state)).length;
   const incompleteQuests = WORLD_QUESTS.filter(q => !state.worldQuests[q.id] && !q.check(state)).length;
   const staminaText = state.stamina < 15 ? `體力 ${state.stamina} 偏低，可先製作、整理背包或等待回復。` : `目前體力 ${state.stamina}，可繼續遠征或召喚。`;
@@ -8531,7 +10584,10 @@ function nextStepsTrackerHtml() {
     `<div class="panel-note">${stock.text}${stock.recommendations.length ? `｜${stock.recommendations.join('、')}` : ''}</div>`,
     `<div class="panel-note">${zoneRec.text}${zoneRec.recommendations.length ? `｜${zoneRec.recommendations.join('、')}` : ''}</div>`,
   ].join('');
-  const summaryHtml = `<div class="panel-note">${mainGoalText}${promotionHint ? `｜${promotionHint}` : ''}</div><div class="panel-note">可領里程碑 ${claimableMilestones}；可領世界任務 ${claimableQuests}；進行中世界任務 ${incompleteQuests}。${staminaText}</div><div class="panel-note">${focusLine}</div>`;
+  // v802：三行摘要原本全是同一個灰字方塊，玩家看不出哪行是主線、哪行是風險。
+  const summaryHtml = `<div class="panel-note note-goal">${mainGoalText}${promotionHint ? `｜${promotionHint}` : ''}</div>`
+    + `<div class="panel-note note-progress">可領里程碑 ${claimableMilestones}；可領世界任務 ${claimableQuests}；進行中世界任務 ${incompleteQuests}。${staminaText}</div>`
+    + `<div class="panel-note note-risk">${focusLine}</div>`;
   return `${summaryHtml}<details class="tracker-detail" ${state.ui?.trackerDetailOpen ? 'open' : ''}><summary>📊 內部分析報告（${detailBlocks ? 12 : 0} 段，點開查看）</summary>${detailBlocks}</details>`;
 }
 function renderWorldQuests() {
@@ -8545,7 +10601,20 @@ function renderWorldQuests() {
       : done
         ? `<button data-action="claim-world-quest" data-id="${quest.id}">領取獎勵</button>`
         : `<button disabled>進行中 ${progress.current}/${progress.target}</button>`;
-    return `<div class="building-card world-quest-card"><div class="building-head"><strong>${quest.icon} ${quest.name}</strong><span class="muted">${progress.current}/${progress.target}</span></div><div class="muted">${quest.desc}</div><div class="muted">獎勵：${rewardText}</div><div class="building-actions">${action}</div></div>`;
+    // v822：獎勵原本是「食物 15、木材 10、金幣 20」一行灰字，改成三顆小膠囊；
+    // 進度從括號數字變成進度條＋右上角金膠囊，任務狀態另外給邊框色（可領取/進行中/已領取）。
+    const rewardChips = Object.entries(quest.reward || {})
+      .map(([key, value]) => `<span class="quest-reward">${RESOURCE_ICONS[key] || '🎁'}${resourceText(key, value)}</span>`)
+      .join('') || '<span class="quest-reward quest-reward-none">無額外資源</span>';
+    const pct = Math.max(0, Math.min(100, Math.round((progress.current / Math.max(1, progress.target)) * 100)));
+    const questState = claimed ? 'is-claimed' : done ? 'is-ready' : 'is-progress';
+    return `<div class="building-card world-quest-card ${questState}">
+      <div class="building-head"><strong>${quest.icon} ${quest.name}</strong><span class="quest-progress-pill">${progress.current}/${progress.target}</span></div>
+      <div class="quest-bar"><span style="width:${pct}%"></span></div>
+      <div class="muted quest-desc">${quest.desc}</div>
+      <div class="quest-rewards">${rewardChips}</div>
+      <div class="building-actions">${action}</div>
+    </div>`;
   }).join('');
   return `<div class="card-row world-quests">${cards}</div>`;
 }
@@ -8563,6 +10632,13 @@ function claimWorldQuest(id) {
 function afterChange() { clampResources(); saveState(); render(); }
 
 function render() {
+  // 實玩卡死：夜晚打完但有時候 phase 停在 'night'、postNight 沒被寫上、敵人已清空，
+  // 於是「迎接早晨」不顯示、「提早入夜」也點不動，玩家永遠停在同一天。
+  // 這裡做執行期兜底：夜晚、沒有敵人、沒有進行中的戰鬥 → 視同已結算，直接給早晨按鈕。
+  if (state.phase === 'night' && !state.postNight && !state.enemy && !state.battle?.active) {
+    state.postNight = true;
+    state.postNightAutoFixed = true;
+  }
   const standby = state.siegeStandby && state.phase === 'day';
   const postNight = state.postNight;
   document.getElementById('dayNo').textContent = state.day;
@@ -8680,6 +10756,18 @@ function openZoneBossPreview(bossId) {
     </div>`, { hideClosePreview: true });
 }
 
+// v837：卡池 54 張卡一次全展開太長，給一排稀有度篩選（保留選擇，重繪後仍生效）。
+let gachaPoolFilter = 'all';
+function applyPoolFilter() {
+  const box = document.getElementById('gachaContent');
+  if (!box) return;
+  box.querySelectorAll('.gj-pj').forEach(card => {
+    const hit = gachaPoolFilter === 'all' || card.dataset.rarity === gachaPoolFilter;
+    card.classList.toggle('pf-off', !hit);
+  });
+  box.querySelectorAll('.pf-btn').forEach(b => b.classList.toggle('is-on', (b.dataset.rarity || 'all') === gachaPoolFilter));
+}
+
 function renderGacha() {
   const box = document.getElementById('gachaContent');
   if (!box) return;
@@ -8694,8 +10782,10 @@ function renderGacha() {
     const locked = !r.pool && Number.isInteger(r.minStage) && protagonistStage() < r.minStage;
     const chance = locked ? 0 : r.weight / total * 100;
     const lockedText = r.pool === 'event' ? '活動限定｜尚未開放抽取' : r.pool === 'locked' ? '神話限定｜尚未開放抽取' : locked ? `主角${protagonistStageLabel(r.minStage)}解鎖` : `機率 ${chance.toFixed(1)}%｜基礎權重 ${r.weight}`;
+    // v808：機率是玩家最想第一眼看到的數字，原本埋在 12px 灰字裡（「機率 3.0%｜基礎權重 30」）。
     return `<div class="gacha-rarity rarity-${id}">
       <div class="item-top"><strong>${r.name}</strong><span>數值 ×${r.mult}</span></div>
+      ${locked ? '' : `<div class="rarity-chance"><b>${chance.toFixed(1)}%</b><span>出現機率</span></div>`}
       <div class="muted">${lockedText}</div>
     </div>`;
   }).join('');
@@ -8747,29 +10837,48 @@ function renderGacha() {
     const rarityId = jobDisplayRarityId(job);
     const weight = recruitJobWeight(job);
     const chance = locked ? 0 : weight / poolTotal * 100;
-    const typeLabel = job.type === 'special' ? '特殊召喚角色' : job.type === 'hero' ? '戰鬥英雄' : job.type === 'final' ? '最終職業' : '家園支援 NPC';
+    const typeLabel = jobTypeLabel(job);
     const prod = Object.entries(job.production || {}).map(([k, v]) => resourceText(k, Math.max(1, Math.round(v * 1.25)), '+')).join('、') || '無生產加成';
     const attackLabel = attackTypeLabel(job.attackType);
     const combat = job.combat ? `屬性：${attackLabel}｜血 ${job.combat.hp}｜攻 ${job.combat.atk}｜防 ${job.combat.def}${job.combat.heal ? `｜治療 ${job.combat.heal}` : ''}` : `屬性：${attackLabel}｜無戰鬥定位`;
     const guardianText = job.type === 'final' && !job.draft ? '<div class="muted">守城特化：駐守時獲生命與防禦強化；大世界不保留額外加成。</div>' : job.draft ? '<div class="muted">草稿規劃：前置轉職鏈與守城定位待後續規劃。</div>' : '';
     const referenceThumb = job.reference ? `<img class="preview-thumb" src="${job.reference}" alt="${job.name}參考圖" loading="lazy"/>` : '';
-    const cardClass = `gacha-job ${owned ? 'owned' : ''} ${job.type}${job.reference ? ' preview-job' : ''} rarity-border-${rarityId}${locked ? ' preview-job' : ''}`;
+    const cardClass = `gj-pj gacha-job ${owned ? 'owned' : ''} ${job.type}${job.reference ? ' preview-job' : ''} rarity-border-${rarityId}${locked ? ' preview-job' : ''}`;
     const cardOpen = job.reference ? `data-action="preview-job" data-id="${job.id}"` : '';
     const statusText = owned ? '已擁有' : locked ? `未開放｜主角${protagonistStageLabel(job.unlockStage || 0)}解鎖` : `機率 ${chance.toFixed(1)}%`;
-    return `<button type="button" class="${cardClass}" ${cardOpen}>
-      ${referenceThumb}
-      <span class="job-copy">
-        <span class="job-stars" aria-hidden="true">✦ ◇ ✦</span>
-        <div class="item-top"><strong class="rarity-${rarityId}">${job.icon} ${job.name}</strong><span class="muted">${typeLabel}｜<span class="preview-rarity-text rarity-${rarityId}">${rarity.name}</span>｜${statusText}</span></div>
-        <div class="muted">${prod}</div>
-        <div class="muted">${combat}${job.skill ? `｜${job.skill.name}` : ''}</div>
-        ${job.desc ? `<div class="muted">${job.desc}</div>` : ''}
-        ${guardianText}
+    // v836：卡池卡片改成「稀有度色帶 + 徽章 + 三格數值 + 標籤」四段式。
+    // 原本 40 張共用 8 張重複縮圖、資訊全串成「｜」長句，五欄並排看不出稀有度差異。
+    const statsHtml = job.combat
+      ? `<div class="gj-stats">
+          <span class="gj-stat"><i>❤</i><b>${job.combat.hp}</b></span>
+          <span class="gj-stat"><i>⚔</i><b>${job.combat.atk}</b></span>
+          <span class="gj-stat"><i>🛡</i><b>${job.combat.def}</b></span>
+          ${job.combat.heal ? `<span class="gj-stat is-heal"><i>✚</i><b>${job.combat.heal}</b></span>` : ''}
+          <span class="gj-attr">屬性：${attackLabel}</span>
+        </div>`
+      : `<div class="gj-stats"><span class="gj-attr">屬性：${attackLabel}｜無戰鬥定位</span></div>`;
+    return `<button type="button" class="${cardClass}" ${cardOpen} data-rarity="${rarityId}" title="${job.name}｜${rarity.name}｜${typeLabel}">
+      <span class="gj-head">
+        <span class="gj-badge">${job.icon}</span>
+        <span class="gj-id">
+          <span class="gj-name rarity-${rarityId}">${job.name}</span>
+          <span class="gj-tags">
+            <span class="gj-tag tag-kind">${typeLabel}</span>
+            <span class="gj-tag tag-rar rarity-${rarityId}"><span class="job-stars" aria-hidden="true">✦ ◇ ✦</span><span class="preview-rarity-text rarity-${rarityId}">${rarity.name}</span></span>
+            <span class="gj-tag tag-state${owned ? ' is-owned' : locked ? ' is-lock' : ''}">${statusText}</span>
+          </span>
+        </span>
       </span>
+      ${statsHtml}
+      <span class="gj-prod">${prod}</span>
+      ${job.skill ? `<span class="gj-skill">「${job.skill.name}」</span>` : ''}
+      ${job.desc ? `<span class="gj-desc">${job.desc}</span>` : ''}
+      ${guardianText ? `<span class="gj-desc is-note">${guardianText.replace(/<\/?div[^>]*>/g, '')}</span>` : ''}
+      ${job.reference ? `<span class="gj-open">點開參考圖 ›</span>` : ''}
     </button>`;
   }).join('');
 
-  const full = state.roster.length >= rosterCap();
+  const full = combatRosterCount() >= rosterCap();
   const poorSingle = state.resources.coin < SUMMON_SINGLE_COST || state.stamina < SUMMON_SINGLE_STAMINA;
   const poorTen = state.resources.coin < SUMMON_TEN_COST || state.stamina < SUMMON_TEN_STAMINA;
   const disabledSingle = poorSingle;
@@ -8782,13 +10891,35 @@ function renderGacha() {
       <div>
         <span class="gacha-kicker">STAR REALM SUMMON ARCHIVE</span>
         <h2>✦ 星界召喚台</h2>
-        <p class="muted">召喚台會先展開星空召喚陣與星塵卡包；卡包集結完成後會化為漂浮的星靈卡片，點擊卡片才會打開揭示結果。卡池包含基礎、資深、稀有、菁英與里程碑支援家園 NPC，以及低機率特殊角色；傳說、史詩、神話與活動神話保留給未來戰鬥預覽或活動角色。主角轉職分支不進入抽取，後續依主角轉職階段或家園進度規劃對應開放。單次召喚消耗 ${SUMMON_SINGLE_COST} 金幣與 ${SUMMON_SINGLE_STAMINA} 體力；十連召喚金幣 9 折為 ${SUMMON_TEN_COST}，體力 ${SUMMON_TEN_STAMINA}。重複職業會依稀有度轉成卡片碎片，高稀有度額外給結晶。</p>
+        <p class="muted summon-lead">召喚台先展開星空召喚陣與星塵卡包，集結完成後化成星靈卡片，點擊才揭示結果。</p>
+        <ul class="summon-points">
+          <li><b>消耗</b>單抽 ${SUMMON_SINGLE_COST} 金幣・${SUMMON_SINGLE_STAMINA} 體力｜十連 ${SUMMON_TEN_COST} 金幣・${SUMMON_TEN_STAMINA} 體力（9 折）</li>
+          <li><b>重複</b>重複職業依稀有度轉卡片碎片，高稀有度額外給結晶</li>
+          <li><b>卡池</b>基礎／資深／稀有／菁英與里程碑支援 NPC，低機率特殊角色；傳說・史詩・神話留給活動與戰鬥預覽，主角轉職分支不入池</li>
+        </ul>
+        <details class="summon-detail"><summary>完整規則與開放規劃</summary>
+          <p class="muted">召喚台會先展開星空召喚陣與星塵卡包；卡包集結完成後會化為漂浮的星靈卡片，點擊卡片才會打開揭示結果。卡池包含基礎、資深、稀有、菁英與里程碑支援家園 NPC，以及低機率特殊角色；傳說、史詩、神話與活動神話保留給未來戰鬥預覽或活動角色。主角轉職分支不進入抽取，後續依主角轉職階段或家園進度規劃對應開放。單次召喚消耗 ${SUMMON_SINGLE_COST} 金幣與 ${SUMMON_SINGLE_STAMINA} 體力；十連召喚金幣 9 折為 ${SUMMON_TEN_COST}，體力 ${SUMMON_TEN_STAMINA}。重複職業會依稀有度轉成卡片碎片，高稀有度額外給結晶。</p>
+        </details>
       </div>
-      <div class="gacha-status"><span>同伴 ${state.roster.length}/${rosterCap()}</span><span>金幣 ${Math.floor(state.resources.coin)}</span><span>體力 ${state.stamina}</span></div>
+      <div class="gacha-status"><span>同伴 ${rosterCapText()}</span><span>金幣 ${Math.floor(state.resources.coin)}</span><span>體力 ${state.stamina}</span></div>
+      ${(() => {
+        const sp = staminaPurchaseInfo();
+        if (sp.used >= STAMINA_PURCHASE.dailyLimit) return `<p class="muted summon-gap">💰 今天的體力兌換已用完（${sp.used}/${STAMINA_PURCHASE.dailyLimit}），明天重置。</p>`;
+        return `<p class="muted summon-gap">💰 金幣換體力：${STAMINA_PURCHASE.coin} 金 → ${STAMINA_PURCHASE.stamina} 體力（今天 ${sp.used}/${STAMINA_PURCHASE.dailyLimit}）`
+          + ` <button class="ghost small" data-action="buy-stamina" ${sp.canBuy ? '' : 'disabled'}>${sp.fullStamina ? '體力已滿' : sp.poor ? '金幣不足' : `換 ${STAMINA_PURCHASE.stamina} 體力`}</button></p>`;
+      })()}
       <div class="summon-button-row">
         <button class="primary ritual-summon-btn" data-action="recruit" ${disabledSingle ? 'disabled' : ''}>${disabledSingle ? reasonSingle : `✦ 單次召喚｜${SUMMON_SINGLE_COST} 金幣・${SUMMON_SINGLE_STAMINA} 體力`}${full && !disabledSingle ? '（名額已滿→候補）' : ''}</button>
         <button class="secondary ritual-summon-btn" data-action="recruit-ten" ${disabledTen ? 'disabled' : ''}>${disabledTen ? reasonTen : `✦ 十連召喚｜${SUMMON_TEN_COST} 金幣・${SUMMON_TEN_STAMINA} 體力（9 折）`}${full && !disabledTen ? '（名額已滿→候補）' : ''}</button>
       </div>
+      ${(() => {
+        const gapCoin = Math.max(0, SUMMON_TEN_COST - Math.floor(state.resources.coin));
+        const gapStam = Math.max(0, SUMMON_TEN_STAMINA - state.stamina);
+        if (!gapCoin && !gapStam) return '<p class="muted summon-gap">✦ 金幣與體力已足夠十連，可以直接開十抽。</p>';
+        const perNight = 15 + Number(state.day || 1) * 3;
+        const nights = Math.max(1, Math.ceil(gapCoin / Math.max(1, perNight)));
+        return `<p class="muted summon-gap">距離十連還差 金幣 ${gapCoin}／體力 ${gapStam}：每晚守城約進帳 ${perNight} 金幣，加上每天登入的召喚補給，大約 ${nights} 晚可湊到一次十連。</p>`;
+      })()}
       <div class="effect-preview-row ritual-preview-panel">
         <span class="muted">完整開卡流程測試：集結 → 撕裂 → 卡片揭示；不消耗資源、不加入隊伍、不寫入存檔。</span>
         <button class="secondary rarity-common" data-action="preview-rarity" data-id="common">普通星光預覽</button>
@@ -8802,7 +10933,15 @@ function renderGacha() {
     </section>
     <section class="gacha-columns">
       <div class="gacha-side"><h3>稀有度與機率</h3><div class="gacha-rarity-grid">${rarityHtml}</div></div>
-      <div class="gacha-pool"><h3>本期家園建設與特殊角色</h3><div class="card-row">${jobHtml}</div></div>
+      <div class="gacha-pool"><h3>本期家園建設與特殊角色</h3>
+        <div class="pool-filters">
+          <button class="pf-btn${gachaPoolFilter === 'all' ? ' is-on' : ''}" data-action="pool-filter" data-rarity="all">全部 <b>${homeJobs.length}</b></button>
+          ${[...new Set(homeJobs.map(j => jobDisplayRarityId(j)))].map(rid => {
+            const n = homeJobs.filter(j => jobDisplayRarityId(j) === rid).length;
+            return `<button class="pf-btn rarity-${rid}${gachaPoolFilter === rid ? ' is-on' : ''}" data-action="pool-filter" data-rarity="${rid}">${(RARITIES[rid] && RARITIES[rid].name) || rid} <b>${n}</b></button>`;
+          }).join('')}
+        </div>
+        <div class="card-row">${jobHtml}</div></div>
     </section>
     <section class="gacha-preview">
       <h3>✦ 傳說、神話與活動限定戰鬥 NPC 預覽</h3>
@@ -8814,6 +10953,7 @@ function renderGacha() {
       <p class="muted">暴食暴君已列入未來活動 BOSS 檔案；活動何時開啟稍後規劃，目前不會進入常駐掉落、夜戰序列或一般區域首領戰。</p>
       <div class="preview-grid">${eventBossHtml}</div>
     </section>`;
+  applyPoolFilter();
 }
 
 function resourceChip(key, value, cap = 0) {
@@ -8841,7 +10981,11 @@ function resourceCostState(cost) {
     const have = state.resources[key] || 0;
     return have >= value ? null : `${RESOURCE_LABELS[key] || key} 缺 ${value - have}`;
   }).filter(Boolean);
-  return { maxed: false, enough: missing.length === 0, missing, hint: missing.length ? `缺少：${missing.join('、')}` : '材料充足' };
+  // 城牆 Lv.2→3 開始要「砌石」、後期要「精製木材」，但缺料只寫「砌石 缺 1」，
+  // 玩家完全不知道這兩種是工藝坊加工出來的（實測在建築視窗卡住）。
+  const craftable = ['plank', 'stoneblock'].filter(key => missing.some(text => text.startsWith(`${RESOURCE_LABELS[key]} 缺`)));
+  const craftHint = craftable.length ? `（到 ⚒️ 製作與鍛造 → 中級建材加工 ${craftable.map(key => RESOURCE_LABELS[key]).join('、')}）` : '';
+  return { maxed: false, enough: missing.length === 0, missing, hint: missing.length ? `缺少：${missing.join('、')}${craftHint}` : '材料充足' };
 }
 
 function recipeCostState(rawCost) {
@@ -8899,6 +11043,32 @@ function recipePreview(recipeInput) {
   return { recipeId: recipe.id, name: recipe.name, cost: costState.cost, enough: costState.enough, hint: costState.hint, output, reference, outputText, referenceText, meta, discount, text };
 }
 
+// v709：套裝是「要自己鍛造」的長期目標，工坊頂部先給一張總表，
+// 不然玩家只會在掉落裡找散裝，永遠不知道有 4／5 件共鳴。
+function setCollectionHtml() {
+  const ownedTemplates = new Set(state.equipment.map(e => e.templateId));
+  const rows = Object.entries(EQUIP_SETS).map(([setId, set]) => {
+    const owned = set.pieces.filter(id => ownedTemplates.has(id)).length;
+    const tiers = Object.keys(set.bonus).map(Number).sort((a, b) => a - b);
+    const top = set.bonus[tiers[tiers.length - 1]];
+    const equippedCount = Math.max(0, ...state.roster.map(h => (
+      state.equipment.filter(e => Number(e.boundHero) === Number(h.uid) && e.set === setId).length
+    )), 0);
+    const skillId = Object.keys(SET_SKILLS).find(id => SET_SKILLS[id].setId === setId);
+    const skill = skillId ? SET_SKILLS[skillId] : null;
+    const skillNeed = skillId ? (setId === 'ironguard' || setId === 'arcane' ? 5 : 4) : 0;
+    const skillLine = skill
+      ? `<span class="set-skill">套裝技能（${skillNeed} 件）：${skill.name}｜${skill.desc}</span>`
+      : '';
+    return `<div class="set-row${owned >= tiers[0] ? ' is-live' : ''}">`
+      + `<span class="set-name">${set.name}<em>${owned}/${set.pieces.length} 件在庫${equippedCount ? `・某人已穿 ${equippedCount} 件` : ''}</em></span>`
+      + `<span class="set-tier">共鳴 ${tiers.join('／')} 件｜滿階：${top.desc}</span>`
+      + skillLine
+      + `</div>`;
+  }).join('');
+  return `<div class="set-board"><div class="set-head">🧩 套裝圖鑑<span>部件要自己鍛造（掉落池只有散裝）；同一位角色穿同套 2／3／4／5 件會逐階啟動</span></div>${rows}</div>`;
+}
+
 function equipmentUpgradeState(e) {
   const nextQuality = EQUIP_QUALITY[e.quality]?.next;
   const upgradeRank = Object.keys(EQUIP_QUALITY).indexOf(e.quality);
@@ -8932,8 +11102,32 @@ function renderBuildings() {
   const list = document.getElementById('buildingList');
   const trapUnlocked = isUnlocked('trap');
   let homeGrid = '', workshop = '', quest = '';
-  const claimable = MILESTONES.filter(m => !state.milestones.claimed[m.id] && m.check(state)).length;
+  // 這裡的數字要跟卡片按鈕一致（按鈕是「未領取 + 前置已領取 + check 通過」才可按）。
+  // 只算 check 會出現 summary 寫「4 可領取」但四張卡全是「未達成／等待前一任務」，玩家會以為壞了。
+  const claimable = claimableMilestoneList().length;
   const tracker = nextStepsTrackerHtml();
+  // v800：一鍵升級生產建築（貪婪：先升等級最低的，付不起就停）
+  const batchBar = document.getElementById('buildBatchBar');
+  if (batchBar) {
+    const plan = buildingBatchPlan();
+    // 左欄很窄，icon＋Lv 排成一行會折成三行；改成「🌾1 🌲1 …」的短碼，花費換行寫。
+    // v832：原本是「生產建築 🌾1 🌲1 ⛏1 🔨1 🍳1」＋「花費 木材 198、石頭 132、鐵礦 44、精製木材 3、砌石 3」
+    // 兩行灰字，看不出哪個圖示是哪座、也看不出哪一項還缺。改成 2 欄建築晶片＋花費膠囊（足夠綠／不足紅）。
+    const levelChips = productionBuildingIds().map(id => {
+      const def = BUILDINGS[id];
+      return `<span class="pb-chip" title="${def.name} Lv.${state.buildings[id].level}"><i>${def.icon}</i><b>Lv.${state.buildings[id].level}</b></span>`;
+    }).join('');
+    const costChips = Object.entries(plan.spend || {}).map(([key, value]) => {
+      const have = state.resources[key] || 0;
+      const ok = have >= value;
+      return `<span class="cost-chip ${ok ? 'is-ok' : 'is-short'}"><i>${RESOURCE_ICONS[key] || '•'}</i>${RESOURCE_LABELS[key] || key}<b>${value}</b><em>/${have}</em></span>`;
+    }).join('');
+    batchBar.innerHTML = `<div class="batch-head"><span class="batch-levels">生產建築</span><span class="pb-chips">${levelChips}</span></div>`
+      + (plan.steps.length
+        ? `<button class="small batch-btn" data-action="upgrade-all-buildings">⬆️ 一鍵升級 ${plan.steps.length} 級</button>`
+          + `<div class="batch-cost"><span class="cost-label">花費</span><span class="cost-chips">${costChips}</span></div>`
+        : `<div class="batch-cost"><span class="cost-hint">資源還不夠升下一級（木材 18×等級／石頭 12×等級／鐵 4×等級）</span></div>`);
+  }
 
   PLOT_IDS.forEach(plotId => {
     const occupant = buildingAtPlot(plotId);
@@ -8947,7 +11141,7 @@ function renderBuildings() {
     if (occupant.kind === 'production') meta = hero ? `生產 ${buildingWorkerTickText(occupant.id, hero)}/tick` : '尚未指派';
     else if (occupant.id === 'wall') meta = `耐久 ${Math.max(0, Math.round(b.hp))}/${b.maxHp}`;
     else if (occupant.id === 'tower') meta = `戰力 ${b.power}`;
-    else if (occupant.id === 'barracks') meta = `名額 ${rosterCap()}｜戰力 +${(b.level - 1) * 5}%`;
+    else if (occupant.id === 'barracks') meta = `上場 ${fieldCap()} 人／名冊 ${rosterCap()} 格｜戰力 +${(b.level - 1) * 5}%`;
     else if (occupant.id === 'warehouse') meta = `資源上限 ${resourceCap()}`;
     else meta = `陷阱傷害 ${b.level * 8}${trapUnlocked ? '' : ' · 未解鎖'}`;
     homeGrid += `<button class="home-plot occupied" data-action="building-detail" data-id="${occupant.id}" title="點開查看配置、升級與移動">
@@ -8976,10 +11170,12 @@ function renderBuildings() {
       <div class="muted">${recipe.desc}</div>
       <div class="muted">${preview.text}</div>
       <div class="muted">材料狀態：${recipeState.hint}</div>
-      <div class="building-actions"><button data-action="craft" data-id="${recipe.id}" ${recipeState.enough ? '' : 'disabled'}>製作｜${recipeState.hint}</button></div>
+      <div class="building-actions"><button data-action="craft" data-id="${recipe.id}" ${recipeState.enough ? '' : 'disabled'}>製作｜${recipeState.hint}</button>`
+        + ` <button data-action="craft-batch" data-id="${recipe.id}" ${recipeState.enough ? '' : 'disabled'}>×5 一鍵加工</button></div>
     </div>`;
   });
 
+  workshop += setCollectionHtml();
   EQUIP_CRAFT.forEach(recipe => {
     const recipeState = recipeCostState(recipe.cost);
     const preview = recipePreview(recipe);
@@ -9049,6 +11245,11 @@ function renderBuildings() {
 }
 
 function openPlaceModal(plotId) {
+  // 主頁的「建城防／建兵營」按鈕沒有 data-plot，dataset.plot 是 undefined，
+  // 舊寫法直接塞進 data-plot="undefined"。玩家點下去＝「配置到空地 undefined」：
+  // 建材照扣、建築沒有真的落在任何格子，重新整理就消失（存檔測試 E2E 抓到）。
+  const freePlot = PLOT_IDS.find(p => !buildingAtPlot(p)) || PLOT_IDS[0];
+  plotId = PLOT_IDS.includes(plotId) ? plotId : freePlot;
   const unplaced = HOME_BUILDING_DEFS.filter(d => !homeBuildingState(d.id).plot);
   const options = unplaced.length
     ? unplaced.map(d => {
@@ -9074,8 +11275,12 @@ function openBuildingModal(buildingId) {
   const b = def && homeBuildingState(def.id);
   if (!def || !b) return;
   const hero = def.kind === 'production' ? heroById(b.worker) : null;
-  const emptyEstimate = workerTickEstimate(def.id, null);
-  const options = [`<option value="">${emptyEstimate.text}</option>`].concat(
+  // 城牆／箭塔／兵營／倉庫／陷阱不是生產建築，BUILDINGS 沒有對應資料。
+  // 原本這裡無條件呼叫 workerTickEstimate，玩家點這些建設的「詳情」會直接
+  // 噴 TypeError（Cannot read properties of undefined (reading 'resource')），彈窗整片空白。
+  const isProduction = def.kind === 'production';
+  const emptyEstimate = isProduction ? workerTickEstimate(def.id, null) : { text: '非生產建築：不需要指派工人' };
+  const options = !isProduction ? '' : [`<option value="">${emptyEstimate.text}</option>`].concat(
     state.roster.filter(h => h.assignment === 'idle' || h.uid === b.worker)
       .map(h => {
         const estimate = workerTickEstimate(def.id, h);
@@ -9091,11 +11296,19 @@ function openBuildingModal(buildingId) {
   if (def.kind === 'production') meta = hero ? `生產 ${buildingWorkerTickText(def.id, hero)}/tick` : '尚未指派主角或同伴。';
   else if (def.id === 'wall') meta = `耐久 ${Math.max(0, Math.round(b.hp))}/${b.maxHp}`;
   else if (def.id === 'tower') meta = `戰力 ${b.power}；未放置時不提供塔戰力。`;
-  else if (def.id === 'barracks') meta = `同伴名額 ${rosterCap()}；英雄戰力 +${(b.level - 1) * 5}%。`;
+  else if (def.id === 'barracks') {
+    const capNow = rosterCap();
+    const baseCap = 3 + b.level * 2;
+    meta = `同伴名額 ${capNow}${capNow > baseCap ? `（兵營 Lv${b.level} 只提供 ${baseCap}，差額來自新手福利）` : ''}；英雄戰力 +${(b.level - 1) * 5}%。`;
+  }
   else if (def.id === 'warehouse') meta = `資源上限 ${resourceCap()}；未放置時使用基礎上限。`;
   else meta = `陷阱傷害 ${b.level * 8}${isUnlocked('trap') ? '' : '，守住第 1 晚後解鎖'}。`;
+  const assignable = state.roster.filter(h => h.assignment === 'idle' || h.uid === b.worker);
+  const busyNote = def.kind === 'production' && assignable.length === 0 && !b.worker
+    ? `<div class="muted">目前沒有空閒同伴：${state.roster.map(h => `${h.name}（${h.assignment === 'defense' ? '駐守防守' : h.assignment === 'world' ? '遠征' : h.assignment === 'outpost' ? '駐守採集點' : h.assignment === 'rest' ? '休養' : Object.keys(state.buildings || {}).includes(h.assignment) ? '生產' : '待命'}）`).join('、')}。要派人來這裡生產，先到「👥 同伴」把其中一位改成「空閒」，或先建箭塔／城牆讓守軍撐得住。</div>`
+    : '';
   const workerSelect = def.kind === 'production'
-    ? `<label class="muted">指派工作者（主角或同伴）<select data-action="assign-building" data-building="${def.id}">${options}</select></label>`
+    ? `${busyNote}<label class="muted">指派工作者（主角或同伴）<select data-action="assign-building" data-building="${def.id}">${options}</select></label>`
     : '';
   openModal(`<h2>${def.icon} ${def.name}</h2>
     <div class="muted">${meta}</div>
@@ -9189,17 +11402,248 @@ function renderBattle() {
     const warning = blocker ? null : earlyNightWarning();
     const forecast = blocker ? null : nightSiegeForecast();
     const lines = [];
-    if (blocker) lines.push(`⛔ 還不能入夜：${blocker.text}`);
+    // 每日補給放在最上面：玩家一開頁就要看到今天能領，不然永遠不會去點。
+    if (staleTabBlocked) {
+      lines.push('⚠️ <strong>這個分頁的進度比較舊</strong>：另一個分頁已經寫入更新的存檔，為了不覆蓋新進度，這個分頁已停止自動儲存'
+        + ' <button class="ghost small" data-action="reload-page">重新整理載入最新</button>');
+    }
+    // 另一個分頁的存檔被覆蓋前已備份，給一顆回溯入口，免得玩家只能認賠。
+    try {
+      const otherRaw = localStorage.getItem(SAVE_OTHER_TAB_KEY);
+      if (otherRaw) {
+        const other = JSON.parse(otherRaw);
+        const otherDay = Number(other?.day) || 0;
+        if (otherDay >= 2 && otherDay !== Number(state.day) && Math.abs(otherDay - Number(state.day)) >= 1) {
+          lines.push(`♻️ 另一個分頁的存檔（第 ${otherDay} 天、${Array.isArray(other.roster) ? other.roster.length : 0} 名同伴）被備份了`
+            + ` <button class="ghost small" data-action="restore-other-tab">改用這份</button>`);
+        }
+      }
+    } catch (e) { /* 備份檔壞掉就當沒有 */ }
+    // 新手十連改成首頁按鈕而不是自動彈窗：自動彈會蓋住整個畫面，
+    // 玩家（和所有自動化流程）在選完之前什麼都不能做。
+    if (!state.starterDraft || !state.starterDraft.done) {
+      lines.push(`✦ <strong>新手十連（免費）</strong>：從 10 位裡挑 5 位留下，選完再開一個補給箱（10% 菁英戰鬥角色、否則稀有戰鬥角色）`
+        + ` <button class="ghost small" data-action="open-starter">現在挑</button>`);
+    }
+    const giftInfo = dailyGiftInfo();
+    if (giftInfo.canClaim) {
+      const giftBonus = giftInfo.nextStreak % 7 === 0;
+      lines.push(`🎁 今日召喚補給可領取（連續第 ${giftInfo.nextStreak} 天）：金幣 ${DAILY_GIFT.coin * (giftBonus ? 2 : 1)}、星辰塵 ${DAILY_GIFT.dust * (giftBonus ? 2 : 1)}、體力 +${DAILY_GIFT.stamina}（上限 ${STAMINA_MAX}，滿了就不加）`
+        + `${giftBonus ? '｜連 7 天加倍' : ''}：每天登入一次，湊十連靠它最快`
+        + ` <button class="ghost small" data-action="claim-daily-gift">領取</button>`);
+    }
+    // 存檔退回時，玩家只會覺得「進度不見了」；這裡直接給可點的救援入口。
+    const snap = daySnapshotInfo();
+    if (snap && snap.day >= 3 && Number(state.day) + 1 < snap.day) {
+      lines.push(`♻️ 偵測到存檔退回第 ${state.day} 天（快照曾到第 ${snap.day} 天，${snap.roster} 名同伴）`
+        + ` <button class="ghost small" data-action="restore-snapshot">回溯到第 ${snap.day} 天</button>`);
+    }
+    // 存檔被重置／覆蓋時，每日備份通常還在（除非整個 profile 被清）。直接把「有到第幾天」說出來。
+    const dailyNewest = readDailyArchive().reduce((max, entry) => Math.max(max, Number(entry.day) || 0), 0);
+    if (dailyNewest > Number(state.day) + 1) {
+      lines.push(`💾 每日備份已到第 ${dailyNewest} 天（目前第 ${state.day} 天）`
+        + ` <button class="ghost small" data-action="open-daily-archive">打開每日存檔</button>`);
+    }
+    // 實機：首領波撤退後玩家卡在「還不能入夜」，只看到「去治療」，
+    // 完全不知道自己其實有 500 金幣、50 星辰塵、一堆沒穿的裝備與空著的空地。
+    const struggling = Boolean(blocker) || Number(state.stats?.defeatStreak) > 0;
+    const struggling0 = struggling;
+    // v736：生產線停擺要講，否則玩家只會覺得「資源好慢」。
+    try {
+      const prod = productionStatus();
+      // 所有建築都有人上班時，上面那段不會出現——但站著的可能不是生產職（戰鬥型上去只有基礎產量），
+      // 玩家看到「生產線正常」卻沒有入口換人。這裡補一條。
+      if (prod.list.length && !prod.idle.length) {
+        const mismatched = prod.list.filter(row => row.hero && !row.hero.isPlayer
+          && productionFitScore(row.hero, row.id) < 2
+          && prod.idleHeroes.some(h => productionFitScore(h, row.id) > productionFitScore(row.hero, row.id)));
+        if (mismatched.length) {
+          lines.push(`🏭 ${mismatched.length} 座生產建築站著不對口的人（${mismatched.map(r => `${r.icon}${r.name}：${r.hero.name}`).join('、')}），產量只有基礎值`
+            + `；名冊還有 ${prod.idleHeroes.length} 位待命同伴`
+            + ` <button class="ghost small" data-action="assign-idle-workers">換成對口的人</button>`);
+        }
+      }
+      if (prod.list.length && prod.idle.length) {
+        const idleNote = prod.idleHeroes.length
+          ? `有 ${prod.idleHeroes.length} 位待命同伴可以上班`
+          : '目前沒有待命同伴（守城／遠征佔滿），可先召回遠征隊';
+        lines.push(`🏭 生產線停擺：${prod.idle.length}／${prod.list.length} 座沒人上班（${prod.idle.map(r => `${r.icon}${r.name}`).join('、')}），這幾座現在 0 產出。${idleNote}`
+          + (prod.idleHeroes.length ? ` <button class="ghost small" data-action="assign-idle-workers">一鍵派待命同伴上班</button>` : '')
+          + ` <button class="ghost small" data-action="recall-for-production">召回遠征隊待命</button>`);
+      }
+      // 倉庫滿了就沒有提示：實測 D149 木頭/石頭一直是 360/360，生產整段時間都在溢出浪費，
+      // 玩家只會覺得「資源怎麼都不會動」。這裡直接講清楚並給升級入口。
+      const capNow = resourceCap();
+      const cappedRes = ['wood', 'stone', 'iron', 'leather', 'food'].filter(key => (Number(state.resources?.[key]) || 0) >= capNow);
+      if (cappedRes.length) {
+        lines.push(`📦 倉庫已經滿了（${cappedRes.map(key => `${resourceText(key, state.resources[key])}/${capNow}`).join('、')}）：再生產也只會溢出浪費`
+          + ` <button class="ghost small" data-action="building-detail" data-id="warehouse">升級倉庫</button>`);
+      }
+    } catch (err) { /* 待辦列不該讓整個首頁掛掉 */ }
+    // v734：不只在連敗時才講。D145 實測：背包有 80 張卡沒鑲、數十件散裝沒穿，
+    // 這些是「已經拿到卻沒變成戰力」的部分，平常就必須看得到入口。
+    if (!struggling) {
+      const looseCards = (state.socketCards || []).filter(card => !card.boundEquip).length;
+      const looseGear = (state.equipment?.items || state.equipment || []).filter(it => it && !it.boundHero && !it.ownerUid).length;
+      if (looseCards > 0 || looseGear > 0) {
+        lines.push(`🧩 還沒變成戰力的庫存：未鑲卡片 ${looseCards} 張、沒人穿的裝備 ${looseGear} 件`
+          + (looseGear > 0 ? ` <button class="ghost small" data-action="open-bag-loose-equip">看未穿裝備</button>` : '')
+          + (looseGear > 1 ? ` <button class="ghost small" data-action="decompose-loose-gear">♻️ 分解未穿的 ${looseGear} 件</button>` : '')
+          + (looseCards > 0 ? ` <button class="ghost small" data-action="open-bag-loose-cards">看未鑲卡片</button>` : ''));
+      }
+    }
+    if (struggling) {
+      const unboundGear = (state.equipment?.items || []).filter(it => !it.ownerUid).length;
+      lines.push(`📈 打不過就先練三件事：① 召喚卡池（金幣 ${Math.round(state.resources.coin)}／星辰塵 ${Math.round(state.resources.dust)}）`
+        + (unboundGear > 0
+          ? ` ② 背包還有 ${unboundGear} 件沒人穿的裝備，開背包給主角裝上（這一項影響最大）`
+          : ' ② 背包目前沒有空閒裝備：先到首頁「⚒️ 製作與鍛造」做武器／鎧甲，再開背包裝給主角')
+        + ` ③ 空地建 🗼 箭塔／🧱 城牆（現在塔 ${state.defense?.tower?.plot ? '有' : '無'}、牆 ${state.defense?.wall?.plot ? '有' : '無'}）`
+        + ` <button class="ghost small" data-action="switch-page" data-page="gacha">去召喚</button>`
+        + ` <button class="ghost small" data-action="open-bag">開背包</button>`
+        + ` <button class="ghost small" data-action="place-building">建城防</button>`);
+    }
+    // 連敗時真正的缺口常常不是裝備，而是「能上場的人太少」（兵營 Lv.1 只能帶 4 人）。
+    if (Number(state.stats?.defeatStreak) >= 2 && (state.defense?.barracks?.plot || state.buildings?.barracks?.plot)) {
+      lines.push(`⬆️ 連敗 ${state.stats.defeatStreak} 晚：現在最多帶 ${fieldCap()} 人上場，升級兵營可以多帶 2 人（等級越高怪也越難，但多一個人多一份承傷）`
+        + ` <button class="ghost small" data-action="building-detail" data-id="barracks">看兵營</button>`);
+    }
+    // 候補裡躺著稀有主力（實機：蜜柑、進階藥劑師）時，首頁要能一鍵換進來。
+    const benchReserve = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+    if (benchReserve.length) {
+      const order = Object.keys(RARITIES);
+      const bestRank = benchReserve.reduce((m, h) => Math.max(m, order.indexOf(h.rarity || 'common')), -1);
+      // 比的是「隊上最弱的那位」：蜜柑與藥劑師同為稀有，用「隊上最好」比較永遠不會觸發。
+      const rosterWorst = state.roster.reduce((m, h) => Math.min(m, order.indexOf(h.rarity || 'common')), 99);
+      const bestOne = benchReserve.slice().sort((a, b) => order.indexOf(b.rarity || 'common') - order.indexOf(a.rarity || 'common'))[0];
+      if (bestRank > rosterWorst) {
+        lines.push(`🌟 候補裡有比隊上更好的同伴：${bestOne.name}（${RARITIES[bestOne.rarity]?.name || '普通'}）`
+          + ` <button class="ghost small" data-action="swap-in-reserve">一鍵換進來</button>（會把隊上最弱的一位移到候補）`);
+      }
+    }
+    const hurt = state.roster.filter(h => h.injured);
+    if (hurt.length) {
+      lines.push(`🩹 ${hurt.length} 名同伴受傷休養中（${hurt.map(h => h.name).join('、')}）：休養是免費的，但休養後不會自己回去守城。`
+        + ` <button class="ghost small" data-action="heal-and-redefend">全部休養並重新駐守</button>`);
+    }
+    // 名額滿了 → 任務送來的治療職被塞進候補，玩家做完任務鏈、治療還是 0，卻完全看不到人在哪。
+    const reserveList = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+    const cap = rosterCap();
+    if (reserveList.length && combatRosterCount() >= cap) {
+      const isHealer = (h) => Boolean(JOBS.find(j => j.id === h.job)?.skill) && heroSkillProfile(h) === 'heal';
+      const healReserve = reserveList.filter(isHealer);
+      // 原本這句是寫死的「守軍目前沒有治療」：實測把藥劑師換進守軍後，提示還是照寫，
+      // 玩家會以為換人沒生效。改成只在守軍真的沒有治療職時才說。
+      const healOnDefense = defenders().some(isHealer);
+      const healNames = healReserve.length
+        ? `，其中 ${healReserve.map(h => h.name).join('、')} 是治療職${healOnDefense ? '（守軍已有治療，可不換）' : '（守軍目前沒有治療）'}`
+        : '';
+      lines.push(`👥 同伴名額已滿 ${state.roster.length}/${cap}：${reserveList.length} 名候補（${reserveList.map(h => h.name).join('、')}）在隊伍外${healNames}`
+        + ` <button class="ghost small" data-action="open-roster">到名單換人</button>`
+        + `（名單裡對一位同伴按「移至候補」，再開系統 → 名冊「候補名單」召回想要的治療職）`
+        // 兵營還沒放上地块时，「升级兵营」按钮点了完全没反应（没有 building-detail 可开）。
+        + (state.buildings.barracks?.plot
+          ? ` <button class="ghost small" data-action="building-detail" data-id="barracks">升級兵營 +2 名額</button>`
+          : ` <button class="ghost small" data-action="place-building">建兵營 +2 名額</button>`));
+    }
+    // 城牆受損時給一顆直接修的按鈕：修理工具箱（木 5／石 3／碎片 2）原本藏在
+    // 「製作與鍛造」的長表單裡，玩家撤退後根本不會想到要去那裡翻。
+    const wall = state.defense?.wall || {};
+    const wallMissing = Math.max(0, Math.round((wall.maxHp || 0) - (wall.hp || 0)));
+    if (!blocker && wall.plot && wallMissing > 0) {
+      const kit = RECIPES.find(r => r.id === 'repair-kit');
+      const cost = adjustedRecipeCost(kit.cost);
+      const canPay = Object.entries(cost).every(([k, v]) => (state.resources[k] || 0) >= v);
+      const costText = Object.entries(cost).map(([k, v]) => `${RESOURCE_LABELS[k] || k} ${v}`).join('／');
+      lines.push(canPay
+        ? `🧱 城牆 ${Math.max(0, Math.round(wall.hp))}/${wall.maxHp} 耐久（缺 ${wallMissing}）：`
+          + ` <button class="ghost small" data-action="repair-wall">花 ${costText} 修滿</button>`
+        : `🧱 城牆 ${Math.max(0, Math.round(wall.hp))}/${wall.maxHp} 耐久：修理工具箱需要 ${costText}，目前材料不足`);
+    }
+    // 任務獎勵要回到「製作與鍛造」那一大段長表單最下面按「領取獎勵」才會發同伴。
+    // 實測新手強化完裝備（stats.refined=1），任務說明寫「完成後進階藥劑師前來加入」，
+    // 但 roster 還是只有 2 人、戰前一直提示「沒有治療角色」——玩家只會覺得壞了。
+    const unlockedMilestones = MILESTONES.filter(m => {
+      if (state.milestones.claimed[m.id]) return false;
+      const prev = m.requires ? MILESTONES.find(x => x.id === m.requires) : null;
+      return !prev || Boolean(state.milestones.claimed[prev.id]);
+    });
+    const claimable = claimableMilestoneList();
+    if (claimable.length) {
+      lines.push(`🎁 任務獎勵可領取：${claimable.map(m => m.name).join('、')}`
+        + claimable.slice(0, 2).map(m => ` <button class="ghost small" data-action="claim-milestone" data-id="${m.id}">領取「${m.name}」</button>`).join(''));
+    } else {
+      // 實測新檔玩到第 7 天：贏了 6 晚、鑲嵌 1 次、強化 1 次，但一條任務都沒領 →
+      // 整條鏈卡在「第一筆生產」沒領取，後面的伐木者／礦工／藥劑師全部拿不到，
+      // 而任務面板埋在「製作與鍛造」的長表單底部，玩家根本不會發現。這裡直接把下一步說出來。
+      const nextTodo = unlockedMilestones.find(m => !m.check(state));
+      if (nextTodo) {
+        const hintText = String(nextTodo.hint || nextTodo.desc || '').replace(/^操作：/, '').slice(0, 96);
+        lines.push(`🎯 下一個家園任務「${nextTodo.name}」：${hintText}`
+          + ` <button class="ghost small" data-action="open-milestones">看任務面板</button>`);
+      }
+    }
+    // 存檔只在本機 localStorage：實測環境重置把第 65 晚整份存檔清成第 1 天（三份 key 一起沒）。
+    // 遊戲有「匯出存檔碼」卻從不提醒，玩家不會主動備份 → 5 天沒匯出就在首頁提一次，並給可點入口。
+    const exportMeta = readExportMeta();
+    const exportGap = Number(state.day) - (exportMeta ? exportMeta.day : 0);
+    // 每日自動下載打開後，備份已經會離開瀏覽器（下載夾的 prism-save-dayN.json），
+    // 就不該再每天跳「你還沒匯出」；改成一天只提醒一次「備份在哪、怎麼還原」。
+    const autoDl = state.ui?.dailyAutoDownload !== false;
+    if (!blocker && state.day >= 3 && autoDl && dailyNewest >= 1) {
+      lines.push(`💾 每日自動備份：第 ${dailyNewest} 天的 prism-save-day${dailyNewest}.json 已下載到瀏覽器下載資料夾（每天一份，localStorage 被清也能從檔案還原）`
+        + ` <button class="ghost small" data-action="import-save">從檔案還原</button>`);
+    } else if (!blocker && state.day >= 3 && exportGap >= 5) {
+      lines.push(exportMeta
+        ? `💾 上次匯出存檔是第 ${exportMeta.day} 天（已過 ${exportGap} 天）：存檔只在這台瀏覽器，重置或清快取就全丟`
+          + ` <button class="ghost small" data-action="export-save">立即匯出</button>`
+        : `💾 還沒匯出過存檔：進度只存在這台瀏覽器，清快取或換裝置就消失`
+          + ` <button class="ghost small" data-action="export-save">匯出存檔碼</button>`);
+    }
+    // 名額沒補滿 / 主角裸裝：給玩家一鍵處理的入口，而不是只寫一行字叫他去翻名單。
+    const healthyCount = state.roster.filter(h => !h.injured).length;
+    if (!blocker && defenders().length < Math.min(fieldCap(), healthyCount)) {
+      lines.push(`<button class="ghost small" data-action="auto-defenders">🛡️ 按戰力自動補滿守軍（${defenders().length}／${Math.min(fieldCap(), healthyCount)}）</button>`);
+    }
+    const mainHero = protagonistHero();
+    if (!blocker && mainHero && state.equipment.filter(e => e.boundHero === mainHero.uid).length === 0) {
+      lines.push(`<button class="ghost small" data-action="auto-equip-main">⚒️ 一鍵製作＋裝備主角</button>`);
+    }
+    // 實機 D103：一晚打贏但 5 個守軍全重傷，隔天「提早入夜」變灰，
+    // 而 ⛔ 說明被排在一長串補給／練功建議的最後面（手機要滑到底才看得到），
+    // 玩家只看到灰按鈕，以為遊戲壞了。改成：卡住時把原因放最上面，並直接給能按的按鈕。
+    if (blocker) {
+      const hurtNow = state.roster.filter(h => h.injured);
+      const acts = [];
+      if (hurtNow.length) acts.push(`<button class="ghost small" data-action="heal-and-redefend">🩹 全部休養並重新駐守</button>`);
+      else if (defensePower() > 0) acts.push(`<button class="ghost small" data-action="auto-defenders">🛡️ 按戰力補滿守軍</button>`);
+      lines.unshift(`⛔ 還不能入夜：${blocker.text}${acts.length ? ' ' + acts.join(' ') : ''}`);
+    }
     if (warning) lines.push(warning);
+    const gearWarn = defenseGearWarning();
+    if (gearWarn) lines.push(gearWarn);
     if (forecast) lines.push(forecast.text);
-    earlyNightHint.innerHTML = lines.join('<br>');
+    // v826：原本四～六條提醒用 <br> 串成一大坨文字（含按鈕），在 1900px 寬的頁首讀不下去。
+    // 改成每條一張 .hint-row 卡片行：左圖示徽章、中間文字、右側動作。
+    // 同上（v826）：超過 4 條時只展開前 4 條，其餘收進「還有 N 條」，避免右側一直出現滾動條。
+    const hintRow = line => {
+      const m = String(line).match(/^([\p{Emoji_Presentation}\u2600-\u27bf\u2b00-\u2bff\uFE0F\u200d\u{1F300}-\u{1FAFF}]+)\s*([\s\S]*)$/u);
+      const icon = m ? m[1].trim() : '\u2022';
+      const body = m ? m[2].trim() : String(line);
+      return `<div class="hint-row"><span class="hint-ico" aria-hidden="true">${icon}</span><span class="hint-body">${body}</span></div>`;
+    };
+    const head = lines.slice(0, 4).map(hintRow).join('');
+    const rest = lines.slice(4);
+    earlyNightHint.innerHTML = rest.length
+      ? `${head}<details class="hint-more"><summary>還有 ${rest.length} 條提醒</summary>${rest.map(hintRow).join('')}</details>`
+      : head;
     earlyNightHint.classList.toggle('hidden', !lines.length);
     earlyNightHint.classList.toggle('blocked', Boolean(blocker));
     earlyNightHint.classList.toggle('partial', !blocker && Boolean(warning || (forecast && forecast.ratio < 0.8)));
     if (earlyNight) earlyNight.title = blocker ? blocker.text : (warning || (forecast ? forecast.text : '進入夜晚守城'));
   }
   const morningBtn = document.getElementById('morningBtn');
-  if (morningBtn) morningBtn.classList.toggle('hidden', !state.postNight);
+  if (morningBtn) morningBtn.classList.toggle('hidden', !state.postNight && state.phase !== 'night');
   const worldStart = document.getElementById('worldStart');
   if (worldStart) {
     worldStart.disabled = state.phase !== 'day' || !worldDefenders().length || world.mode !== 'idle' || world.cooldown > 0 || state.stamina < 15;
@@ -9212,9 +11656,35 @@ function renderBattle() {
   }
   const worldHint = document.getElementById('worldActionHint');
   if (worldHint) {
-    worldHint.textContent = worldActionHintText();
+    // 實機玩到第 26 天：守城每天強制、所有同伴都掛在城牆上，大世界永遠 0 人，
+    // 「探索野外」一直是灰的。提示只寫「去左側同伴卡按大世界探索」，玩家要自己翻名單。
+    // 這裡在提示後面直接給一顆「派一人隨隊」的按鈕。
+    // 只有「野外 0 人」時才給這顆，會出現「已派 1 人（戰力 49）必輸卻沒有補人入口」的死角，
+    // 改成野外不足 4 人、不在戰鬥中、而且戰力還不到這區預估水準時才顯示。
+    const worldNowPower = worldDefenders().reduce((sum, h) => sum + combatPower(h), 0);
+    const needWorldParty = worldDefenders().length < 4 && state.world.mode === 'idle'
+      && worldNowPower < zoneThreatEstimate() * 1.15;
+    const zoneNow = currentZone();
+    const powerPartyTip = (zoneNow.requiresCleared && state.world.mode === 'idle' && worldNowPower < zoneThreatEstimate())
+      ? ' <button class="ghost small" data-action="world-power-party">⚔️ 戰力優先組隊</button>' : '';
+    const unboundGear = state.equipment.filter(e => e.boundHero == null).length;
+    const gearTip = (unboundGear > 0 && state.world.mode === 'idle')
+      ? ` <button class="ghost small" data-action="auto-gear">🧠 遠征隊換裝顧問（背包 ${unboundGear} 件）</button>` : '';
+    worldHint.innerHTML = worldActionHintText() + (needWorldParty
+      ? ' <button class="ghost small" data-action="world-auto-party">🧭 出征名單（自己挑人）</button>' : '') + powerPartyTip + gearTip;
     worldHint.classList.toggle('blocked', Boolean(worldStartBlocker()));
     worldHint.classList.toggle('partial', !worldStartBlocker() && Boolean(worldBossBlocker()));
+    // 實玩第 49 天：野外打完 13 隻要一分半，畫面上看不到「還剩幾隻」，
+    // 只有 iframe 裡的血條在動。補一行擊退進度，玩家才知道還要打多久。
+    const fightProgress = document.getElementById('worldFightProgress');
+    if (fightProgress) {
+      const total = (state.world.enemies || []).length;
+      const aliveNow = (state.world.enemies || []).filter(u => u.hp > 0).length;
+      const alivePower = (state.world.enemies || []).filter(u => u.hp > 0).reduce((sum, u) => sum + (u.power || 0), 0);
+      fightProgress.textContent = (state.world.mode !== 'idle' && total)
+        ? `已擊退 ${total - aliveNow}/${total}${aliveNow ? `｜剩 ${aliveNow} 隻・戰力 ${alivePower}` : '｜清場！'}`
+        : '';
+    }
   }
 
   const homeUnits = document.getElementById('units');
@@ -9398,7 +11868,7 @@ function renderRoster() {
   const tab = state.selectedTab;
   const box = document.getElementById('tabContent');
   if (tab === 'roster') {
-    box.innerHTML = `<div class="panel-note">同伴 ${state.roster.length}/${rosterCap()}｜兵營等級決定名額，任務會逐步介紹生產、守城、裝備、卡片與大世界。</div><div class="card-row">${state.roster.map(heroCard).join('')}</div>`;
+    box.innerHTML = `<div class="panel-note">同伴 ${rosterCapText()}｜兵營等級決定名額，任務會逐步介紹生產、守城、裝備、卡片與大世界。</div><div class="card-row">${state.roster.map(heroCard).join('')}</div>`;
   } else if (tab === 'gear') {
     box.innerHTML = `<div class="card-row">${state.equipment.map(equipmentCard).join('') || '<p class="muted">尚無裝備，守住夜晚怪物可獲得戰利品。</p>'}</div>`;
   } else {
@@ -9520,6 +11990,15 @@ function listingText(listing) {
   return `${jobName} 轉職結晶 ×1`;
 }
 
+function marketListingIcon(listing) {
+  if (listing.kind === 'potion') return POTION_DEFS[listing.potion]?.icon || '🧪';
+  if (listing.kind === 'resource') return RESOURCE_ICONS[listing.resource] || '📦';
+  if (listing.kind === 'equipment') return '⚒';
+  if (listing.kind === 'card') return '🃏';
+  if (listing.kind === 'exchange') return '🔁';
+  return '💠';
+}
+
 function buyListing(listingId) {
   const listing = state.market.listings.find(l => l.id === Number(listingId));
   if (!listing || listing.sold) return;
@@ -9528,7 +12007,7 @@ function buyListing(listingId) {
     state.potions[listing.potion] = (state.potions[listing.potion] || 0) + listing.amount;
   } else if (listing.kind === 'resource') state.resources[listing.resource] = (state.resources[listing.resource] || 0) + listing.amount;
   else if (listing.kind === 'equipment') {
-    const eq = makeEquipment(EQUIPMENT_POOL[Math.floor(Math.random() * EQUIPMENT_POOL.length)].id);
+    const eq = makeEquipment(randomLootTemplate().id);
     eq.quality = listing.quality;
     state.equipment.push(eq);
   } else if (listing.kind === 'card') {
@@ -9571,6 +12050,28 @@ function toggleCardLock(cardId) {
   refreshRelatedModal();
 }
 
+// 實測 D151：一鍵鑲卡只補得進 1 張（裝備槽位就那麼多），背包還躺著 74 張卡；
+// 玩家只能一張一張點進去看售價再賣，等於沒有處置手段。給一鍵出售（先跳確認）。
+function sellLooseCards(preview = true) {
+  const loose = state.socketCards.filter(c => !c.boundEquip && !c.locked);
+  if (!loose.length) { addLog('沒有可出售的未鑲嵌卡片。'); render(); return; }
+  const total = loose.reduce((sum, c) => sum + 8 + c.level * 3, 0);
+  if (preview) {
+    openModal(`<h2>出售未鑲嵌的卡</h2>`
+      + `<p>裝備槽位已經滿了，這些卡現在加不到任何戰力：共 <b>${loose.length}</b> 張，可換 <b>${total}</b> 金幣。`
+      + `已鑲嵌、已鎖定的一張都不會動。</p>`
+      + `<div class="unit-actions"><button class="primary" data-action="sell-loose-cards-confirm">確定出售 ${loose.length} 張</button>`
+      + `<button data-close>先不要</button></div>`);
+    activeModal = { view: 'bag' };
+    return;
+  }
+  state.socketCards = state.socketCards.filter(c => c.boundEquip || c.locked);
+  state.resources.coin += total;
+  addLog(`💠 出售 ${loose.length} 張沒槽位的鑲嵌卡，獲得 ${total} 金幣。`);
+  closeModal();
+  afterChange();
+}
+
 function sellCard(cardId) {
   const card = cardById(cardId);
   if (!card) return;
@@ -9590,14 +12091,25 @@ function renderMarket() {
     const cost = resourceEntriesText(listing.cost, { sep: ' / ' });
     const afford = listing.sold ? { enough: false, hint: '已成交' } : resourceCostState(listing.cost);
     const disabled = listing.sold || !afford.enough;
-    return `<div class="item-card">
-      <div class="item-top"><strong>${listingText(listing)}</strong><span class="muted">${listing.sold ? '已成交' : `${cost}｜${afford.hint}`}</span></div>
+    // v822：原本標題、價格、按鈕三段各自拉開，一屏只看得到兩張卡；
+    // 改成「圖示徽章＋標題／價格列／購買鈕」一列式，價格與材料狀態拆成兩顆 tag。
+    const icon = marketListingIcon(listing);
+    const priceText = listing.sold ? '已成交' : cost;
+    return `<div class="item-card market-card${listing.sold ? ' is-sold' : ''}">
+      <div class="market-icon" aria-hidden="true">${icon}</div>
+      <div class="market-body">
+        <div class="item-top"><strong>${listingText(listing)}</strong></div>
+        <div class="market-tags">
+          <span class="market-price">${priceText}</span>
+          <span class="market-afford${afford.enough ? ' is-ok' : ' is-short'}">${afford.hint}</span>
+        </div>
+      </div>
       <div class="item-actions"><button data-action="market-buy" data-id="${listing.id}" ${disabled ? 'disabled' : ''}>購買藥水｜${afford.hint}</button></div>
     </div>`;
   }).join('');
   return `<h3>世界交易所（本地原型）</h3>
-    <p class="muted">目前交易所只販賣 HP 與 SP 藥水；自動練功會從持有庫存扣除，不提供免費補給。真正玩家對玩家即時交易需要後端伺服器、帳號、物品唯一 ID 與防重複驗證。</p>
-    <div class="card-row">${listings}</div>`;
+    <details class="market-note"><summary>原型說明</summary><p class="muted">目前交易所只販賣 HP 與 SP 藥水；自動練功會從持有庫存扣除，不提供免費補給。真正玩家對玩家即時交易需要後端伺服器、帳號、物品唯一 ID 與防重複驗證。</p></details>
+    <div class="card-row market-row">${listings}</div>`;
 }
 
 function renderHomeRewardPanel() {
@@ -9633,13 +12145,21 @@ function renderHomeRewardPanel() {
       : `<div class="loot-row"><span>EXP</span><strong>本次無 EXP 變化</strong></div>`
     : `<div class="loot-row"><span>撤退</span><strong>${reward.injured || 0} 名成員受傷撤退，本次未取得戰利品</strong></div><div class="loot-chips">${memberChips}</div>`;
   const reportBlock = reward.report ? reportHtml(reward.report) : '';
+  // 守城戰報優先；同一天的生產收穫另外列一段，不再把戰報蓋掉。
+  const prod = reward.source === 'defense' ? state.productionReward : null;
+  const productionBlock = prod
+    ? `<div class="loot-section"><span>本輪生產（第 ${prod.day} 天）</span><div class="loot-chips">${Object.entries(prod.resources || {}).filter(([, v]) => v > 0).map(([k, v]) => `<span class="loot-chip">${resourceText(k, v)}</span>`).join('') || '<span class="muted">本輪無產出</span>'}</div><div class="muted">${(prod.members || []).map(m => `${m.name} +${m.expGain ?? 1} EXP`).join('、') || '無指定工人'}</div></div>`
+    : '';
   box.innerHTML = `<div class="loot-title">${reward.title}</div>
     <div class="loot-row"><span>來源</span><strong>${sourceText}</strong></div>
+    ${reward.bossNote ? `<div class="loot-row boss-row"><span>首領</span><strong>${reward.bossNote}</strong></div>` : ''}
+    ${reward.clearNote ? `<div class="loot-row clear-row"><span>清剿</span><strong>${reward.clearNote}</strong></div>` : ''}
     <div class="loot-row"><span>日期</span><strong>第 ${reward.day || state.day} 天</strong></div>
     ${expBlock}
     ${reportBlock}
     <div class="loot-section"><span>素材與金幣</span><div class="loot-chips">${resourceChips}</div></div>
     <div class="loot-section"><span>額外掉落與獎勵</span><div class="loot-chips">${extras.map(item => `<span class="loot-chip">${item}</span>`).join('') || '<span class="muted">本次未獲額外裝備、卡片、結晶或同伴獎勵。</span>'}</div></div>
+    ${productionBlock}
     <div class="loot-hint muted">${reward.detail || ''}</div>`;
 }
 
@@ -9704,13 +12224,13 @@ function renderWorldSidebar() {
   } else if (tab === 'skills') {
     box.innerHTML = renderSkillBook();
   } else if (tab === 'bag') {
-    box.innerHTML = bagHtml();
+    box.innerHTML = bagHtml({ compact: true });
   } else if (tab === 'market') {
     box.innerHTML = renderMarket();
   } else if (tab === 'map') {
     box.innerHTML = renderWorldMap();
   } else {
-    box.innerHTML = `${statusLegendHtml()}<div class="card-row">${state.roster.map(heroCard).join('')}</div>`;
+    box.innerHTML = `${statusLegendHtml()}${squadToolsHtml()}<div class="card-row squad-row">${state.roster.map(hero => heroCard(hero, { collapse: true })).join('')}</div>`;
   }
   document.querySelectorAll('[data-action="world-tab"]').forEach(btn => btn.classList?.toggle('active', btn.dataset.wtab === tab));
 }
@@ -9764,13 +12284,64 @@ function renderSkillBook() {
   return rows || '<p class="muted">尚未取得可施展技能的同伴。</p>';
 }
 
-function heroCard(h) {
+// v822：隊伍分頁 11 人 × 719px ≈ 7,900px，滑到底很累。折疊狀態放 localStorage 而不是存檔——
+// 這是純 UI 偏好，不該跟著存檔膨脹，也不會動到存檔結構與 smoke 的存檔比對。
+const COLLAPSE_HERO_KEY = 'prism-home-collapsed-heroes-v1';
+let collapsedHeroCache = null;
+function collapsedHeroes() {
+  if (collapsedHeroCache) return collapsedHeroCache;
+  try {
+    const raw = localStorage.getItem(COLLAPSE_HERO_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    collapsedHeroCache = new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    collapsedHeroCache = new Set();
+  }
+  return collapsedHeroCache;
+}
+function persistCollapsedHeroes() {
+  try { localStorage.setItem(COLLAPSE_HERO_KEY, JSON.stringify([...collapsedHeroes()])); } catch { /* 無 localStorage 時只是不記住 */ }
+}
+function toggleHeroCollapse(uid) {
+  const set = collapsedHeroes();
+  if (set.has(uid)) set.delete(uid); else set.add(uid);
+  persistCollapsedHeroes();
+  renderWorldSidebar();
+}
+function setAllHeroesCollapsed(collapsed) {
+  const set = collapsedHeroes();
+  set.clear();
+  if (collapsed) state.roster.forEach(hero => set.add(hero.uid));
+  persistCollapsedHeroes();
+  renderWorldSidebar();
+}
+function squadToolsHtml() {
+  const total = state.roster.length;
+  const collapsed = state.roster.filter(hero => collapsedHeroes().has(hero.uid)).length;
+  return `<div class="squad-tools">
+    <span class="squad-count">同伴 ${total} 位${collapsed ? `｜已收合 ${collapsed}` : ''}</span>
+    <button data-action="collapse-all" ${collapsed === total ? 'disabled' : ''}>全部收合</button>
+    <button data-action="expand-all" ${collapsed === 0 ? 'disabled' : ''}>全部展開</button>
+  </div>`;
+}
+
+function heroCard(h, opts = {}) {
   const s = heroStats(h);
+  // 只有側欄呼叫時傳 { collapse: true }，同伴名單彈窗永遠展開（否則點開名單看到一排收合卡）
+  const collapseEnabled = Boolean(opts && typeof opts === 'object' && opts.collapse);
+  const collapsed = collapseEnabled && collapsedHeroes().has(h.uid);
   const promotion = promotionState(h);
   const info = promotion.info;
   const material = promotion.material;
-  const bound = state.equipment.filter(e => e.boundHero === h.uid).map(e => e.name).join('、') || '無裝備';
-  const setText = activeSetBonuses(h).map(b => `${EQUIP_SETS[b.setId].name}：${b.desc}`).join('；') || '無套裝共鳴';
+  // v797：一件件列名字會長到七八行；超過 5 件就收成「…等 N 件」，完整清單留給 title。
+  const boundNames = state.equipment.filter(e => e.boundHero === h.uid).map(e => e.name);
+  const bound = boundNames.length
+    ? (boundNames.length > 5 ? `<span title="${boundNames.join('、')}">${boundNames.slice(0, 5).join('、')}…等 ${boundNames.length} 件</span>` : boundNames.join('、'))
+    : '無裝備';
+  const setSkillNames = (typeof setSkillOf === 'function' ? setSkillOf(h) : []).map(id => SET_SKILLS[id].name);
+  // 共鳴原本每個門檻都重印一次套裝名（同一個名字出現三四次），只留效果本身。
+  const setText = (activeSetBonuses(h).map(b => b.desc).join('；') || '無套裝共鳴')
+    + (setSkillNames.length ? `｜套裝技能：${setSkillNames.join('、')}` : '');
   const setSummary = equippedSetSummary(h);
   // 站位同時影響守城與大世界（前排 -10% 承傷、後排給脆皮），所以兩種指派都要能調。
   const canSetPosition = h.assignment === 'defense' || h.assignment === 'world';
@@ -9778,7 +12349,7 @@ function heroCard(h) {
     ? Object.entries(POSITIONS).map(([p, pos]) => `<button data-action="position" data-id="${h.uid}" data-position="${p}" ${h.position === p ? 'class="active"' : ''}>${pos.icon} ${pos.name}</button>`).join('')
     : '';
   const positionText = canSetPosition && h.position ? ` · ${POSITIONS[h.position].name}` : '';
-  const promoteButton = info.canPromote ? `<button data-action="promote-hero" data-id="${h.uid}" ${promotion.ready ? '' : 'disabled'}>晉升${info.nextName}（Lv.${info.nextLevel}｜結晶 ${material}/1｜${resourceEntriesText(promotion.cost, { sep: ' / ' })}｜${promotion.hint}）</button>` : '';
+  const promoteButton = info.canPromote ? `<button data-action="promote-hero" data-id="${h.uid}" class="${promotion.ready ? '' : 'needs-material'}">晉升${info.nextName}（Lv.${info.nextLevel}｜結晶 ${material}/1｜${resourceEntriesText(promotion.cost, { sep: ' / ' })}｜${promotion.hint}）</button>` : '';
   const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `剋${race} +${Math.round(value * 100)}%`).join('、');
   const attackLabel = attackTypeLabel(h.attackType || h.jobBase.attackType);
   const zone = currentZone();
@@ -9788,6 +12359,12 @@ function heroCard(h) {
   const worldLocked = !canJoinWorld(h);
   const assignedOutpostZone = outpostZoneOfHero(h);
   const assignedOutpostZoneDef = assignedOutpostZone ? zoneById(assignedOutpostZone) : null;
+  // v821：狀態原本混在「職業 · 主角 · 屬性：物理 · 狀態：空閒」一整句裡，340px 側欄會折成一坨灰字。
+  // 拆成獨立 pill，狀態另外上色（駐守金／遠征藍／受傷紅／生產綠／空閒灰）。
+  // 注意：這段依賴 assignedOutpostZoneDef，必須放在它宣告之後（第一版放在上面，直接 TDZ 炸掉）。
+  const heroStateText = h.injured ? '受傷' : h.assignment === 'defense' ? '駐守' : h.assignment === 'world' ? '遠征中' : h.assignment === 'outpost' ? `駐點中（${assignedOutpostZoneDef?.name || '採集點'}）` : h.assignment === 'idle' ? '空閒' : '生產中';
+  const heroStateKey = h.injured ? 'injured' : (h.assignment || 'idle');
+  const heroTypeText = h.type === 'protagonist' ? '主角' : h.type === 'hero' ? '戰鬥' : h.type === 'final' ? '最終' : '生產';
   const occupyDisabled = h.injured || (h.assignment === 'outpost' && assignedOutpostZone === zone.id);
   const occupyButton = outpostUnlocked(zone) ? `<button data-action="occupy-outpost" data-id="${h.uid}" ${occupyDisabled ? 'disabled' : ''}>佔領目前採集點</button>` : '';
   // 同行人數上限是隱形規則：按鈕停用卻沒說原因，玩家只會覺得壞掉。
@@ -9800,22 +12377,45 @@ function heroCard(h) {
     <button data-action="defense" data-id="${h.uid}" ${h.injured ? 'disabled title="受傷中：先按「休息」免費休養或「治療」"' : ''}>${h.assignment === 'defense' ? '✓ 已駐守（點擊撤下）' : (h.injured ? '駐守防守（需先休養）' : '駐守防守')}</button>
     <button data-action="world" data-id="${h.uid}" title="${worldLockTitle}" ${worldLocked ? 'disabled' : ''}>${h.assignment === 'world' ? '✓ 同行中（點擊召回）' : worldLockText}</button>
     ${occupyButton}
-    <button data-action="rest" data-id="${h.uid}" ${h.injured ? 'title="免費休養：立刻恢復，不消耗食物"' : 'disabled title="角色沒有受傷，不需要休養"'}>休息</button>
+    <button data-action="rest" data-id="${h.uid}" ${h.injured ? 'title="免費休養：立刻恢復，不消耗食物"' : (h.assignment === 'idle' ? 'title="已在待命：到生產建築就能指派工作"' : 'title="改回待命：不守城也不隨隊，之後可到生產建築指派工作"')}>${h.injured ? '休息' : (h.assignment === 'idle' ? '待命中' : '改回待命')}</button>
     <button data-action="detail-hero" data-id="${h.uid}">詳情</button>
     ${promoteButton}
     ${positionButtons}
+    ${h.isPlayer ? '' : `<button data-action="to-reserve" data-id="${h.uid}" ${state.roster.length <= 1 ? 'disabled' : ''} title="移到候補名單，騰出名額給新同伴；隨時可以召回">移至候補</button>`}
     ${h.injured ? `<button data-action="heal" data-id="${h.uid}">治療（10 食物）</button>` : ''}`;
-  return `<div class="unit-card hero-card rarity-border-${h.rarity}">
+  return `<div class="unit-card hero-card rarity-border-${h.rarity}${collapsed ? ' is-collapsed' : ''}">
     <div class="hero-avatar">${avatarHtml(h.job, h.rarity)}</div>
     <div class="hero-main">
-      <div class="unit-top"><strong class="rarity-${h.rarity}">${h.name}</strong><span class="muted">${RARITIES[h.rarity].name}</span></div>
-      <div class="muted hero-meta">${info.currentName || h.jobBase.name} · ${h.type === 'protagonist' ? '主角' : h.type === 'hero' ? '戰鬥' : h.type === 'final' ? '最終' : '生產'} · 屬性：${attackLabel} · 狀態：${h.injured ? '受傷' : h.assignment === 'defense' ? '駐守' : h.assignment === 'world' ? '遠征中' : h.assignment === 'outpost' ? `駐點中（${assignedOutpostZoneDef?.name || '採集點'}）` : h.assignment === 'idle' ? '空閒' : '生產中'}${positionText}</div>
+      <div class="unit-top"><strong class="rarity-${h.rarity}">${h.name}</strong><span class="muted">${RARITIES[h.rarity].name}</span>${collapseEnabled ? `<button class="hero-collapse" data-action="toggle-hero" data-id="${h.uid}" aria-expanded="${collapsed ? 'false' : 'true'}" title="${collapsed ? '展開完整數值、裝備與守城預覽' : '收合，只留戰力與指派'}">${collapsed ? '▸' : '▾'}</button>` : ''}</div>
+      <div class="hero-meta">
+        <span class="meta-pill meta-job">${info.currentName || h.jobBase.name}</span>
+        <span class="meta-pill meta-type">${heroTypeText}</span>
+        <span class="meta-pill meta-attr">屬性：${attackLabel}</span>
+        <span class="meta-pill meta-state state-${heroStateKey}">${heroStateText}</span>
+        ${collapsed ? `<span class="meta-pill meta-power">戰力 ${combatPower(h)}</span>` : ''}
+        ${canSetPosition && h.position ? `<span class="meta-pill meta-pos">${POSITIONS[h.position].name}</span>` : ''}
+      </div>
       ${expBarHtml(h)}
-      <div class="muted hero-stats">戰力 ${combatPower(h)}${h.type === 'protagonist' && h.job === 'traveler' ? '' : `｜進階 ${info.stage + 1}/5`}｜血 ${s.hp}｜攻 ${s.atk}｜防 ${s.def}｜暴擊 ${s.crit}%｜閃避 ${s.dodge}%｜命中 ${s.hit}%${raceText ? `｜${raceText}` : ''}${h.jobBase.skill ? `｜技能：${h.jobBase.skill.name}` : ''}${bossCounter ? '｜<span class="counter-tag">首領對策</span>' : ''}</div>
-      <div class="muted">裝備：${bound}</div>
-      <div class="muted">套裝：${setSummary}${setText !== '無套裝共鳴' ? `｜${setText}` : ''}</div>
-      ${guardianText ? `<div class="muted">${guardianText}</div>` : ''}
-      <div class="muted">${defensePreview.text}${h.assignment === 'defense' ? '（目前駐守）' : ''}</div>
+      <div class="hero-stats-grid">
+        <span class="stat-chip stat-power"><b>${combatPower(h)}</b><i>戰力</i></span>
+        <span class="stat-chip"><b>${s.hp}</b><i>血</i></span>
+        <span class="stat-chip"><b>${s.atk}</b><i>攻</i></span>
+        <span class="stat-chip"><b>${s.def}</b><i>防</i></span>
+        <span class="stat-chip"><b>${s.crit}%</b><i>暴擊</i></span>
+        <span class="stat-chip"><b>${s.dodge}%</b><i>閃避</i></span>
+        <span class="stat-chip"><b>${s.hit}%</b><i>命中</i></span>
+        ${h.type === 'protagonist' && h.job === 'traveler' ? '' : `<span class="stat-chip stat-stage"><i>進階</i><b>${info.stage + 1}/5</b></span>`}
+        ${raceText ? `<span class="stat-chip stat-race">${raceText}</span>` : ''}
+        ${h.jobBase.skill ? `<span class="stat-chip stat-skill">技能 ${h.jobBase.skill.name}</span>` : ''}
+        ${bossCounter ? '<span class="counter-tag">首領對策</span>' : ''}
+      </div>
+      <div class="hero-facts">
+        <div class="hero-fact"><span class="fact-key">裝備</span><span class="fact-val">${bound}</span></div>
+        <div class="hero-fact"><span class="fact-key">套裝</span><span class="fact-val">${setSummary}</span></div>
+        ${setText !== '無套裝共鳴' ? `<div class="hero-fact fact-sub"><span class="fact-key"></span><span class="fact-val">${setText}</span></div>` : ''}
+        ${guardianText ? `<div class="hero-fact"><span class="fact-key">特化</span><span class="fact-val">${guardianText}</span></div>` : ''}
+        <div class="hero-fact"><span class="fact-key">守城</span><span class="fact-val">${defensePreview.text.replace(/^守城預覽：/, '')}${h.assignment === 'defense' ? '（目前駐守）' : ''}</span></div>
+      </div>
     </div>
     <div class="unit-actions">${actions}</div>
   </div>`;
@@ -9826,12 +12426,14 @@ function equipmentStatList(e) {
   if (e.baseStats.atk) stats.push(`攻擊 ${e.baseStats.atk}`);
   if (e.baseStats.def) stats.push(`防禦 ${e.baseStats.def}`);
   if (e.baseStats.hp) stats.push(`血量 ${e.baseStats.hp}`);
+  if (e.baseStats.heal) stats.push(`治療 +${e.baseStats.heal}`);
   if (e.baseStats.crit) stats.push(`暴擊 +${e.baseStats.crit}%`);
   if (e.baseStats.dodge) stats.push(`閃避 +${e.baseStats.dodge}%`);
   if (e.baseStats.hit) stats.push(`命中 +${e.baseStats.hit}%`);
   if (e.baseStats.critDmg) stats.push(`暴擊傷害 +${e.baseStats.critDmg}%`);
   Object.entries(e.baseStats.production || {}).forEach(([k, v]) => stats.push(resourceText(k, v, '+')));
   const sub = e.subStats || {};
+  if (sub.heal) stats.push(`副屬治療 +${sub.heal}`);
   if (sub.atk) stats.push(`副屬攻擊 +${sub.atk}`);
   if (sub.def) stats.push(`副屬防禦 +${sub.def}`);
   if (sub.hp) stats.push(`副屬血量 +${sub.hp}`);
@@ -9862,6 +12464,13 @@ function equipmentActionButtons(e) {
   const reforgeText = resourceEntriesText(upgrade.reforgeCost, { sep: ' / ' });
   const upgradeDisabled = Boolean(owner || !upgrade.nextQuality || dupCount === 0 || e.locked || !upgrade.upgrade.enough);
   const refineDisabled = !upgrade.refineCost || !upgrade.refine.enough;
+  // 實機：鐵 100／廢料 10，但強化礦石 0，整排「強化」全是灰的，玩家找不到礦石從哪來。
+  // 只在「缺礦石」這一個原因上點出來源，其他材料不足維持原本的 refineText。
+  const oreNeed = Number(upgrade.refineCost?.ore || 0);
+  const oreHave = Number(state.resources.ore || 0);
+  const refineOreNote = oreNeed > oreHave
+    ? `<p class="muted refine-ore-note">🔩 強化礦石 ${oreHave}／${oreNeed}：家園 → 製作與鍛造 → 提煉強化礦石（鐵 5／廢料 3）各 1 個，做好再回背包點「強化」</p>`
+    : '';
   const punchDisabled = !upgrade.punchable || !upgrade.punch.enough;
   const reforgeDisabled = !upgrade.reforge.enough;
   return `
@@ -9870,9 +12479,14 @@ function equipmentActionButtons(e) {
       <button data-action="punch-socket" data-id="${e.uid}" ${punchDisabled ? 'disabled' : ''}>${upgrade.punchable ? `打孔（${punchCostText}｜${upgrade.punch.hint}｜成功 ${Math.round(punchChance(e) * 100)}%｜失敗 8% 炸裂）` : '孔位已滿'}</button>
       <button data-action="refine-equipment" data-id="${e.uid}" ${refineDisabled ? 'disabled' : ''}>強化（${refineText}｜${upgrade.refine.hint}）</button>
       <button data-action="reforge-equipment" data-id="${e.uid}" ${reforgeDisabled ? 'disabled' : ''}>重鑄副屬性（${reforgeText}｜${upgrade.reforge.hint}）</button>
+      ${e.set && EQUIP_SETS[e.set] ? `<div class="set-reforge"><div class="muted">🧩 ${EQUIP_SETS[e.set].name}部件專屬洗練（指定方向，取代隨機重鑄）</div>`
+        + Object.entries(SET_REFORGE).map(([key, plan]) => {
+          const st = resourceCostState(plan.cost);
+          return `<button data-action="reforge-set" data-id="${e.uid}" data-dir="${key}" ${st.enough ? '' : 'disabled'} title="${st.hint}">${plan.icon} ${plan.name}｜${plan.hint}（${resourceEntriesText(plan.cost, { sep: '/' })}${st.enough ? '' : `｜${st.hint}`}）</button>`;
+        }).join('') + `</div>` : ''}
       <button data-action="upgrade-equipment" data-id="${e.uid}" ${upgradeDisabled ? 'disabled' : ''}>${upgrade.nextQuality ? `升階${EQUIP_QUALITY[upgrade.nextQuality].name}（同名×${dupCount}，${upgradeText}｜${upgrade.upgrade.hint}）` : '最高品質'}</button>
       <button data-action="lock-equipment" data-id="${e.uid}">${e.locked ? '🔓 解鎖裝備' : '🔒 鎖定裝備'}</button>
-      <button data-action="decompose-equipment" data-id="${e.uid}" ${owner || e.locked ? 'disabled' : ''}>分解換材料</button>`;
+      <button data-action="decompose-equipment" data-id="${e.uid}" ${owner || e.locked ? 'disabled' : ''}>分解換材料</button>${refineOreNote}`;
 }
 
 function equipmentCard(e) {
@@ -10128,19 +12742,33 @@ function heroDetailModalHtml(h) {
     ? (promotion.ready ? '已可開啟主角分支選擇' : `待${promotion.hint}`)
     : promotionInfo.canPromote ? `下一階：${promotionInfo.nextName}｜${promotion.hint}` : '已達原型最終階段');
   const promoteButton = promotionInfo.canPromote
-    ? `<button data-action="promote-hero" data-id="${h.uid}" ${promotion.ready ? '' : 'disabled'}>晉升${promotionInfo.nextName}（Lv.${promotionInfo.nextLevel}｜結晶 ${promotion.material}/1｜${resourceEntriesText(promotion.cost, { sep: ' / ' })}｜${promotion.hint}）</button>`
+    ? `<button data-action="promote-hero" data-id="${h.uid}" class="${promotion.ready ? '' : 'needs-material'}">晉升${promotionInfo.nextName}（Lv.${promotionInfo.nextLevel}｜結晶 ${promotion.material}/1｜${resourceEntriesText(promotion.cost, { sep: ' / ' })}｜${promotion.hint}）</button>`
     : '';
-  const setText = `${equippedSetSummary(h)}${activeSetBonuses(h).length ? `｜${activeSetBonuses(h).map(b => b.desc).join('；')}` : '｜目前未啟動套裝效果'}`;
+  const setSkillNames2 = (typeof setSkillOf === 'function' ? setSkillOf(h) : []).map(id => SET_SKILLS[id].name);
+  const setText = `${equippedSetSummary(h)}${activeSetBonuses(h).length ? `｜${activeSetBonuses(h).map(b => b.desc).join('；')}` : '｜目前未啟動套裝效果'}${setSkillNames2.length ? `｜套裝技能：${setSkillNames2.join('、')}` : ''}`;
   const raceText = Object.entries(s.raceBonus || {}).map(([race, value]) => `${race} +${Math.round(value * 100)}%`).join('；') || '無';
   const guardianRow = finalGuardianText(h) ? detailRow('守衛定位', finalGuardianText(h)) : '';
   const variantRow = h.jobBase.variants ? detailRow('技能分支', h.jobBase.variants.map(v => v.branch).join('、')) : '';
   const basicRows = [
     detailRow('等級 / 經驗', expBarHtml(h)),
-    detailRow('職業', h.jobBase.name),
+    // 實機 D137：主角已經 Lv.36、advanceStage=3（聖殿騎士），詳情「職業」卻寫「聖盾戰士」——
+    // jobBase.name 是分支的終階名，不是目前階段名，玩家會以為已經四轉。
+    detailRow('職業', (h.jobBase.stages && h.jobBase.stages.length) ? stageInfo(h).currentName : h.jobBase.name),
     detailRow('攻擊屬性', attackTypeLabel(h.attackType || h.jobBase.attackType)),
     detailRow('稀有度', RARITIES[h.rarity].name),
     detailRow('站位', h.assignment === 'defense' && h.position ? POSITIONS[h.position].name : '未駐守'),
-    detailRow('技能', h.jobBase.skill ? `${h.jobBase.skill.name}：${h.jobBase.skill.desc}` : '無主動技能'),
+    // 同一個坑：技能欄也直接寫分支終階的主動技能，Lv.36 未轉職時就顯示「聖盾守護」，
+    // 玩家會以為現在就能用。改成：有階段資料時先寫「本階段」的技能清單，主動技能標註解鎖階段。
+    detailRow('技能', (() => {
+      const si = (h.jobBase.stages && h.jobBase.stages.length) ? stageInfo(h) : null;
+      const cur = si && si.stages[si.stage] ? si.stages[si.stage].skills : null;
+      if (cur && cur.length) {
+        const locked = si.stage < si.stages.length - 1 && h.jobBase.skill
+          ? `（主動技能「${h.jobBase.skill.name}」於最終階段解鎖）` : '';
+        return `${cur.join('、')}${locked}`;
+      }
+      return h.jobBase.skill ? `${h.jobBase.skill.name}：${h.jobBase.skill.desc}` : '無主動技能';
+    })()),
     detailRow('被動定位', jobPassive(h.job).desc || '一般作戰單位'),
     detailRow('定位', roleText),
     promotionRow,
@@ -10171,7 +12799,11 @@ function heroDetailModalHtml(h) {
   </div>`;
 }
 
-function bagHtml() {
+function bagHtml(opts = {}) {
+  // v823：340px 側欄原本平鋪整個背包——實測 148 張卡 × 三段區塊 = 109,597px 頁高，
+  // 玩家在側欄根本滑不到底，也永遠看不到「雜物與材料」。compact 版只留工具列＋篩選＋前幾筆，
+  // 完整清單交給已經做好的 1040px 背包彈窗（同一個 bagHtml，不傳 opts 就是完整版）。
+  const compact = Boolean(opts && typeof opts === 'object' && opts.compact === true);
   if (!state.selectedHero && state.roster.length) state.selectedHero = state.roster[0].uid;
   const equipFilter = state.ui.bagEquipFilter || 'all';
   const cardFilter = state.ui.bagCardFilter || 'all';
@@ -10201,23 +12833,101 @@ function bagHtml() {
   const misc = ['food', 'wood', 'stone', 'iron', 'leather', 'dust', 'essence', 'ore', 'shard', 'scrap', 'coin']
     .map(k => resourceChip(k, state.resources[k] || 0)).join('');
   const selected = heroById(state.selectedHero);
-  const ownerBanner = `<p class="bag-owner">目前選中角色：<strong>${selected ? `${selected.icon} ${selected.name}（Lv.${selected.level}）` : '未選擇'}</strong>｜「裝備給」會裝到這位角色身上；要換人請到「同伴」名單點選。</p>`;
-  const cleanupHint = `${ownerBanner}<p class="muted">「全部」含已裝備與未裝備；要專看未裝備請點「未裝備」。整理建議：可分解裝備 ${recyclableEquip} 件；可出售卡片 ${sellableCards} 張。已裝備、已鑲嵌或已鎖定物品不會列入。</p><p class="muted">${loadout.text}</p>`;
+  // 換裝備對象原本只能關背包→開名單→點卡片→再開背包，玩家在第 30 晚前想
+  // 給伐木者補護甲時直接迷路（實測 selectedHero 仍是藥劑師）。這裡給下拉。
+  const ownerSelect = `<select class="bag-owner-select" data-action="bag-owner">`
+    + `<option value="">— 選擇要裝備的角色 —</option>`
+    + state.roster.map(h => `<option value="${h.uid}"${selected && selected.uid === h.uid ? ' selected' : ''}>${h.icon} ${h.name}（Lv.${h.level}）${h.assignment === 'defense' ? '・駐守' : h.assignment === 'world' ? '・遠征' : ''}</option>`).join('')
+    + `</select>`;
+  const ownerBanner = `<p class="bag-owner">目前選中角色：<strong>${selected ? `${selected.icon} ${selected.name}（Lv.${selected.level}）` : '未選擇'}</strong>｜「裝備給」會裝到這位角色身上。${ownerSelect}</p>`;
+  // 實測 D151：守軍換上裝備、首頁的「裝備不足」警告消失後，換裝顧問整顆按鈕也跟著不見，
+  // 結果背包 75 張卡、37 件裝完全沒有入口可以處置。顧問入口改放背包，永遠找得到。
+  const advisorEntry = `<button class="ghost small" data-action="auto-gear-defense">🧠 開守軍換裝顧問</button>`
+    + (sellableCards ? ` <button class="ghost small" data-action="sell-loose-cards">💠 出售沒槽位的卡（${sellableCards} 張）</button>` : '');
+  const decomposeAllEntry = recyclableEquip > 1
+    ? `<button class="ghost small" data-action="decompose-loose-gear">♻️ 分解未穿裝備 ${recyclableEquip} 件</button>` : '';
+  const cleanupHint = `${advisorEntry}${decomposeAllEntry}${ownerBanner}<p class="muted">「全部」含已裝備與未裝備；要專看未裝備請點「未裝備」。整理建議：可分解裝備 ${recyclableEquip} 件；可出售卡片 ${sellableCards} 張。已裝備、已鑲嵌或已鎖定物品不會列入。</p><p class="muted">${loadout.text}</p>`;
+  // 角色圖鑑：抽卡一直只加碎片，玩家看不到「我到底收集了什麼」，抽到重複也沒有任何回饋感。
+  const codexEntries = Object.entries(state.codex || {})
+    .map(([jobId, count]) => ({ job: JOBS.find(j => j.id === jobId), count: Number(count) || 0 }))
+    .filter(entry => entry.job && entry.count > 0)
+    .sort((a, b) => b.count - a.count || String(a.job.name).localeCompare(String(b.job.name)));
+  const codexHtml = `<section class="bag-section"><h3>角色圖鑑 <span class="muted">（已收集 ${codexEntries.length} 種／可召喚職業 ${JOBS.length} 種）</span></h3>`
+    + `<p class="muted">抽到的角色都會記錄在這裡（含重複）。重複抽到會在名字後面標「+N 覺醒」。</p>`
+    + `<div class="card-row codex-grid">${codexEntries.length
+      ? codexEntries.map(({ job, count }) => {
+        const rarityId = job.tierRarity || job.rarity || 'common';
+        const rarityName = RARITIES[rarityId]?.name || RARITIES.common.name;
+        return `<article class="unit-card codex-card rarity-${rarityId}"><div class="unit-head"><span>${job.icon || '✦'}</span><strong>${job.name}</strong><span class="pill">${rarityName}</span></div>`
+          + `<p class="muted">${count > 1 ? `+${count - 1} 覺醒（共 ${count} 次）` : '初次獲得'}</p></article>`;
+      }).join('')
+      : '<p class="muted">還沒有任何收集記錄：去召喚頁抽幾張，這裡就會開始累積。</p>'}</div></section>`;
+  if (compact) {
+    const slotIcon = slotId => EQUIP_SLOTS.find(slot => slot.id === slotId)?.icon || '⚔️';
+    const equipRow = eq => `<div class="bag-compact-row">
+      <span class="bc-icon">${slotIcon(eq.slot)}</span>
+      <span class="bc-name">${eq.name}${eq.refine ? ` +${eq.refine}` : ''}</span>
+      <span class="bc-tag${eq.boundHero ? ' is-bound' : eq.locked ? ' is-locked' : ''}">${eq.boundHero ? '已裝備' : eq.locked ? '已鎖定' : '未裝備'}</span>
+    </div>`;
+    const cardRow = card => `<div class="bag-compact-row">
+      <span class="bc-icon">🃏</span>
+      <span class="bc-name">${card.name}${card.level > 1 ? ` Lv.${card.level}` : ''}</span>
+      <span class="bc-tag${card.boundEquip ? ' is-bound' : ''}">${card.boundEquip ? '已鑲嵌' : '未鑲嵌'}</span>
+    </div>`;
+    return `${cleanupHint}
+      <section class="bag-section"><h3>裝備 <span class="muted">${equipCounts.all} 件</span></h3>
+        <div class="item-actions">${equipFilterButtons}</div>
+        <div class="bag-compact-list">${filteredEquip.slice(0, 5).map(equipRow).join('') || '<p class="muted">目前沒有符合篩選條件的裝備。</p>'}</div>
+      </section>
+      <section class="bag-section"><h3>鑲嵌卡 <span class="muted">${cardCounts.all} 張</span></h3>
+        <div class="item-actions">${cardFilterButtons}</div>
+        <div class="bag-compact-list">${filteredCards.slice(0, 3).map(cardRow).join('') || '<p class="muted">目前沒有符合篩選條件的鑲嵌卡。</p>'}</div>
+      </section>
+      <button class="bag-open-full" data-action="open-bag">📦 開啟完整背包（${equipCounts.all} 件裝備／${cardCounts.all} 張卡／圖鑑）</button>`;
+  }
   return `${cleanupHint}<section class="bag-section"><h3>裝備</h3><div class="item-actions">${equipFilterButtons}</div><div class="card-row">${filteredEquip.map(equipmentCard).join('') || '<p class="muted">目前沒有符合篩選條件的裝備。</p>'}</div></section>
     <section class="bag-section"><h3>鑲嵌卡</h3><div class="item-actions">${cardFilterButtons}</div><div class="card-row">${filteredCards.map(socketCardHtml).join('') || '<p class="muted">目前沒有符合篩選條件的鑲嵌卡。</p>'}</div></section>
+    ${codexHtml}
     <section class="bag-section"><h3>雜物與材料</h3><div class="bag-misc">${misc}</div></section>`;
 }
 
 function openRosterModal() {
   const worldCapNote = `大世界同行上限：主角 + ${worldCompanionCap()} 名同伴（目前 ${worldCompanions().length}/${worldCompanionCap()}，每次轉職 +1）；駐守防守與生產指派不受此限。`;
   const reserve = Array.isArray(state.reserveRoster) ? state.reserveRoster : [];
+  const reserveSwapHtml = (() => {
+    if (!reserve.length) return '';
+    const healthy = reserve.filter(hero => !hero.injured);
+    const best = (healthy.length ? healthy : reserve).reduce((a, b) => (combatPower(b) > combatPower(a) ? b : a));
+    const allPool = state.roster.filter(hero => !hero.isPlayer && !isHomeSupportJob(hero.job));
+    const idlePool = allPool.filter(hero => hero.assignment !== 'worker');
+    const pool = idlePool.length ? idlePool : allPool;
+    const worst = pool.length ? pool.reduce((a, b) => (combatPower(b) < combatPower(a) ? b : a)) : null;
+    const compare = worst
+      ? `候補最強 ${best.name} 戰力 ${combatPower(best)}｜隊上最弱 ${worst.name} 戰力 ${combatPower(worst)}`
+      : '隊上只有主角，沒有可以換下來的人';
+    const better = worst && combatPower(best) > combatPower(worst) && !best.injured;
+    return `<p class="muted">${compare}${better ? '' : '（候補沒有更強的人）'}</p><div class="unit-actions"><button data-action="swap-reserve-best" ${better ? '' : 'disabled'}>🔄 用候補最強的換掉隊上最弱的</button></div>`;
+  })();
   const reserveHtml = reserve.length
-    ? `<section class="bag-section"><h3>候補名單 ${reserve.length} 人（名額 ${state.roster.length}/${rosterCap()}）</h3><p class="muted">名額已滿時入隊的同伴會先待在候補，不會消失。升級兵營或用里程碑擴編後會自動回到隊伍；也可以現在手動召回（需有名額）。</p><div class="card-row">${reserve.map(h => `<article class="unit-card"><div class="unit-head"><span>${h.icon || '🙂'}</span><strong>${h.name}</strong><span class="pill">${RARITIES[h.rarity]?.name || ''}</span></div><p class="muted">Lv.${h.level}・${JOBS.find(j => j.id === h.job)?.name || h.job}</p><div class="unit-actions"><button data-action="recall-reserve" data-id="${h.uid}" ${state.roster.length >= rosterCap() ? 'disabled' : ''}>召回 ${h.name}${state.roster.length >= rosterCap() ? '（名額已滿）' : ''}</button></div></article>`).join('')}</div></section>`
+    ? `<section class="bag-section"><h3>候補名單 ${reserve.length} 人（名冊 ${rosterCapText()}）</h3>${reserveSwapHtml}<p class="muted">名冊＝能收藏幾個人（兵營每級 +2 格、主角每轉一階再 +2 格、另有固定 10 格收藏位，目前 ${rosterCap()} 格）；上場＝一晚最多幾個人出戰（目前 ${fieldCap()} 人，兵營等級決定）。名冊還有多餘位子時，戰鬥型同伴可以直接召回；家園人手類（農夫、伐木者、礦工、鍛造師、藥劑師）不佔名冊，抽到直接進隊。</p><div class="card-row">${reserve.map(h => `<article class="unit-card"><div class="unit-head"><span>${h.icon || '🙂'}</span><strong>${h.name}</strong><span class="pill">${RARITIES[h.rarity]?.name || ''}</span></div><p class="muted">Lv.${h.level}・${JOBS.find(j => j.id === h.job)?.name || h.job}</p><div class="unit-actions"><button data-action="recall-reserve" data-id="${h.uid}" ${rosterHasRoomFor(h) ? '' : 'disabled'}>召回 ${h.name}${rosterHasRoomFor(h) ? '（名冊還有位子）' : `（名冊已滿 ${rosterCapText()}：先對一張戰鬥卡按「移至候補」再召回）`}</button></div></article>`).join('')}</div></section>`
     : '';
-  openModal(`<h2>同伴名單</h2><p class="muted roster-note">${worldCapNote}</p><div class="card-row">${state.roster.map(heroCard).join('')}</div>${reserveHtml}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  // 全隊受傷時（例如首領波撤退）玩家要一張一張點「休息」，六個人六次；守軍直接變 0 卻沒有捷徑。
+  const injuredHeroes = state.roster.filter(hero => hero.injured);
+  const restAllHtml = injuredHeroes.length
+    ? `<p class="muted">🩹 ${injuredHeroes.length} 名同伴受傷中：休息是免費的，休養後要重新指派「駐守防守」。</p><div class="unit-actions"><button data-action="rest-all">全部休養（${injuredHeroes.length} 人，免費）</button></div>`
+    : '';
+  openModal(`<h2>同伴名單</h2><p class="muted roster-note">${worldCapNote}</p>${restAllHtml}<div class="card-row">${state.roster.map(heroCard).join('')}</div>${reserveHtml}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  // 名單原本不在 activeModal 追蹤裡：按「休息／全部休養」後整個名單會被關掉，玩家得重新打開。
+  activeModal = { view: 'roster' };
 }
 
 function openBagModal() {
+  // 實機踩到：玩家上次停在「已裝備」篩選，首頁又跳「主角只穿了 0 件，到背包裝武器」，
+  // 一打開背包只有 2 件已裝備的東西、一個可按的按鈕都沒有，看起來像壞掉。
+  // 開背包時若篩選停在「已裝備」而背包裡其實有未裝備的，就自動切回「全部」。
+  if (state.ui?.bagEquipFilter === 'equipped' && state.equipment.some(eq => !eq.boundHero)) {
+    state.ui.bagEquipFilter = 'all';
+  }
   openModal(`<h2>背包</h2>${bagHtml()}<div class="unit-actions"><button data-close>關閉</button></div>`);
   activeModal = { view: 'bag' };
 }
@@ -10246,6 +12956,14 @@ function refreshRelatedModal() {
     const c = cardById(activeModal.id);
     if (c) { inspectCard(c.uid); return; }
   }
+  if (activeModal.view === 'roster') { openRosterModal(); return; }
+  if (activeModal.view === 'hero') {
+    const hh = heroById(activeModal.id);
+    if (hh) { openModal(heroDetailModalHtml(hh)); return; }
+  }
+  // 建築詳情升完級還顯示舊耐久／舊塔戰力，玩家會以為升級失敗（實測城牆已 160、
+  // 視窗仍寫 120）。activeModal.view === 'building' 原本沒被處理。
+  if (activeModal.view === 'building') { openBuildingModal(activeModal.id); return; }
   if (activeModal.view === 'bag' || activeModal.view === 'equip' || activeModal.view === 'socket' || activeModal.view === 'card') openBagModal();
 }
 
@@ -10278,7 +12996,29 @@ document.addEventListener('click', (ev) => {
   if (action === 'close-gacha-focus') return closeGachaFocus();
   if (action === 'preview-rarity') return previewRitual(id);
   if (action === 'preview-ten') return previewRitual('ultra', 10);
+  if (action === 'pool-filter') { gachaPoolFilter = btn.dataset.rarity || 'all'; applyPoolFilter(); return; }
   if (action === 'confirm-name') return confirmIntroName();
+  if (action === 'reload-page') {
+    if (typeof location !== 'undefined' && location.reload) location.reload();
+    return;
+  }
+  if (action === 'restore-other-tab') {
+    const otherRaw = localStorage.getItem(SAVE_OTHER_TAB_KEY);
+    if (!otherRaw) return;
+    localStorage.setItem(SAVE_KEY, otherRaw);
+    localStorage.removeItem(SAVE_OTHER_TAB_KEY);
+    if (typeof location !== 'undefined' && location.reload) location.reload();
+    return;
+  }
+  if (action === 'open-starter') return openStarterDraft();
+  if (action === 'starter-pick') return starterPick(id);
+  if (action === 'toggle-hero') return toggleHeroCollapse(id);
+  if (action === 'collapse-all') return setAllHeroesCollapsed(true);
+  if (action === 'expand-all') return setAllHeroesCollapsed(false);
+  if (action === 'auto-defenders') return autoFillDefenders();
+  if (action === 'auto-equip-main') return autoEquipMain();
+  if (action === 'starter-confirm') return starterConfirm();
+  if (action === 'starter-finish') { closeModal(); render(); return afterChange(); }
   if (action === 'select-system') action = 'system-menu';
   if (action === 'select-quit') action = 'menu-quit';
   if (action === 'select-help') { openHelpModal(); return; }
@@ -10368,6 +13108,21 @@ document.addEventListener('click', (ev) => {
   if (action === 'switch-page') { state.page = ['home', 'world', 'gacha'].includes(btn.dataset.page) ? btn.dataset.page : 'home'; state.worldMode = state.page === 'gacha' ? state.worldMode : state.page; return afterChange(); }
   if (action === 'world-tab') { state.selectedWorldTab = btn.dataset.wtab; return afterChange(); }
   if (action === 'claim-world-quest') return claimWorldQuest(id);
+  if (action === 'world-retreat') {
+    const w = state.world || {};
+    if (!w.active && w.mode === 'idle') { addLog('小隊還在營地待命，沒有需要撤退的戰鬥。'); return afterChange(); }
+    // 實玩：野外巡邏（roam）會一直自動接戰，但畫面上沒有任何「結束遠征」的入口，
+    // 玩家只能卡在「還不能入夜：野外巡邏中」——這條是硬卡死，補一個撤退回城。
+    w.mode = 'idle';
+    w.active = false;
+    w.enemies = [];
+    w.defenders = w.defenders || [];
+    w.targetEid = null;
+    w.cooldown = 0;
+    w.report = `已撤退回城（${w.zone || '野外'}）：今晚可以照常守城，戰利品與經驗保留。`;
+    addLog('🏃 大世界小隊撤退回城，今晚可以照常守城。');
+    return afterChange();
+  }
   if (action === 'world-start') return startWorldSkirmish(false);
   if (action === 'world-boss') return startWorldSkirmish(false, true);
   if (action === 'occupy-outpost') return assignOutpost(currentZone().id, id);
@@ -10396,6 +13151,10 @@ document.addEventListener('click', (ev) => {
   if (action === 'market-buy') return buyListing(id);
   if (action === 'sell-equipment') return sellEquipment(id);
   if (action === 'sell-card') return sellCard(id);
+  if (action === 'buy-stamina') return buyStamina();
+  if (action === 'craft-batch') return craftBatch(id, 5);
+  if (action === 'sell-loose-cards') return sellLooseCards(true);
+  if (action === 'sell-loose-cards-confirm') return sellLooseCards(false);
   if (action === 'start-morning') return finalizeMorning();
   if (action === 'remind-always') {
     state.settings.staminaReminder = true;
@@ -10414,9 +13173,214 @@ document.addEventListener('click', (ev) => {
     closeModal();
     return afterChange();
   }
+  if (action === 'world-auto-party') {
+    // v703：原本這裡會直接把人派出去，玩家完全不用想帶誰。
+    // 改成開「出征名單」：顧問排序，但帶誰、抽不抽城牆的人，玩家自己按。
+    return openWorldPartyAdvisor();
+  }
+  if (action === 'party-draft-toggle') {
+    const uid = Number(btn.dataset.hero);
+    if (partyDraft.includes(uid)) partyDraft = partyDraft.filter(id => id !== uid);
+    else if (partyDraft.length < 4) partyDraft = partyDraft.concat(uid);
+    return renderWorldPartyAdvisor();
+  }
+  if (action === 'party-draft-confirm') {
+    const picked = state.roster.filter(h => partyDraft.includes(h.uid));
+    if (!picked.length) { addLog('🧭 出征名單是空的：至少帶 1 人。'); return afterChange(); }
+    picked.forEach(h => assignHero(h.uid, 'world'));
+    closeModal();
+    addLog(`🧭 出征：${picked.map(h => `${h.name}（${combatPower(h)}）`).join('、')}｜小隊總戰力 ${picked.reduce((a, h) => a + combatPower(h), 0)}｜守軍剩 ${defenders().length} 人。`);
+    return afterChange();
+  }
+  if (action === 'auto-frontline' || action === 'suggest-frontline') {
+    // v703：站位是搭配的核心之一（嘲諷坦擋誰、治療站哪），不該一鍵代按。
+    // 只標記建議，實際站位仍要玩家自己按同伴卡的「前排城門」。
+    const wall = defenders();
+    if (!wall.length) { addLog('🏰 城牆上沒有守軍：先派人「駐守防守」。'); return afterChange(); }
+    const frontNow = wall.filter(h => h.position === 'front');
+    const pick = (h) => {
+      const st = heroStats(h);
+      const prof = heroSkillProfile(h);
+      return ((st.hp || 0) + (st.def || 0) * 4) * (prof === 'shield' ? 1.45 : 1);
+    };
+    const front = [...wall].sort((a, b) => pick(b) - pick(a)).slice(0, Math.min(2, wall.length));
+    state.ui.frontPlan = front.map(h => h.uid);
+    const reason = front.map(h => `${h.name}（${heroSkillProfile(h) === 'shield' ? '有盾／嘲諷技' : '血防最高'} ${combatPower(h)}）`).join('、');
+    if (!frontNow.length) {
+      addLog(`🛡️ 建議前排：${reason}。顧問不代你按——請到同伴卡把這兩人改「前排城門」，其餘留後排。`);
+    } else {
+      addLog(`🛡️ 目前前排：${frontNow.map(h => h.name).join('、')}。顧問建議（${reason}）— 要換位自己按同伴卡的「前排城門」。`);
+    }
+    return afterChange();
+  }
+  if (action === 'auto-gear-defense') {
+    // v703：不再自動換。開顧問，讓玩家一件一件挑（會拆套裝的建議標紅）。
+    return openGearAdvisor('defense');
+  }
+  if (action === 'recall-expedition') {
+    const away = worldDefenders();
+    if (!away.length) { addLog('目前沒有遠征隊在外，城牆就是全部的人。'); return afterChange(); }
+    if (state.world.mode !== 'idle') { addLog('遠征隊正在戰鬥中：先按「撤退回城」再入夜。'); return afterChange(); }
+    away.forEach(h => assignHero(h.uid, 'defense'));
+    addLog(`🏃 召回遠征隊：${away.map(h => h.name).join('、')} 已改回駐守防守，今晚守軍戰力 ${defensePower()}。`);
+    return afterChange();
+  }
+  if (action === 'auto-gear') {
+    return openGearAdvisor('world');
+  }
+  if (action === 'advisor-swap') {
+    const res = applyAdvisorSwap(Number(btn.dataset.hero), Number(btn.dataset.eq));
+    if (!res) return afterChange();
+    addLog(`🧠 換裝：${res.hero.name} 的${slotName(res.eq.slot)}換成 ${eqShortName(res.eq)}（戰力 ${res.delta >= 0 ? '+' : ''}${res.delta}）。`);
+    afterChange();
+    return openGearAdvisor(gearAdvisorScope);
+  }
+  if (action === 'advisor-all') {
+    const targets = gearAdvisorTargets(gearAdvisorScope);
+    const before = targets.reduce((a, h) => a + combatPower(h), 0);
+    let swaps = 0;
+    // 一位一位重算再換：不能拿「開面板當下」的計畫硬套，否則同一件菁英武器會在
+    // 8 個人身上彈來彈去，最後每個人都沒武器（實測 979 → 921 就是這樣掉的）。
+    targets.forEach(hero => {
+      for (let guard = 0; guard < 12; guard += 1) {
+        const plan = gearAdvisorPlan(hero);
+        if (!plan.length) break;
+        if (!applyAdvisorSwap(hero.uid, plan[0].to.uid)) break;
+        swaps += 1;
+      }
+    });
+    const after = targets.reduce((a, h) => a + combatPower(h), 0);
+    addLog(`🧠 全部採納：換了 ${swaps} 件，${targets.map(h => h.name).join('、')} 總戰力 ${before} → ${after}`
+      + `${after < before ? '（變弱了：顧問算不到套裝共鳴，這就是為什麼要自己挑）' : ''}。`);
+    closeModal();
+    return afterChange();
+  }
+  if (action === 'advisor-socket') {
+    const res = socketBattleCards(gearAdvisorTargets(gearAdvisorScope));
+    addLog(res.sockets
+      ? `🔮 鑲卡：空槽補了 ${res.sockets} 張戰鬥卡，${gearAdvisorScope === 'defense' ? '守軍' : '遠征隊'}戰力 ${res.before} → ${res.after}。`
+      : '🔮 鑲卡：沒有空槽或沒有適合的戰鬥卡。');
+    afterChange();
+    return openGearAdvisor(gearAdvisorScope);
+  }
+  if (action === 'world-power-party') {
+    // 實玩 D140：終盤一鍵組隊永遠優先塞治療，Lv.26 的祭司（96 戰力）擠掉 Lv.38 的守衛（187 戰力），
+    // 整隊少 91 戰力，連兩場都在 11/12 被首領收掉。給玩家一顆「戰力優先」自己選。
+    const hurt = state.roster.filter(h => h.injured);
+    if (hurt.length) {
+      hurt.forEach(h => { h.injured = false; });
+      addLog(`🩹 先休養 ${hurt.length} 名傷兵（免費）：${hurt.map(h => h.name).join('、')} 已恢復。`);
+    }
+    const zone = currentZone();
+    const wallCount = defenders().length;
+    const keepOnWall = Math.min(zone.requiresCleared ? 2 : 4, wallCount);
+    const pool = state.roster.filter(h => !h.injured && h.assignment !== 'world');
+    const already = worldDefenders();
+    const ordered = [...pool].sort((a, b) => combatPower(b) - combatPower(a));
+    const squad = [];
+    let wallLeft = wallCount;
+    let sum = already.reduce((acc, h) => acc + combatPower(h), 0);
+    const needMore = Math.max(0, 4 - already.length);
+    for (const h of ordered) {
+      if (squad.length >= needMore) break;
+      const fromWall = h.assignment === 'defense';
+      if (fromWall && wallLeft - 1 < keepOnWall) continue;
+      squad.push(h); sum += combatPower(h);
+      if (fromWall) wallLeft -= 1;
+    }
+    squad.forEach(h => assignHero(h.uid, 'world'));
+    const joined = squad.length ? squad.map(h => `${h.name}（${combatPower(h)}）`).join('、') : '沒有更適合的人可補';
+    const leftTip = wallLeft < wallCount ? ` 城牆剩 ${wallLeft} 人守城。` : '';
+    addLog(`⚔️ 戰力優先：${joined}｜全隊 ${already.length + squad.length} 人・總戰力 ${sum}｜${zone.name}（${zone.level}）預估敵方 ${zoneThreatEstimate()}。${leftTip}`);
+    return afterChange();
+  }
+  // v737：原本提示叫玩家按「召回遠征隊」，但那個 action 是把人改回「駐守防守」，
+  // 跟「找人去生產」是反方向（召回後 idle 還是 0，派工鈕永遠不出現）。
+  if (action === 'recall-for-production') {
+    const away = worldDefenders();
+    if (!away.length) { addLog('目前沒有遠征隊可以召回。'); return afterChange(); }
+    if (state.world.mode !== 'idle') { addLog('遠征隊正在戰鬥中：先按「撤退回城」再調去生產。'); return afterChange(); }
+    away.forEach(h => assignHero(h.uid, 'idle'));
+    addLog(`🏭 遠征隊 ${away.map(h => h.name).join('、')} 已回城待命：現在可以派去生產，或按「一鍵派待命同伴上班」。`);
+    return afterChange();
+  }
+  if (action === 'assign-idle-workers') {
+    const status = productionStatus();
+    const slots = status.idle.map(row => row.id);
+    // 派工順序：家園人手（農夫、伐木者、礦工、鍛造師、藥劑師）優先——他們才有生產加成，
+    // 戰鬥型同伴上去只吃 base×0.15，等於白白浪費一個能打的人。主角永遠最後。
+    const protoUid = state.hero?.uid ?? state.roster[0]?.uid;
+    const pool = state.roster
+      .filter(h => !h.injured && h.assignment === 'idle')
+      .sort((a, b) => (Number(a.uid === protoUid) - Number(b.uid === protoUid))
+        || (Number(!isHomeSupportJob(a.job)) - Number(!isHomeSupportJob(b.job)))
+        || (Number((heroStats(a).heal || 0) > 0) - Number((heroStats(b).heal || 0) > 0))
+        || (a.level - b.level));
+    // 已經上班但派錯人的（戰鬥型在生產、名冊裡又有閒置家園人手）→ 換成人手。
+    // 玩家實測：一鍵派班之後 黎明誓盾・艾蕾雅（坦）站在石礦場、石彈牧童站在鐵礦坑，
+    // 產量只有基礎值，戰鬥力還被綁在家園。這段必須放在「還有沒有空位」的判斷之前，
+    // 否則所有建築都有人時就整段跳過，按幾次都換不掉。
+    let swapped = 0;
+    const idlePool = () => state.roster.filter(h => !h.injured && h.assignment === 'idle' && !h.isPlayer);
+    productionStatus().list.forEach(row => {
+      const hero = row.hero;
+      if (!hero || hero.isPlayer) return;
+      const currentScore = productionFitScore(hero, row.id);
+      if (currentScore >= 2) return;
+      const candidates = idlePool()
+        .map(h => ({ h, score: productionFitScore(h, row.id) }))
+        .filter(entry => entry.score > currentScore)
+        .sort((a, b) => b.score - a.score || a.h.level - b.h.level);
+      const best = candidates[0];
+      if (!best) return;
+      assignHero(best.h.uid, row.id, row.id);
+      assignHero(hero.uid, 'idle');
+      swapped += 1;
+    });
+    if (!slots.length) {
+      addLog(swapped ? `已把 ${swapped} 位不對口的人換成對口的同伴。` : '所有生產建築都有人上班了。');
+      return afterChange();
+    }
+    const idleNow = state.roster.filter(h => !h.injured && h.assignment === 'idle');
+    if (!idleNow.length) {
+      addLog(swapped ? `已把 ${swapped} 位派錯的戰鬥型同伴換成家園人手；沒有其他閒置同伴可以補空位。` : '沒有閒置同伴可以派工：先把遠征隊召回，或把守城後排調成待命。');
+      return afterChange();
+    }
+    // assignHero 的第三個參數才是「綁進建築」：只傳 assignment 不會寫 building.worker，
+    // 一致性修正下一輪就把這個指派清掉（第一版就是這樣派了等於沒派）。
+    // 每個空位都挑「最對口」的人：農夫→農田、伐木者→伐木場、礦工→礦場、鍛造師→工藝坊。
+    const remaining = idleNow.slice();
+    const chosen = [];
+    slots.forEach(buildingId => {
+      if (!remaining.length) return;
+      remaining.sort((a, b) => (productionFitScore(b, buildingId) - productionFitScore(a, buildingId))
+        || (Number(a.uid === protoUid) - Number(b.uid === protoUid))
+        || (a.level - b.level));
+      const pick = remaining.shift();
+      chosen.push(pick);
+      assignHero(pick.uid, buildingId, buildingId);
+    });
+    const assigned = chosen.length;
+    const combatUsed = chosen.filter(h => !isHomeSupportJob(h.job) && !h.isPlayer).length;
+    addLog(`已派 ${assigned} 位閒置同伴去生產（${slots.slice(0, assigned).map(id => BUILDINGS[id].name).join('、')}）`
+      + `${combatUsed ? `；其中 ${combatUsed} 位不是生產職，產量只有基礎值，家園人手夠了可以換掉` : ''}`
+      + `${swapped ? `；另外把 ${swapped} 位不對口的人換成對口的同伴` : ''}。`);
+    return afterChange();
+  }
+  if (action === 'assign-hero') {
+    const uid = btn.dataset.uid || id;
+    const target = btn.dataset.assignment || 'defense';
+    assignHero(uid, target);
+    return afterChange();
+  }
+  // v730：高強度夜戰裡「沒有治療」已經不是提醒、是真的會全滅（D145 實測：無補師承傷 2916 全滅、
+  // 帶補師 32 秒過）。紅字寫在預估列玩家照樣會直接按入夜，所以升級成入夜前的二次確認。
   if (action === 'start-night') {
     if (state.phase === 'day' && state.world.mode === 'idle') {
-      if (defensePower() <= 0) addLog('尚未配置守城戰力：請先指派同伴防守，或完成哨塔建設。');
+      // 只看 defensePower()<=0 不夠：箭塔／城牆會給戰力，所以「守軍 0 人」時防禦力仍然 > 0，
+      // 按下入夜會直接開一場沒有人上場的仗，然後瞬間判撤退（實測第 3 晚 6 秒、0 次攻擊）。
+      if (defenders().length === 0 || defensePower() <= 0) { openNoDefenderModal(); }
+      else if (needsHealerConfirm()) { openHealerConfirm(); }
       else {
         state.siegeStandby = false;
         state.prepareLeft = 0;
@@ -10426,6 +13390,18 @@ document.addEventListener('click', (ev) => {
       }
     }
     return afterChange();
+  }
+  if (action === 'start-night-force') {
+    state.siegeStandby = false;
+    state.prepareLeft = 0;
+    if (activeModal) closeModal();
+    startNight();
+    return afterChange();
+  }
+  if (action === 'start-night-get-healer') {
+    const preview = defenseReadinessPreview();
+    closeModal();
+    return openHealerPickList(preview);
   }
   if (action === 'preview-job') return openRecruitJobPreview(id);
   if (action === 'preview-event-boss') return openEventBossPreview(id);
@@ -10538,7 +13514,79 @@ document.addEventListener('click', (ev) => {
         <p class="muted">僅供本機原型測試；不會建立雲端帳號、後端權限或伺服器存檔。</p>
       </div>`;
     const soundLabel = state.settings.soundMuted ? '背景音樂與音效：靜音' : '背景音樂與音效：開啟';
-    return openModal(`<h2>系統</h2><div class="system-menu-list"><button data-action="save">手動存檔</button><button data-action="title-volume">${soundLabel}</button><button data-action="update-app">一鍵更新</button><button data-action="export-save">匯出存檔</button><button data-action="import-save">匯入存檔</button><button data-action="reset" class="danger">重開存檔</button></div>${cloudPanel}${adminPanel}<div class="unit-actions"><button data-close>關閉</button></div>`);
+    return openModal(`<h2>系統</h2><div class="system-menu-list"><button data-action="save">手動存檔</button><button data-action="title-volume">${soundLabel}</button><button data-action="update-app">一鍵更新</button><button data-action="export-save">匯出存檔</button><button data-action="import-save">匯入存檔</button><button data-action="open-daily-archive">每日存檔備份</button><button data-action="toggle-daily-download">每日自動下載存檔檔：${state.ui?.dailyAutoDownload === false ? '關' : '開'}</button><button data-action="reset" class="danger">重開存檔</button></div>${cloudPanel}${adminPanel}<div class="unit-actions"><button data-close>關閉</button></div>`);
+  }
+  if (action === 'restore-snapshot') {
+    const snap = daySnapshotInfo();
+    if (!snap || !snap.day) { addLog('目前沒有可回溯的存檔快照。'); render(); return; }
+    try {
+      localStorage.setItem(SAVE_KEY, snap.raw);
+      localStorage.setItem(SAVE_BACKUP_KEY, snap.raw);
+      addLog(`已回溯到第 ${snap.day} 天的存檔快照，重新載入中…`);
+      if (typeof location !== 'undefined') location.href = location.pathname + location.search;
+    } catch (e) {
+      addLog('回溯存檔失敗，請確認瀏覽器儲存空間。');
+      render();
+    }
+    return;
+  }
+  if (action === 'claim-daily-gift') { claimDailyGift(); return; }
+  if (action === 'swap-in-reserve') { swapInBestReserve(); return; }
+  if (action === 'repair-wall') {
+    craft('repair-kit');
+    return;
+  }
+  if (action === 'heal-and-redefend') {
+    // 實機：第 18 晚撤退後全員受傷 → 隔天守軍 0/1 人、預估「3 隻怪對上 1 名守軍」，
+    // 玩家要自己開名單、按全部休養、再一个个重新駐守，沒做完就等於白白送一晚。
+    // 這裡把「休養 → 重新編回守軍」合成一鍵，仍然要玩家自己按，不代打也不改戰力。
+    const injured = state.roster.filter(hero => hero.injured);
+    injured.forEach(hero => { hero.injured = false; hero.assignment = 'idle'; });
+    // 只按戰力取前 3 人會把治療職擠掉（實機拿到進階藥劑師之後，她戰力最低，
+    // 一鍵整隊反而讓守軍繼續「沒有治療」）。改成 2 名最高戰力 + 1 名治療職。
+    const healthy = state.roster.filter(hero => !hero.injured);
+    const healers = healthy.filter(hero => heroSkillProfile(hero) === 'heal')
+      .sort((a, b) => combatPower(b) - combatPower(a));
+    // 原本固定只編 4 人：名額 6 時按「全部休養並重新駐守」只帶 4 個上場，
+    // 剩下 2 個閒在家（實機 D55：6 個名額卻只派 2 人，因為傷兵剛好都是主力）。
+    const limit = Math.min(fieldCap(), healthy.length);
+    const squad = [];
+    if (healers.length) squad.push(healers[0]);
+    healthy.filter(hero => !squad.includes(hero))
+      .sort((a, b) => combatPower(b) - combatPower(a))
+      .forEach(hero => { if (squad.length < limit) squad.push(hero); });
+    // 已經在做生產／遠征／駐守採集點的人不動，只有 idle 的才拉回守城。
+    // v744：但「守軍完全沒有治療」時是例外 —— 實測 day146 全員受傷後按這顆，
+    // 編出 7 人守軍但治療 0（治療職當時在遠征隊），等於白編一次。
+    // 治療職若在遠征隊、而守軍一個治療都沒有，就直接把人調回來（只動這一個）。
+    let rearmed = 0;
+    let pulledFromWorld = null;
+    const defendersHaveHealer = defenders().some(hero => heroSkillProfile(hero) === 'heal');
+    squad.forEach(hero => {
+      const isHealer = heroSkillProfile(hero) === 'heal';
+      if (hero.assignment === 'idle') { hero.assignment = 'defense'; rearmed += 1; return; }
+      if (isHealer && hero.assignment === 'world' && !defendersHaveHealer && !pulledFromWorld) {
+        pulledFromWorld = hero;
+        assignHero(hero.uid, 'defense');
+        rearmed += 1;
+      }
+    });
+    const pullNote = pulledFromWorld ? `；並把治療職 ${pulledFromWorld.name} 從遠征隊調回守軍` : '';
+    addLog(injured.length
+      ? `休養完成：${injured.map(hero => hero.name).join('、')} 已恢復（免費）；${rearmed} 人重新進守軍（共 ${defenders().length} 人守城）${pullNote}。`
+      : `沒有受傷的同伴；已把 ${rearmed} 名空閒同伴編進守軍（共 ${defenders().length} 人守城）${pullNote}。`);
+    afterChange();
+    refreshRelatedModal();
+    return;
+  }
+  if (action === 'rest-all') {
+    const injured = state.roster.filter(hero => hero.injured);
+    if (!injured.length) { addLog('目前沒有受傷的同伴。'); render(); return; }
+    injured.forEach(hero => { hero.injured = false; hero.assignment = 'idle'; });
+    addLog(`全部休養完成：${injured.map(hero => hero.name).join('、')} 已恢復（免費），記得重新指派駐守或生產。`);
+    afterChange();
+    refreshRelatedModal();
+    return;
   }
   if (action === 'rest') {
     const hero = heroById(id);
@@ -10560,11 +13608,22 @@ document.addEventListener('click', (ev) => {
       hero.position = btn.dataset.position;
       addLog(`${hero.icon} ${hero.name} 站位改為${POSITIONS[hero.position].name}${hero.assignment === 'world' ? '（遠征）' : ''}。`);
     }
-    afterChange(); return;
+    // 只 afterChange() 的話名單卡片還是顯示舊的「後排」，玩家會以為沒生效又點一次。
+    afterChange();
+    refreshRelatedModal();
+    return;
   }
   if (action === 'heal') return healHero(id);
   if (action === 'to-reserve') return moveHeroToReserve(id);
-  if (action === 'detail-hero') { state.selectedHero = Number(id); const h = heroById(id); if (!h) return; return openModal(heroDetailModalHtml(h)); }
+  if (action === 'detail-hero') {
+    state.selectedHero = Number(id);
+    const h = heroById(id);
+    if (!h) return;
+    // 同伴詳情原本沒登記在 activeModal，按完「晉升」彈窗內容不會刷新：
+    // 實機四轉成功、日誌也寫了，視窗裡的「職業」還停在舊階段，玩家以為轉職失敗。
+    activeModal = { view: 'hero', id: h.uid };
+    return openModal(heroDetailModalHtml(h));
+  }
   if (action === 'equip') { state.selectedHero = state.selectedHero || state.roster[0]?.uid; return equipItem(id); }
   if (action === 'socket-ui') {
     const eq = equipById(id);
@@ -10578,17 +13637,22 @@ document.addEventListener('click', (ev) => {
   if (action === 'punch-socket') return punchSocket(id);
   if (action === 'place-building') {
     if (!id) return openPlaceModal(btn.dataset.plot);
-    if (!setHomePlot(id, btn.dataset.plot)) return;
+    const placed = setHomePlot(id, btn.dataset.plot);
+    if (!placed) return;
+    // 新建／重新配置的城牆就是一堵新牆，不該繼承上一段戰損（實機看到 42/120）。
+    if (id === 'wall') state.defense.wall.hp = state.defense.wall.maxHp;
     closeModal();
-    addLog(`已將 ${HOME_BUILDING_DEFS.find(d => d.id === id)?.name || '建設'}配置到 ${plotLabel(btn.dataset.plot)}。`);
+    const name = HOME_BUILDING_DEFS.find(d => d.id === id)?.name || '建設';
+    addLog(`已將 ${name}配置到 ${plotLabel(btn.dataset.plot)}。${placed.displaced ? `（原本的 ${placed.displaced} 被移回未放置，建材不退還）` : ''}`);
     return afterChange();
   }
   if (action === 'move-building') return openMoveBuildingModal(id);
   if (action === 'building-detail') return openBuildingModal(id);
   if (action === 'open-roster') return openRosterModal();
+  if (action === 'swap-reserve-best') return swapBestReserve();
   if (action === 'recall-reserve') {
     if (id) return recallReserveHero(id);
-    if (state.roster.length >= rosterCap()) { addLog(`同伴名額已滿（${state.roster.length}/${rosterCap()}）：先在同伴詳情按「移至候補」騰出名額，或升級兵營。`); render(); return; }
+    if (combatRosterCount() >= rosterCap()) { addLog(`名冊已滿（${rosterCapText()}）：先在同伴詳情按「移至候補」騰出位子，或升級兵營（名冊每級 +2 格）。`); render(); return; }
     const recalled = recallReserve(true);
     if (!recalled.length) addLog('候補名單目前是空的。');
     refreshRelatedModal();
@@ -10596,19 +13660,51 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (action === 'open-bag') return openBagModal();
+  // v734：背包有 70+ 張卡沒鑲、數十件散裝沒穿，但入口只有「開背包」。
+  // 玩家點進去看到全部混在一起，不知道要幹嘛。這兩個 action 直接把篩選切到「未鑲卡／未穿」。
+  if (action === 'open-bag-loose-cards') {
+    state.ui.bagCardFilter = 'loose';
+    return openBagModal();
+  }
+  if (action === 'open-bag-loose-equip') {
+    state.ui.bagEquipFilter = 'loose';
+    return openBagModal();
+  }
   if (action === 'inspect-equip') return inspectEquipment(id);
   if (action === 'inspect-card') return inspectCard(id);
   if (action === 'upgrade-building') return upgradeBuilding(id);
   if (action === 'upgrade-defense') return upgradeDefense(id);
+  if (action === 'upgrade-all-buildings') return upgradeAllBuildings();
   if (action === 'upgrade-facility') return upgradeFacility(id);
   if (action === 'refine-equipment') return refineEquipment(id);
   if (action === 'reforge-equipment') return reforgeEquipment(id);
+  if (action === 'reforge-set') return reforgeSetPiece(id, btn.dataset.dir);
   if (action === 'upgrade-equipment') return upgradeEquipment(id);
+  if (action === 'decompose-loose-gear') return decomposeLooseGear();
   if (action === 'decompose-equipment') return decomposeEquipment(id);
   if (action === 'lock-equipment') return toggleEquipmentLock(id);
   if (action === 'lock-card') return toggleCardLock(id);
   if (action === 'upgrade-card') return upgradeSocketCard(id);
   if (action === 'claim-milestone') return claimMilestone(id);
+  if (action === 'restore-daily') return restoreDailySave(btn.dataset.day);
+  if (action === 'toggle-daily-download') {
+    state.ui.dailyAutoDownload = state.ui.dailyAutoDownload === false;
+    addLog(`每日自動下載存檔：${state.ui.dailyAutoDownload === false ? '已關閉' : '已開啟（跨日時會下載 prism-save-dayN.json）'}。`);
+    afterChange();
+    return;
+  }
+  if (action === 'open-daily-archive') return openDailyArchive();
+  // 首頁「看任務面板」：把兩個 <details> 打開並捲到任務區，否則玩家得自己在家園裡找。
+  if (action === 'open-milestones') {
+    state.ui.homeCraftOpen = true;
+    state.ui.homeQuestOpen = true;
+    state.page = 'home';
+    closeModal();
+    render();
+    saveState();
+    document.querySelector('.home-quest')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   if (action === 'craft') return craft(id);
   if (btn.dataset.tab) { state.selectedTab = btn.dataset.tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b === btn)); return afterChange(); }
   if (action) {
@@ -10679,6 +13775,11 @@ document.addEventListener('change', (ev) => {
   }
   if (select.dataset.action === 'world-zone') {
     selectWorldZone(select.value);
+  }
+  if (select.dataset.action === 'bag-owner') {
+    if (select.value) state.selectedHero = Number(select.value);
+    saveState();
+    openBagModal();
   }
 });
 
@@ -10796,6 +13897,14 @@ if (
   globalThis.__e2ePublicFlow = {
     get state() { return state; },
     APP_VERSION,
+    rosterCap,
+    fieldCap,
+    normalizeState,
+    loadState,
+    archiveSlotBonus,
+    rosterCapText,
+    combatRosterCount,
+    homeSupportCount,
     expNextThreshold,
     confirmIntroName,
     setHomePlot,
@@ -10829,6 +13938,18 @@ if (
     defenderTaunting,
     defenderRole,
     combatPower,
+    activeSetBonuses,
+    equippedSetSummary,
+    setSkillOf,
+    SET_SKILLS,
+    EQUIP_SETS,
+    EQUIPMENT_POOL,
+    LOOT_POOL,
+    gearAdvisorPlan,
+    gearAdvisorRows,
+    gearAdvisorTargets,
+    openGearAdvisor,
+    socketBattleCards,
     startWorldSkirmish,
     settleWorld,
     settleNight,

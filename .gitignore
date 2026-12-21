@@ -28,3 +28,6 @@ prototype/firebase-config.js
 .env
 .env.*
 !.env.example
+
+# 本機實玩／E2E 腳本與存檔快照（不進版控）
+.e2e/

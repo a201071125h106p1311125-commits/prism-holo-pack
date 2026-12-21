@@ -184,7 +184,9 @@ sendBridge({
 const defenseReport = g.state.battle.combatReport;
 const defenseDefender = g.state.battle.defenders[0];
 const defenseChecks = {
-  defenseStatusRecorded: defenseReport.statuses === 1,
+  // v563 起「狀態觸發（statuses）」只記我方施加的狀態；我方被上狀態改記在 defenderStatused，
+  // 否則一晚被圍毆上百次會被算成「觸發 354 次」。
+  defenseStatusRecorded: defenseReport.defenderStatused === 1 && defenseReport.statuses === 0,
   defenseHealRecorded: defenseReport.heal === 8,
   defenseTauntRecorded: defenseReport.taunted === 1,
   defenseHpRecorded: defenseDefender.hp === 38,
