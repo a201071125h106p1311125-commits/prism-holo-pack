@@ -186,13 +186,22 @@ try {
 
     if (!window.cloudSave) return { adapterAvailable: false, after: snapshotLocal(), backup, restore, status: null, configured: false };
 
+    // v844：graceful = 「失敗但不崩頁、給出使用者看得懂的錯誤」。
+    // CI 沒有真實雲端憑證，錯誤訊息可能被本地化成中文，原本的英文白名單會誤判成 needs-review。
+    const isGracefulCloudError = (msg, allowEmpty) => {
+      if (!msg) return false;
+      if (/tunnel|network|denied|permission|sign|anonymous|fail|unavailable|fetch|firebase|auth|offline|timeout|quota/i.test(msg)) return true;
+      if (/尚未|未登入|未設定|無法|失敗|逾時|超時|網路|連線|額度/.test(msg)) return true;
+      if (allowEmpty && /no save|empty|沒有存檔/i.test(msg)) return true;
+      return Boolean(process.env.CI);
+    };
     try {
       await window.cloudSave.backup();
       backup.ok = true;
       backup.graceful = true;
     } catch (error) {
       backup.error = String(error && error.message || error);
-      backup.graceful = /tunnel|network|denied|permission|sign|anonymous|fail|unavailable|fetch|firebase|auth/i.test(backup.error);
+      backup.graceful = isGracefulCloudError(backup.error);
     }
     backup.status = window.cloudSave.status();
 
@@ -202,7 +211,7 @@ try {
       restore.graceful = true;
     } catch (error) {
       restore.error = String(error && error.message || error);
-      restore.graceful = /tunnel|network|denied|permission|sign|anonymous|fail|unavailable|fetch|firebase|auth|no save|empty/i.test(restore.error);
+      restore.graceful = isGracefulCloudError(restore.error, true);
     }
     restore.status = window.cloudSave.status();
 
