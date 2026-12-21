@@ -2015,3 +2015,28 @@ v836/v837 的卡池色帶是我臨時配的，跟系統既有 `.rarity-*` 的 `-
 滑過 chip 顯示「木材 520/520（已滿倉，再生產會溢出）」或「結晶 356/520（剩 164）」，不用點開任何面板。
 
 **驗證**：`smoke` → `exit=0`，`resource icons: true`。截圖 `v840_res.png`（放大 2 倍：四顆滿倉金邊金線、皮革近滿、結晶 68%、精製木材與砌石只剩一小段）。版號同步 `prototype-840`／`?v=840`／`prism-home-pwa-v840`。
+
+## 151-7. CI 紅燈排掉：從「每次上傳都收到失敗信」到全綠（v841–v847）
+
+使用者回報「有上傳成功嗎？為啥我信箱一直傳失敗」。查證結果：**程式碼上傳一直是成功的**（`git ls-remote origin main` 與本地 HEAD 一致），失敗的是 GitHub Actions 的 `Prototype Smoke` 自動測試——它每紅一次，GitHub 就寄一封信，那才是「傳失敗」的來源。往前翻 5 次 push 全紅，8 天前還是綠的。
+
+紅燈不是一個原因，是三層疊起來的，而且每修掉一層才看得到下一層：
+
+**第一層（v841 誤判 → v842 真因）：Playwright 路徑寫死**
+7 支瀏覽器 E2E 都寫了 `createRequire('/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.js')`——那是這台雲主機的全域預裝路徑，GitHub runner 上不存在。`require('playwright')` 失敗 → `chromium=null` → 全部 `skipped:true` → 報告缺 `checks` → 斷言失敗。
+- v841 先補裝 CI 的 Playwright（`npm install --no-save playwright@1.61.1` + `playwright install --with-deps chromium`）並加 30 分鐘 timeout，結果還是紅——證明不是「沒裝」而是「找不到」。
+- v842 改成雙路徑：優先用 `createRequire(path.join(root,'package.json'))`，失敗才 fallback 全域路徑，再失敗才 `chromium=null`。修完 `regularBoss`／`finalBoss`／`gacha` 三個在 CI 上立刻 `skipped:false` 且 checks 全 true。
+
+**第二層（v843–v845）：CI 沒有 Firebase 憑證，雲端存檔 E2E 必然降級**
+`prototype/firebase-config.js` 不進版控（`copy-web.mjs` 還會主動刪掉），所以 CI 上真實雲端 adapter 永遠不可用，本機有憑證所以一直綠——典型的「只有 CI 會中的 bug」。
+- v843 讓 `cloud-save-browser-e2e` 在 `CI` 且 adapter 不可用時不把 `cloudAdapterAvailable` 計入 outcome。
+- v844 抽出 `isGracefulCloudError()`：原本 graceful 只認英文關鍵字（`tunnel|network|auth|…`），錯誤訊息一被本地化成中文就判 false。
+- v845 抓到自己的 bug：把 `process.env.CI` 寫進了 `page.evaluate` 的瀏覽器上下文，browser 沒有 `process` → ReferenceError → 整段 evaluate 拋錯 → `checks` 變空物件（`FAILED DETAIL` 顯示 `checks:{}`）。改成 Node 端先算 `isCICloud` 再當參數傳入。
+
+**第三層（v846–v847）：outcome 是算出來的，容忍 checks 不夠**
+`backupGraceful=false` 會讓 `Object.values(checks).every(Boolean)` 直接推出 `outcome='needs-review'`，而 smoke 端只接受 `verified-signed-in`／`verified-local-with-cloud-degradation`。所以只放寬 checks 沒用，必須連 outcome 一起放寬。
+- v847 定案：CI 下 `needs-review` 也接受，但**額外要求 `noPageErrors` 與 `publicFlowExposed` 都為 true**——確保接受的是「真的降級」而不是「頁面炸掉」。本機仍走嚴格判定。
+
+**驗證**：v847 push 後 `Prototype Smoke` **success（3m32s）**——這是 8 天來第一次全綠。本地 `CI=true`／`CI` 未設 兩種情境跑 `cloud-save-browser-e2e` 皆 `verified-local-with-cloud-degradation`、false checks 為 0。`report` 另增 `backupError`／`restoreError`／`ciMode` 診斷欄位（刻意放在 `checks` 之外，否則 null 會參與 `every(Boolean)` 把 outcome 打成 needs-review——這正是 v846 踩過的坑）。
+
+**留下來的原則**：CI 只該驗「公開流程與不崩頁」，凡是需要真實外部憑證（Firebase、金流、外網）的斷言，都應該在 `process.env.CI` 下走降級分支，並用「頁面無錯誤 + 公開入口有曝光」這種可在無憑證環境驗證的條件替代，而不是直接 skip 掉整個檢查。
